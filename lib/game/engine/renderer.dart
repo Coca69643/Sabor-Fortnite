@@ -91,8 +91,10 @@ class WorldRenderer extends CustomPainter {
       ),
     );
     for (final bot in world.bots) {
-      if (!bot.alive || horizontalDistance(bot.position, camera.position) > 75)
+      if (!bot.alive ||
+          horizontalDistance(bot.position, camera.position) > 75) {
         continue;
+      }
       meshes.addAll(
         Meshes.actor(
           bot,
@@ -104,7 +106,9 @@ class WorldRenderer extends CustomPainter {
     }
     for (final loot in world.loot) {
       if (loot.collected ||
-          horizontalDistance(loot.position, camera.position) > 55) continue;
+          horizontalDistance(loot.position, camera.position) > 55) {
+        continue;
+      }
       final color = Meshes.lootColor(loot.kind);
       final base = loot.position +
           Vec3(0, 0.35 + math.sin(world.elapsed * 2.5) * 0.12, 0);
@@ -209,7 +213,9 @@ class WorldRenderer extends CustomPainter {
     if (points.every((p) => p.dx < 0) ||
         points.every((p) => p.dx > size.width) ||
         points.every((p) => p.dy < 0) ||
-        points.every((p) => p.dy > size.height)) return;
+        points.every((p) => p.dy > size.height)) {
+      return;
+    }
     final depth =
         clipped.fold<double>(0, (sum, v) => sum + v.z) / clipped.length;
     // Fog is applied only to opaque geometry; storm/preview retain translucency.

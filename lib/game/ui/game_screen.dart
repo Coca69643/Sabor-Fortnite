@@ -104,7 +104,7 @@ class _GameScreenState extends State<GameScreen>
             down(LogicalKeyboardKey.keyS) - down(LogicalKeyboardKey.keyW),
           );
     _game.firing = !_game.paused && _keys.contains(LogicalKeyboardKey.keyF);
-    const handled = {
+    const handled = [
       LogicalKeyboardKey.keyW,
       LogicalKeyboardKey.keyA,
       LogicalKeyboardKey.keyS,
@@ -117,7 +117,7 @@ class _GameScreenState extends State<GameScreen>
       LogicalKeyboardKey.escape,
       LogicalKeyboardKey.digit1,
       LogicalKeyboardKey.digit2,
-    };
+    ];
     return handled.contains(key)
         ? KeyEventResult.handled
         : KeyEventResult.ignored;

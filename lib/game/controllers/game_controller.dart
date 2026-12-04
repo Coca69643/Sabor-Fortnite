@@ -116,14 +116,17 @@ class GameController extends ChangeNotifier {
 
   bool get validBuild {
     final preview = buildPreview;
-    if (preview.position.x.abs() > 75 || preview.position.z.abs() > 75)
+    if (preview.position.x.abs() > 75 || preview.position.z.abs() > 75) {
       return false;
+    }
     for (final o in world.obstacles) {
       if (horizontalDistance(o.position, preview.position) < 2.8) return false;
     }
     for (final bot in world.bots) {
-      if (bot.alive && horizontalDistance(bot.position, preview.position) < 2.6)
+      if (bot.alive &&
+          horizontalDistance(bot.position, preview.position) < 2.6) {
         return false;
+      }
     }
     return true;
   }
@@ -339,7 +342,9 @@ class GameController extends ChangeNotifier {
       final aim = player.position + const Vec3(0, 1.1, 0);
       final toPlayer = aim - origin;
       if (world.raycastObstacles(origin, toPlayer.normalized, toPlayer.length) <
-          toPlayer.length - 0.5) return;
+          toPlayer.length - 0.5) {
+        return;
+      }
       final accurate = _random.nextDouble() < 0.52;
       final end =
           accurate ? aim : aim + Vec3(2 + _random.nextDouble() * 2, 1, 0);
@@ -358,7 +363,9 @@ class GameController extends ChangeNotifier {
   void _collectLoot() {
     for (final loot in world.loot) {
       if (loot.collected ||
-          loot.position.distanceTo(world.player.position) > 2.1) continue;
+          loot.position.distanceTo(world.player.position) > 2.1) {
+        continue;
+      }
       switch (loot.kind) {
         case LootKind.health:
           if (world.player.health >= 100) continue;
