@@ -1,6 +1,7 @@
 name: Flutter validation and APK
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -27,6 +28,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - run: python3 tool/generate_icons.py --check
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: bash tool/ci_run.sh flutter analyze
@@ -64,5 +66,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - run: python3 tool/generate_icons.py --check
       - run: flutter pub get
       - run: bash tool/ci_run.sh flutter build ios --simulator --debug

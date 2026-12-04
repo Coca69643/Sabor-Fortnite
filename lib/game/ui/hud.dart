@@ -222,38 +222,42 @@ class GameHud extends StatelessWidget {
                                       ),
                                     ],
                                   )
-                                : Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.bolt,
-                                        color: GameColors.yellow,
-                                        size: 28,
-                                      ),
-                                      Text(
-                                        game.reloadRemaining > 0
-                                            ? '${game.reloadRemaining.toStringAsFixed(1)}s'
-                                            : '${game.magazine}',
-                                        style: const TextStyle(
-                                          fontSize: 27,
-                                          fontWeight: FontWeight.w900,
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        const Icon(
+                                          Icons.bolt,
+                                          color: GameColors.yellow,
+                                          size: 28,
                                         ),
-                                      ),
-                                      Text(
-                                        ' / ${game.reserve}',
-                                        style: const TextStyle(
-                                          color: Colors.white60,
-                                          fontSize: 16,
+                                        Text(
+                                          game.reloadRemaining > 0
+                                              ? '${game.reloadRemaining.toStringAsFixed(1)}s'
+                                              : '${game.magazine}',
+                                          style: const TextStyle(
+                                            fontSize: 27,
+                                            fontWeight: FontWeight.w900,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        game.reloadRemaining > 0
-                                            ? 'RECARGA'
-                                            : 'RIFLE',
-                                        style: _tiny,
-                                      ),
-                                    ],
+                                        Text(
+                                          ' / ${game.reserve}',
+                                          style: const TextStyle(
+                                            color: Colors.white60,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          game.reloadRemaining > 0
+                                              ? 'RECARGA'
+                                              : 'RIFLE',
+                                          style: _tiny,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                           ),
                         ),
