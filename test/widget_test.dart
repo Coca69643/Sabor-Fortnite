@@ -1,47 +1,88 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabor_royale/core/app.dart';
+import 'package:sabor_royale/core/profile/player_profile.dart';
+import 'package:sabor_royale/game/ui/lobby_character.dart';
+
+void landscape(WidgetTester tester, {Size size = const Size(844, 390)}) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
 
 void main() {
-  testWidgets('landscape menu starts match, pauses, resumes and exits', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(844, 390);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const SaborRoyaleApp());
-    expect(find.text('JOGAR'), findsOneWidget);
-    await tester.tap(find.text('JOGAR'));
+  testWidgets('lobby starts match, pauses, resumes and exits', (tester) async {
+    landscape(tester);
+    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pump();
+    expect(find.text('ZERIVOLT'), findsOneWidget);
+    await tester.tap(find.text('PRONTO!'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
+    expect(tester.takeException(), isNull);
     expect(find.text('ATIRAR'), findsOneWidget);
-    await tester.tap(find.byTooltip('Pausar'));
+    await tester.tap(find.text('PAUSAR'));
     await tester.pump();
     expect(find.text('PARTIDA PAUSADA'), findsOneWidget);
     await tester.tap(find.text('CONTINUAR'));
     await tester.pump();
     expect(find.text('PARTIDA PAUSADA'), findsNothing);
-    await tester.tap(find.byTooltip('Pausar'));
+    await tester.tap(find.text('PAUSAR'));
     await tester.pump();
-    await tester.tap(find.text('Sair da partida'));
+    await tester.tap(find.text('SAIR DA PARTIDA'));
     await tester.pump();
-    expect(find.text('JOGAR'), findsOneWidget);
+    expect(find.text('PRONTO!'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
-
-  testWidgets('sensitivity settings can be opened', (tester) async {
-    tester.view.physicalSize = const Size(844, 390);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const SaborRoyaleApp());
-    await tester.tap(find.byTooltip('Configurações de sensibilidade'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sensibilidade da mira'), findsOneWidget);
-    await tester.tap(find.text('PRONTO'));
-    await tester.pumpAndSettle();
-    expect(find.text('JOGAR'), findsOneWidget);
+  testWidgets('settings include camera, ADS, quality and inversion',
+      (tester) async {
+    landscape(tester);
+    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pump();
+    await tester.tap(find.text('CONFIGURAÇÕES'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('AJUSTES DE CAMPO'), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(2));
+    await tester.tap(find.text('INVERTER Y: NÃO'));
+    await tester.pump();
+    expect(find.text('INVERTER Y: SIM'), findsOneWidget);
+    await tester.tap(find.text('SALVAR E VOLTAR'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('PRONTO!'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('shop purchase unlocks a skin selectable in locker',
+      (tester) async {
+    landscape(tester, size: const Size(780, 360));
+    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pump();
+    await tester.tap(find.text('PASSE / LOJA'));
+    await tester.pump();
+    await tester.tap(find.text('RESGATAR • 150 CR').first);
+    await tester.pump();
+    expect(find.text('DESBLOQUEADO'), findsOneWidget);
+    await tester.tap(find.text('VESTIÁRIO').first);
+    await tester.pump();
+    await tester.tap(find.text('NEBULOSA'));
+    await tester.pump();
+    final preview = tester.widget<LobbyCharacter>(find.byType(LobbyCharacter));
+    expect(preview.appearance.skin, 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  test('profile validates purchases and rewards progression', () {
+    final p = PlayerProfile();
+    expect(p.unlock(2), isTrue);
+    expect(p.coins, 50);
+    expect(p.unlock(2), isFalse);
+    expect(p.unlock(3), isFalse);
+    p.reward(eliminations: 3, victory: true);
+    expect(p.xp, 265);
+    expect(p.level, 2);
+    expect(p.coins, 215);
+    p.dispose();
   });
 }

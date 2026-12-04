@@ -1,19 +1,22 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-
-import '../game/controllers/game_controller.dart';
-import '../game/engine/renderer.dart';
+import '../game/audio/audio_manager.dart';
 import '../game/ui/game_screen.dart';
+import '../game/ui/lobby_character.dart';
+import '../game/ui/settings_panel.dart';
+import 'profile/player_profile.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
-class SaborRoyaleApp extends StatelessWidget {
-  const SaborRoyaleApp({super.key});
+class ZerivoltApp extends StatelessWidget {
+  const ZerivoltApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Sabor Royale',
-        debugShowCheckedModeBanner: false,
-        theme: gameTheme(),
-        home: const MainMenu(),
-      );
+      title: 'ZERIVOLT',
+      debugShowCheckedModeBanner: false,
+      theme: gameTheme(),
+      home: const MainMenu());
 }
 
 class MainMenu extends StatefulWidget {
@@ -22,212 +25,342 @@ class MainMenu extends StatefulWidget {
   State<MainMenu> createState() => _MainMenuState();
 }
 
-class _MainMenuState extends State<MainMenu> {
-  late final GameController _preview;
-  late final WorldRenderer _renderer;
-  double _sensitivity = 1;
+class _MainMenuState extends State<MainMenu>
+    with SingleTickerProviderStateMixin {
+  final _profile = PlayerProfile();
+  final _audio = AudioManager();
+  late final AnimationController _pulse;
   bool _playing = false;
-
+  int _tab = 0;
   @override
   void initState() {
     super.initState();
-    _preview = GameController();
-    _preview.world.player.yaw = -0.35;
-    _preview.pitch = -0.03;
-    _renderer = WorldRenderer(_preview);
+    unawaited(_profile.load());
+    unawaited(_audio.initialize());
+    _pulse = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1600))
+      ..repeat(reverse: true);
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_playing) {
-      return GameScreen(
-        sensitivity: _sensitivity,
-        onExit: () => setState(() => _playing = false),
-      );
-    }
-    return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(child: CustomPaint(painter: _renderer)),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0xF0112D43),
-                    Color(0xC0112D43),
-                    Color(0x00112D43),
-                  ],
-                  stops: [0, 0.42, 1],
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: constraints.maxWidth * 0.065,
-                    vertical: 20,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 40,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: GameColors.mint,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Text(
-                              'MOBILE  /  PROTÓTIPO 3D',
-                              style: TextStyle(
-                                color: GameColors.ink,
-                                fontSize: 10,
-                                letterSpacing: 2,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'SABOR\nROYALE',
-                            style: TextStyle(
-                              fontSize: constraints.maxHeight < 360 ? 48 : 64,
-                              fontWeight: FontWeight.w900,
-                              fontStyle: FontStyle.italic,
-                              height: 0.91,
-                              letterSpacing: -2,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          const Text(
-                            'CONSTRUA. LUTE. SOBREVIVA.',
-                            style: TextStyle(
-                              color: GameColors.mint,
-                              letterSpacing: 2,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          const Text(
-                            'Uma ilha. Sete rivais. Só uma vitória.',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              FilledButton.icon(
-                                onPressed: () =>
-                                    setState(() => _playing = true),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: const Text('JOGAR'),
-                              ),
-                              const SizedBox(width: 12),
-                              IconButton.filledTonal(
-                                onPressed: _settings,
-                                tooltip: 'Configurações de sensibilidade',
-                                icon: const Icon(Icons.tune_rounded),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          const Text(
-                            'SOLO + BOTS   •   OFFLINE   •   SEM ASSETS EXTERNOS',
-                            style: TextStyle(
-                              fontSize: 8,
-                              letterSpacing: 1,
-                              color: Colors.white54,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const Positioned(
-            right: 20,
-            bottom: 16,
-            child: Text(
-              '01 / ILHA VERDE',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                color: Colors.white70,
-                letterSpacing: 2,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: _profile,
+      builder: (context, _) {
+        _audio.enabled = _profile.settings.sound;
+        if (_playing)
+          return GameScreen(
+              profile: _profile,
+              audio: _audio,
+              onExit: () => setState(() => _playing = false));
+        return Scaffold(
+            body: DecoratedBox(
+                decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                      Color(0xFF172B55),
+                      Color(0xFF17233F),
+                      Color(0xFF472F73)
+                    ])),
+                child: SafeArea(child: LayoutBuilder(builder: (context, c) {
+                  final scale = math.min(c.maxWidth / 900, c.maxHeight / 420);
+                  return Center(
+                      child: SizedBox(
+                          width: 900 * scale,
+                          height: 420 * scale,
+                          child: FittedBox(
+                              child: SizedBox(
+                                  width: 900,
+                                  height: 420,
+                                  child: Stack(children: [
+                                    Positioned(
+                                        left: 285,
+                                        top: 60,
+                                        bottom: 26,
+                                        width: 335,
+                                        child: LobbyCharacter(
+                                            appearance: _profile.appearance)),
+                                    Positioned(
+                                        left: 25,
+                                        top: 18,
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text('ZERIVOLT',
+                                                  style: TextStyle(
+                                                      fontSize: 38,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontStyle:
+                                                          FontStyle.italic,
+                                                      letterSpacing: 3,
+                                                      height: 1)),
+                                              const Text(
+                                                  'FORJE SEU ÚLTIMO AMANHÃ',
+                                                  style: TextStyle(
+                                                      fontSize: 10,
+                                                      letterSpacing: 3,
+                                                      color: GameColors.blue)),
+                                            ])),
+                                    Positioned(
+                                        right: 24,
+                                        top: 20,
+                                        width: 275,
+                                        child: BevelPanel(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 14, vertical: 8),
+                                            child: Row(children: [
+                                              const Icon(Icons.hexagon_outlined,
+                                                  color: GameColors.yellow,
+                                                  size: 23),
+                                              const SizedBox(width: 9),
+                                              Text('NV. ${_profile.level}',
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 19)),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                  child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                    Text(
+                                                        '${_profile.xp % 250} / 250 XP',
+                                                        style: const TextStyle(
+                                                            fontSize: 10,
+                                                            color: Colors
+                                                                .white60)),
+                                                    LinearProgressIndicator(
+                                                        value: (_profile.xp %
+                                                                250) /
+                                                            250,
+                                                        color: GameColors.blue,
+                                                        minHeight: 3),
+                                                  ])),
+                                              const SizedBox(width: 14),
+                                              Text('${_profile.coins} CR',
+                                                  style: const TextStyle(
+                                                      color: GameColors.yellow,
+                                                      fontWeight:
+                                                          FontWeight.w700)),
+                                            ]))),
+                                    Positioned(
+                                        left: 25,
+                                        top: 105,
+                                        width: 195,
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              for (var i = 0; i < 3; i++)
+                                                Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            bottom: 10),
+                                                    child: GameButton(
+                                                        label: const [
+                                                          'JOGAR',
+                                                          'VESTIÁRIO',
+                                                          'PASSE / LOJA'
+                                                        ][i],
+                                                        icon: const [
+                                                          Icons.play_arrow,
+                                                          Icons.checkroom,
+                                                          Icons.auto_awesome
+                                                        ][i],
+                                                        selected: _tab == i,
+                                                        onTap: () => setState(
+                                                            () => _tab = i))),
+                                              GameButton(
+                                                  label: 'CONFIGURAÇÕES',
+                                                  icon: Icons.tune,
+                                                  compact: true,
+                                                  onTap: () => showGameSettings(
+                                                      context, _profile)),
+                                              const SizedBox(height: 22),
+                                              const Text(
+                                                  'ANDROID / OFFLINE\nILHA DO ECO • TEMPORADA ZERO',
+                                                  style: TextStyle(
+                                                      color: Colors.white38,
+                                                      fontSize: 10,
+                                                      letterSpacing: 1,
+                                                      height: 1.7)),
+                                            ])),
+                                    const Positioned(
+                                        left: 325,
+                                        bottom: 15,
+                                        child: Text(
+                                            'SENTINELA  /  ARRASTE PARA GIRAR',
+                                            style: TextStyle(
+                                                color: GameColors.blue,
+                                                fontSize: 11,
+                                                letterSpacing: 1.5))),
+                                    Positioned(
+                                        right: 24,
+                                        top: 93,
+                                        bottom: 22,
+                                        width: 246,
+                                        child: BevelPanel(
+                                            child: SingleChildScrollView(
+                                                child: _tab == 0
+                                                    ? _playPanel()
+                                                    : _tab == 1
+                                                        ? _locker()
+                                                        : _shop()))),
+                                  ])))));
+                }))));
+      });
 
-  Future<void> _settings() async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, updateDialog) => AlertDialog(
-          title: const Text('Sensibilidade da mira'),
-          content: SizedBox(
-            width: 320,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('${_sensitivity.toStringAsFixed(1)}×'),
-                Slider(
-                  value: _sensitivity,
-                  min: 0.3,
-                  max: 2.5,
-                  divisions: 22,
-                  label: _sensitivity.toStringAsFixed(1),
-                  onChanged: (value) {
-                    setState(() => _sensitivity = value);
-                    updateDialog(() {});
-                  },
-                ),
-                const Text(
-                  'Arraste a área livre da tela para mirar.\nA preferência vale durante esta sessão.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('PRONTO'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
+  Widget _playPanel() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('ENTRE NA FENDA',
+            style: TextStyle(
+                fontSize: 23,
+                fontWeight: FontWeight.w700,
+                fontStyle: FontStyle.italic)),
+        const Text('Escolha sua expedição',
+            style: TextStyle(color: Colors.white54, fontSize: 12)),
+        const SizedBox(height: 18),
+        GameButton(
+            label: 'SOLO • 7 BOTS',
+            selected: _profile.mode == ArenaMode.solo,
+            onTap: () {
+              _profile.mode = ArenaMode.solo;
+              _profile.save();
+            }),
+        const SizedBox(height: 8),
+        GameButton(
+            label: 'ARENA RÁPIDA',
+            selected: _profile.mode == ArenaMode.quick,
+            onTap: () {
+              _profile.mode = ArenaMode.quick;
+              _profile.save();
+            }),
+        const SizedBox(height: 14),
+        Text(
+            _profile.mode == ArenaMode.solo
+                ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
+                : 'Zona menor. Tempestade em 1:40.\nOs mesmos rivais, sem tempo a perder.',
+            style: const TextStyle(
+                color: Colors.white60, fontSize: 12, height: 1.5)),
+        const SizedBox(height: 18),
+        AnimatedBuilder(
+            animation: _pulse,
+            builder: (context, child) =>
+                Transform.scale(scale: 1 + _pulse.value * .018, child: child),
+            child: GameButton(
+                label: 'PRONTO!',
+                icon: Icons.bolt,
+                primary: true,
+                onTap: () => setState(() => _playing = true))),
+      ]);
+  Widget _locker() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('VESTIÁRIO',
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
+        const Text('TRAJE',
+            style: TextStyle(
+                color: GameColors.blue, fontSize: 11, letterSpacing: 2)),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (var i = 0; i < 4; i++)
+            SizedBox(
+                width: 100,
+                child: GameButton(
+                    label: const ['MARÉ', 'BRASA', 'NEBULOSA', 'SOLAR'][i] +
+                        (_profile.unlocked.contains(i) ? '' : ' 🔒'),
+                    compact: true,
+                    selected: _profile.appearance.skin == i,
+                    onTap: _profile.unlocked.contains(i)
+                        ? () {
+                            _profile.appearance.skin = i;
+                            _profile.save();
+                          }
+                        : null))
+        ]),
+        const SizedBox(height: 12),
+        const Text('MOCHILA',
+            style: TextStyle(
+                color: GameColors.blue, fontSize: 11, letterSpacing: 2)),
+        Wrap(spacing: 5, runSpacing: 5, children: [
+          for (var i = 0; i < 3; i++)
+            GameButton(
+                label: const ['TÁTICA', 'JATO', 'CRISTAL'][i],
+                compact: true,
+                selected: _profile.appearance.backpack == i,
+                onTap: () {
+                  _profile.appearance.backpack = i;
+                  _profile.save();
+                })
+        ]),
+        const SizedBox(height: 12),
+        const Text('ACABAMENTO DA ARMA',
+            style: TextStyle(
+                color: GameColors.blue, fontSize: 11, letterSpacing: 2)),
+        Wrap(spacing: 5, runSpacing: 5, children: [
+          for (var i = 0; i < 3; i++)
+            GameButton(
+                label: const ['OURO', 'GELO', 'ÍON'][i],
+                compact: true,
+                selected: _profile.appearance.weapon == i,
+                onTap: () {
+                  _profile.appearance.weapon = i;
+                  _profile.save();
+                })
+        ]),
+      ]);
+  Widget _shop() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('PASSE DE CAMPO',
+            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
+        const Text(
+            'Créditos ganhos jogando.\nSem dinheiro real ou compras externas.',
+            style: TextStyle(fontSize: 11, color: Colors.white60)),
+        const SizedBox(height: 12),
+        for (final id in [2, 3])
+          Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: BevelPanel(
+                  color: id == 2
+                      ? const Color(0xFF493B75)
+                      : const Color(0xFF60503F),
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Icon(
+                            id == 2
+                                ? Icons.auto_awesome
+                                : Icons.wb_sunny_outlined,
+                            color:
+                                id == 2 ? GameColors.violet : GameColors.yellow,
+                            size: 30),
+                        Text(id == 2 ? 'TRAJE NEBULOSA' : 'TRAJE SOLAR',
+                            textAlign: TextAlign.center,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 6),
+                        GameButton(
+                            label: _profile.unlocked.contains(id)
+                                ? 'DESBLOQUEADO'
+                                : 'RESGATAR • 150 CR',
+                            compact: true,
+                            onTap: _profile.unlocked.contains(id) ||
+                                    _profile.coins < 150
+                                ? null
+                                : () {
+                                    if (_profile.unlock(id)) _profile.save();
+                                  }),
+                      ]))),
+      ]);
   @override
   void dispose() {
-    _preview.dispose();
+    _pulse.dispose();
+    _profile.dispose();
+    _audio.dispose();
     super.dispose();
   }
 }

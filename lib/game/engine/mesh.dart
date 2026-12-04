@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../entities/entities.dart';
+import '../animation/rig.dart';
+import '../../core/profile/player_profile.dart';
 import 'math3d.dart';
 
 class Face3 {
@@ -66,28 +68,24 @@ abstract final class Meshes {
     switch (o.kind) {
       case ObstacleKind.tree:
         return [
-          ...box(p, Vec3(0.7, o.size.y * 0.65, 0.7), const Color(0xFF946447)),
-          ...cone(
-            p + Vec3(0, o.size.y * 0.28, 0),
-            2.5,
-            o.size.y * 0.55,
-            const Color(0xFF239A76),
-          ),
-          ...cone(
-            p + Vec3(0, o.size.y * 0.55, 0),
-            1.9,
-            o.size.y * 0.5,
-            const Color(0xFF46BC81),
-          ),
+          ...armor(p, .70, o.size.y * .65, .70, const Color(0xFF886651)),
+          ...ellipsoid(p + Vec3(0, o.size.y * .58, 0),
+              const Vec3(2.6, 1.8, 2.3), const Color(0xFF329F8C),
+              sides: 7, rings: 3),
+          ...ellipsoid(p + Vec3(.3, o.size.y * .78, .2),
+              const Vec3(2.0, 1.7, 1.9), const Color(0xFF67C79F),
+              sides: 6, rings: 3),
+          ...ellipsoid(p + Vec3(-.6, o.size.y * .62, .5),
+              const Vec3(1.8, 1.5, 1.8), const Color(0xFF42B99B),
+              sides: 5, rings: 2),
         ];
       case ObstacleKind.rock:
-        return cone(
-          p,
-          o.size.x * 0.75,
-          o.size.y,
-          const Color(0xFFA5B5C4),
-          sides: 5,
-        );
+        return ellipsoid(
+            p + Vec3(0, o.size.y * .4, 0),
+            Vec3(o.size.x * .65, o.size.y * .65, o.size.z * .6),
+            const Color(0xFF8DABC0),
+            sides: 6,
+            rings: 3);
       case ObstacleKind.ramp:
         final w = o.size.x / 2;
         final d = o.size.z / 2;
@@ -155,84 +153,214 @@ abstract final class Meshes {
     }
   }
 
-  static List<Face3> actor(
-    Actor actor, {
-    bool enemy = false,
-    double time = 0,
-    bool moving = false,
-  }) {
-    final p = actor.position;
-    final yaw = actor.yaw;
-    final shirt = enemy ? const Color(0xFFF27470) : const Color(0xFF35D9D0);
-    const pants = Color(0xFF263E62);
-    final step = moving ? math.sin(time * 13) * 0.23 : 0.0;
-    Vec3 at(double x, double y, double z) => p + Vec3(x, y, z).rotateY(yaw);
+  static List<Face3> ellipsoid(Vec3 center, Vec3 radius, Color color,
+      {int sides = 7, int rings = 3}) {
+    Vec3 vertex(int ring, int side) {
+      final a = math.pi * ring / rings;
+      final b = math.pi * 2 * side / sides;
+      return center +
+          Vec3(math.sin(a) * math.cos(b) * radius.x, math.cos(a) * radius.y,
+              math.sin(a) * math.sin(b) * radius.z);
+    }
+
     return [
-      ...box(
-        at(-0.22, 0.08, step),
-        const Vec3(0.32, 0.7, 0.38),
-        pants,
-        yaw: yaw,
-      ),
-      ...box(
-        at(0.22, 0.08, -step),
-        const Vec3(0.32, 0.7, 0.38),
-        pants,
-        yaw: yaw,
-      ),
-      ...box(at(0, 0.75, 0), const Vec3(0.82, 0.68, 0.46), shirt, yaw: yaw),
-      ...box(
-        at(0, 1.46, 0),
-        const Vec3(0.46, 0.44, 0.45),
-        const Color(0xFFF3BE92),
-        yaw: yaw,
-      ),
-      ...box(at(0, 1.78, -0.015), const Vec3(0.5, 0.19, 0.49), pants, yaw: yaw),
-      ...box(
-        at(0, 1.58, 0.24),
-        const Vec3(0.4, 0.12, 0.03),
-        const Color(0xFF19314B),
-        yaw: yaw,
-      ),
-      ...box(
-        at(-0.46, 0.98, 0.12),
-        const Vec3(0.22, 0.4, 0.55),
-        shirt,
-        yaw: yaw,
-      ),
-      ...box(
-        at(0.46, 0.98, 0.24),
-        const Vec3(0.22, 0.4, 0.64),
-        shirt,
-        yaw: yaw,
-      ),
-      ...box(
-        at(0.4, 1.25, 0.65),
-        const Vec3(0.18, 0.22, 0.98),
-        const Color(0xFF273145),
-        yaw: yaw,
-      ),
-      ...box(
-        at(0.4, 1.12, 0.45),
-        const Vec3(0.13, 0.3, 0.24),
-        const Color(0xFFEAC269),
-        yaw: yaw,
-      ),
-      if (!enemy)
-        ...box(
-          at(0, 0.92, -0.35),
-          const Vec3(0.6, 0.47, 0.3),
-          const Color(0xFFE5AD4C),
-          yaw: yaw,
-        ),
+      for (var r = 0; r < rings; r++)
+        for (var i = 0; i < sides; i++)
+          Face3([
+            vertex(r, i),
+            vertex(r + 1, i),
+            vertex(r + 1, i + 1),
+            vertex(r, i + 1)
+          ], color)
     ];
   }
 
+  static List<Face3> armor(
+      Vec3 base, double width, double height, double depth, Color color,
+      {double taper = .8}) {
+    // Beveled octagonal section; broad shoulders and tapered waist.
+    final ring = <Vec3>[];
+    for (var i = 0; i < 8; i++) {
+      final a = math.pi * 2 * (i + .5) / 8;
+      ring.add(Vec3(math.cos(a) * width / 2, 0, math.sin(a) * depth / 2));
+    }
+    final low =
+        ring.map((p) => base + Vec3(p.x * taper, 0, p.z * taper)).toList();
+    final high = ring.map((p) => base + Vec3(p.x, height, p.z)).toList();
+    return [
+      for (var i = 0; i < 8; i++)
+        Face3([low[i], low[(i + 1) % 8], high[(i + 1) % 8], high[i]], color),
+      Face3(high, color)
+    ];
+  }
+
+  static List<Face3> actor(Actor actor,
+      {bool enemy = false, double time = 0, bool moving = false}) {
+    final pose = actor.pose;
+    final skin = Color(
+        enemy ? 0xFFF47B71 : Appearance.skinColors[actor.appearance.skin]);
+    final accent = Color(Appearance.weaponColors[actor.appearance.weapon]);
+    const dark = Color(0xFF20314D);
+    const joint = Color(0xFF3C5270);
+    final swing = math.sin(pose.gait) * pose.stride * .65;
+    RigNode leg(double side) {
+      final phase = side < 0 ? swing : -swing;
+      return RigNode(
+          offset: Vec3(side * .23, 0, 0),
+          rotation: Vec3(phase, 0, 0),
+          mesh: armor(const Vec3(0, -.43, 0), .30, .43, .32, dark),
+          children: [
+            RigNode(
+                offset: const Vec3(0, -.43, 0),
+                rotation: Vec3(math.max(0, -phase) * 1.2 + pose.crouch, 0, 0),
+                mesh: [
+                  ...ellipsoid(Vec3.zero, const Vec3(.16, .12, .16), skin,
+                      sides: 5, rings: 2),
+                  ...armor(const Vec3(0, -.39, 0), .25, .39, .27, joint)
+                ],
+                children: [
+                  RigNode(
+                      offset: const Vec3(0, -.39, .07),
+                      mesh: ellipsoid(
+                          Vec3.zero, const Vec3(.18, .12, .29), dark,
+                          sides: 6, rings: 2)),
+                ]),
+          ]);
+    }
+
+    RigNode arm(double side) {
+      final angle = -.65 -
+          pose.combat * .45 -
+          pose.build * .3 +
+          (side < 0 ? swing : -swing) * .55;
+      return RigNode(
+          offset: Vec3(side * .49, .52, 0),
+          rotation: Vec3(angle, 0, side * -.12),
+          mesh: [
+            ...ellipsoid(Vec3.zero, const Vec3(.22, .20, .23), skin,
+                sides: 6, rings: 2),
+            ...armor(const Vec3(0, -.36, 0), .24, .36, .25, skin)
+          ],
+          children: [
+            RigNode(
+                offset: const Vec3(0, -.35, 0),
+                rotation: Vec3(-.9 - pose.reload * .9, 0, 0),
+                mesh: armor(const Vec3(0, -.34, 0), .22, .34, .24, joint),
+                children: [
+                  RigNode(
+                      offset: const Vec3(0, -.34, 0),
+                      mesh: ellipsoid(
+                          Vec3.zero, const Vec3(.13, .13, .14), dark,
+                          sides: 5, rings: 2),
+                      children: side > 0 && pose.build < .5
+                          ? [
+                              RigNode(
+                                  rotation: const Vec3(1.55, 0, 0),
+                                  offset: Vec3(0, 0, -pose.recoil * .13),
+                                  mesh: [
+                                    ...armor(const Vec3(0, -.05, .12), .20, .20,
+                                        .72, dark),
+                                    ...box(const Vec3(0, -.03, .45),
+                                        const Vec3(.09, .10, .62), accent),
+                                    ...box(const Vec3(0, -.22, .08),
+                                        const Vec3(.10, .24, .16), joint),
+                                    ...box(const Vec3(0, .12, .15),
+                                        const Vec3(.09, .06, .22), accent),
+                                  ])
+                            ]
+                          : []),
+                ]),
+          ]);
+    }
+
+    final backpack = actor.appearance.backpack;
+    final torso = RigNode(
+        offset: Vec3(0, .93 - pose.crouch * .35 + pose.breath, 0),
+        rotation: Vec3(pose.stride * .09, 0, pose.lean),
+        mesh: [
+          ...armor(Vec3.zero, 1.04, .67, .56, skin, taper: .66),
+          ...armor(const Vec3(0, .06, .24), .56, .36, .15, dark),
+          ...ellipsoid(
+              Vec3(0, .31, -.32),
+              Vec3(backpack == 1 ? .40 : .29, .33, .21),
+              backpack == 2 ? accent : joint,
+              sides: 6,
+              rings: 2),
+          ...box(const Vec3(0, .33, .34), const Vec3(.12, .10, .035), accent),
+          if (backpack == 1)
+            ...cone(const Vec3(-.3, .07, -.36), .12, .6, accent, sides: 5),
+          if (backpack == 1)
+            ...cone(const Vec3(.3, .07, -.36), .12, .6, accent, sides: 5),
+        ],
+        children: [
+          leg(-1),
+          leg(1),
+          arm(-1),
+          arm(1),
+          RigNode(
+              offset: const Vec3(0, .84, .015),
+              rotation: Vec3(-pose.combat * .08, math.sin(time * .7) * .035, 0),
+              mesh: [
+                ...ellipsoid(Vec3.zero, const Vec3(.31, .33, .29), dark,
+                    sides: 8, rings: 3),
+                ...armor(const Vec3(0, .06, 0), .69, .20, .62, skin),
+                ...ellipsoid(const Vec3(0, -.015, .247),
+                    const Vec3(.25, .105, .055), const Color(0xFF99F8FF),
+                    sides: 6, rings: 2),
+                ...box(const Vec3(-.32, -.05, 0), const Vec3(.08, .19, .19),
+                    accent),
+                ...box(const Vec3(.32, -.05, 0), const Vec3(.08, .19, .19),
+                    accent),
+              ]),
+          if (pose.build > .05)
+            RigNode(
+                offset: const Vec3(0, .05, .8),
+                rotation: const Vec3(-.35, 0, 0),
+                mesh: [
+                  ...box(Vec3.zero, const Vec3(.9, .025, .65),
+                      Color.fromRGBO(70, 230, 255, pose.build * .55)),
+                  for (var i = 0; i < 4; i++)
+                    ...box(Vec3(-.35 + i * .23, .03, 0),
+                        const Vec3(.012, .008, .6), const Color(0xBBABFFFF)),
+                ]),
+        ]);
+    final root = RigNode(
+        offset: actor.position +
+            Vec3(
+                0,
+                moving ? pose.stride * math.sin(pose.gait * 2).abs() * .035 : 0,
+                0),
+        rotation: Vec3(0, actor.yaw, 0),
+        children: [torso]);
+    final faces = root.bake();
+    if (!actor.alive) {
+      final visible = faces
+          .where((f) =>
+              f.vertices.first.y - actor.position.y > actor.dissolve * 2.3)
+          .toList();
+      return visible
+          .map((f) => Face3(
+              f.vertices,
+              f.color.withValues(
+                  alpha: (1 - actor.dissolve).clamp(0.0, 1.0).toDouble())))
+          .toList();
+    }
+    return faces;
+  }
+
+  static Color rarityColor(WeaponRarity rarity) => switch (rarity) {
+        WeaponRarity.common => const Color(0xFFC2CED9),
+        WeaponRarity.rare => const Color(0xFF55B6FF),
+        WeaponRarity.epic => const Color(0xFFBC83FF),
+        WeaponRarity.legendary => const Color(0xFFFFD568),
+      };
   static Color lootColor(LootKind kind) => switch (kind) {
         LootKind.health => const Color(0xFF63F19A),
         LootKind.shield => const Color(0xFF62D8FF),
         LootKind.ammo => const Color(0xFFFFD45A),
         LootKind.wood => const Color(0xFFDD9B60),
         LootKind.stone => const Color(0xFFBDCCEA),
+        LootKind.weapon => const Color(0xFF73BBFF),
+        LootKind.chest => const Color(0xFFFFD568),
       };
 }

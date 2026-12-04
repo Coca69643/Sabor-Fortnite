@@ -1,81 +1,73 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-
 import '../controllers/game_controller.dart';
 import '../engine/math3d.dart';
+import '../engine/world.dart';
 
 class Radar extends CustomPainter {
   Radar(this.game);
   final GameController game;
-
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final scale = size.width / 164;
-    final paint = Paint()..color = const Color(0xDB243F52);
-    canvas.drawCircle(center, size.width / 2, paint);
+    final paint = Paint()..color = const Color(0xEE153E52);
+    final circle = Path()..addOval(Offset.zero & size);
     canvas.save();
-    canvas.clipPath(Path()..addOval(Offset.zero & size));
-    paint
-      ..color = const Color(0xFF6EBC92)
-      ..strokeWidth = 0.5;
-    for (var i = 1; i < 4; i++) {
-      canvas.drawLine(
-        Offset(size.width * i / 4, 0),
-        Offset(size.width * i / 4, size.height),
-        paint,
-      );
-      canvas.drawLine(
-        Offset(0, size.height * i / 4),
-        Offset(size.width, size.height * i / 4),
-        paint,
-      );
+    canvas.clipPath(circle);
+    canvas.drawRect(Offset.zero & size, paint);
+    for (var x = -80; x < 80; x += 10) {
+      for (var z = -80; z < 80; z += 10) {
+        final height = GameWorld.terrainHeight(x.toDouble(), z.toDouble());
+        paint.color = Color.lerp(const Color(0xFF3E7D70),
+            const Color(0xFFB2BD8D), (height / 3).clamp(0.0, 1.0).toDouble())!;
+        canvas.drawRect(
+            Rect.fromLTWH(center.dx + x * scale, center.dy - z * scale,
+                10 * scale, 10 * scale),
+            paint);
+      }
     }
     Offset point(Vec3 p) => center + Offset(p.x * scale, -p.z * scale);
+    for (final o in game.world.obstacles) {
+      paint.color = o.built ? const Color(0xFFFFD77C) : const Color(0xFF283D58);
+      canvas.drawCircle(
+          point(o.position), math.max(1.0, o.size.x * scale * .5), paint);
+    }
+    final r = game.world.stormRadius * scale;
+    final outside = Path.combine(PathOperation.difference, circle,
+        Path()..addOval(Rect.fromCircle(center: center, radius: r)));
+    paint.color = const Color(0x99A05EFF);
+    canvas.drawPath(outside, paint);
     paint
-      ..color = const Color(0xA09B83FF)
+      ..color = const Color(0xFFCEBBFF)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    canvas.drawCircle(center, game.world.stormRadius * scale, paint);
+      ..strokeWidth = 1.5;
+    canvas.drawCircle(center, r, paint);
     paint.style = PaintingStyle.fill;
     for (final bot in game.world.bots) {
       if (!bot.alive) continue;
       paint.color = const Color(0xFFFF8B7B);
-      canvas.drawCircle(point(bot.position), 2.4, paint);
+      canvas.drawCircle(point(bot.position), 2, paint);
     }
     final player = game.world.player;
     final p = point(player.position);
-    final angle = player.yaw;
-    final forward = Offset(math.sin(angle), -math.cos(angle));
-    final right = Offset(math.cos(angle), math.sin(angle));
+    final forward = Offset(math.sin(player.yaw), -math.cos(player.yaw));
+    final right = Offset(math.cos(player.yaw), math.sin(player.yaw));
     paint.color = Colors.white;
     canvas.drawPath(
-      Path()
-        ..addPolygon([
-          p + forward * 6,
-          p - forward * 4 + right * 4,
-          p - forward * 4 - right * 4,
-        ], true),
-      paint,
-    );
+        Path()
+          ..addPolygon([
+            p + forward * 6,
+            p - forward * 4 + right * 4,
+            p - forward * 4 - right * 4
+          ], true),
+        paint);
     canvas.restore();
     paint
       ..style = PaintingStyle.stroke
-      ..color = Colors.white54
+      ..color = Colors.white70
       ..strokeWidth = 1.5;
     canvas.drawCircle(center, size.width / 2 - 1, paint);
-    final text = TextPainter(
-      text: const TextSpan(
-        text: 'N',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 9,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    text.paint(canvas, Offset(center.dx - text.width / 2, 3));
   }
 
   @override

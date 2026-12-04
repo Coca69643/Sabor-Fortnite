@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../controllers/game_controller.dart';
+import '../entities/entities.dart';
+import '../../core/profile/player_profile.dart';
+import 'world.dart';
 import 'camera.dart';
 import 'math3d.dart';
 import 'mesh.dart';
@@ -35,13 +38,23 @@ class WorldRenderer extends CustomPainter {
         faces.add(
           Face3(
             [
-              Vec3(x.toDouble(), -0.03, z.toDouble()),
-              Vec3(x + 9.0, -0.03, z.toDouble()),
-              Vec3(x + 9.0, -0.03, z + 9.0),
-              Vec3(x.toDouble(), -0.03, z + 9.0),
+              Vec3(
+                  x.toDouble(),
+                  GameWorld.terrainHeight(x.toDouble(), z.toDouble()) - .03,
+                  z.toDouble()),
+              Vec3(
+                  x + 9.0,
+                  GameWorld.terrainHeight(x + 9.0, z.toDouble()) - .03,
+                  z.toDouble()),
+              Vec3(x + 9.0, GameWorld.terrainHeight(x + 9.0, z + 9.0) - .03,
+                  z + 9.0),
+              Vec3(
+                  x.toDouble(),
+                  GameWorld.terrainHeight(x.toDouble(), z + 9.0) - .03,
+                  z + 9.0),
             ],
             Meshes.shade(
-              const Color(0xFF70B981),
+              const Color(0xFF7CB79B),
               0.94 + random.nextDouble() * 0.12,
             ),
           ),
@@ -70,19 +83,43 @@ class WorldRenderer extends CustomPainter {
     _paint.shader = const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [Color(0xFF74C8E8), Color(0xFFC6EFE1)],
+      colors: [Color(0xFF526DA9), Color(0xFFB8DCE3)],
     ).createShader(sky);
     canvas.drawRect(sky, _paint);
     _paint.shader = null;
+    // Stylized atmospheric cloud banks; horizontal parallax follows yaw.
+    _paint.color = const Color(0x45EDF8FF);
+    for (var i = 0; i < 7; i++) {
+      final x = ((i * size.width / 3 - game.camera.yaw * size.width * .35) %
+              (size.width + 260)) -
+          130;
+      final y = size.height * (.12 + (i % 3) * .07);
+      canvas.drawOval(
+          Rect.fromCenter(center: Offset(x, y), width: 150, height: 25),
+          _paint);
+      canvas.drawOval(
+          Rect.fromCenter(
+              center: Offset(x + 28, y - 12), width: 70, height: 35),
+          _paint);
+    }
     final camera = game.camera;
-    final focal = size.height * 0.94;
+    final focal = size.height * camera.focalScale;
+    final distanceLimit = switch (game.settings.quality) {
+      GraphicsQuality.low => 48.0,
+      GraphicsQuality.medium => 70.0,
+      GraphicsQuality.high => 87.0
+    };
     final faces = <_ProjectedFace>[];
     final meshes = <Face3>[..._terrain];
     final world = game.world;
     for (final o in world.obstacles) {
-      if (horizontalDistance(o.position, camera.position) > 87) continue;
+      if (horizontalDistance(o.position, camera.position) > distanceLimit)
+        continue;
       meshes.addAll(_staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o)));
+      if (game.settings.quality != GraphicsQuality.low)
+        meshes.add(_shadow(o.position, o.size.x * .65, o.size.y));
     }
+    meshes.add(_shadow(world.player.position, .6, 2));
     meshes.addAll(
       Meshes.actor(
         world.player,
@@ -91,10 +128,11 @@ class WorldRenderer extends CustomPainter {
       ),
     );
     for (final bot in world.bots) {
-      if (!bot.alive ||
-          horizontalDistance(bot.position, camera.position) > 75) {
+      if ((!bot.alive && bot.dissolve >= 1) ||
+          horizontalDistance(bot.position, camera.position) > distanceLimit) {
         continue;
       }
+      meshes.add(_shadow(bot.position, .55, 2));
       meshes.addAll(
         Meshes.actor(
           bot,
@@ -105,42 +143,77 @@ class WorldRenderer extends CustomPainter {
       );
     }
     for (final loot in world.loot) {
-      if (loot.collected ||
-          horizontalDistance(loot.position, camera.position) > 55) {
-        continue;
+      if (horizontalDistance(loot.position, camera.position) >
+          distanceLimit * .8) continue;
+      if (loot.collected &&
+          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) continue;
+      final weapon =
+          loot.kind == LootKind.weapon || loot.kind == LootKind.chest;
+      final color = weapon
+          ? Meshes.rarityColor(loot.rarity)
+          : Meshes.lootColor(loot.kind);
+      final base =
+          loot.position + Vec3(0, .35 + math.sin(world.elapsed * 2.5) * .08, 0);
+      if (loot.kind == LootKind.chest) {
+        meshes.addAll(
+            Meshes.armor(loot.position, 1.1, .55, .8, const Color(0xFF7755A8)));
+        final open = loot.collected
+            ? ((world.elapsed - loot.openedAt) * 2).clamp(0.0, 1.0).toDouble()
+            : 0.0;
+        meshes.addAll(Meshes.ellipsoid(
+            loot.position + Vec3(0, .6 + open * .5, -open * .25),
+            const Vec3(.58, .25, .44),
+            color,
+            sides: 6,
+            rings: 2));
+        meshes.addAll(Meshes.box(loot.position + const Vec3(0, .28, .42),
+            const Vec3(.15, .2, .05), color));
+      } else if (loot.kind == LootKind.weapon) {
+        meshes.addAll(Meshes.box(base, const Vec3(.18, .2, 1), color,
+            yaw: world.elapsed * .5));
+        meshes.addAll(Meshes.box(base + const Vec3(0, -.15, 0),
+            const Vec3(.12, .2, .18), const Color(0xFF293954)));
+      } else {
+        meshes.addAll(Meshes.ellipsoid(base, const Vec3(.3, .4, .3), color,
+            sides: 5, rings: 2));
       }
-      final color = Meshes.lootColor(loot.kind);
-      final base = loot.position +
-          Vec3(0, 0.35 + math.sin(world.elapsed * 2.5) * 0.12, 0);
-      meshes.addAll(
-        Meshes.box(
-          base,
-          const Vec3(0.65, 0.65, 0.65),
-          color,
-          yaw: world.elapsed * 0.6,
-        ),
-      );
-      meshes.addAll(
-        Meshes.box(loot.position, const Vec3(0.85, 0.08, 0.85), color),
-      );
+      meshes.addAll(Meshes.ellipsoid(loot.position, const Vec3(.65, .05, .65),
+          color.withValues(alpha: .35),
+          sides: 8, rings: 2));
+      if (weapon && !loot.collected) {
+        final p = loot.position;
+        final right = const Vec3(.11, 0, 0).rotateY(camera.yaw);
+        meshes.add(Face3([
+          p - right,
+          p + right,
+          p + right + const Vec3(0, 5, 0),
+          p - right + const Vec3(0, 5, 0)
+        ], color.withValues(alpha: .23)));
+      }
     }
     if (game.building) {
       meshes.addAll(
         Meshes.obstacle(
           game.buildPreview,
           overrideColor: game.canBuild && game.validBuild
-              ? const Color(0x884DE7FF)
+              ? const Color(0x8853FFC4)
               : const Color(0x99FF635F),
         ),
       );
     }
     // Faceted translucent storm wall, sorted together with the scene.
     final r = world.stormRadius;
-    for (var i = 0; i < 64; i++) {
-      final a = i * math.pi * 2 / 64;
-      final b = (i + 1) * math.pi * 2 / 64;
-      final p = Vec3(math.sin(a) * r, 0, math.cos(a) * r);
-      final q = Vec3(math.sin(b) * r, 0, math.cos(b) * r);
+    for (var i = 0; i < 48; i++) {
+      final a = i * math.pi * 2 / 48;
+      final b = (i + 1) * math.pi * 2 / 48;
+      final p = Vec3(
+          math.sin(a) * r,
+          GameWorld.terrainHeight(math.sin(a) * r, math.cos(a) * r),
+          math.cos(a) * r);
+      final q = Vec3(
+          math.sin(b) * r,
+          GameWorld.terrainHeight(math.sin(b) * r, math.cos(b) * r),
+          math.cos(b) * r);
       meshes.add(
         Face3([
           p,
@@ -177,11 +250,48 @@ class WorldRenderer extends CustomPainter {
         _paint,
       );
     }
+    for (final p in game.effects.particles) {
+      final v = camera.toView(p.position);
+      if (v.z < near || v.z > distanceLimit) continue;
+      _paint.color =
+          p.color.withValues(alpha: p.life.clamp(0.0, .8).toDouble());
+      canvas.drawCircle(_screen(v, size, focal),
+          (p.size * focal / v.z).clamp(.5, 8.0).toDouble(), _paint);
+    }
+    for (final n in game.effects.numbers) {
+      final v = camera.toView(n.position);
+      if (v.z < near) continue;
+      final text = TextPainter(
+          text: TextSpan(
+              text: '${n.amount}',
+              style: TextStyle(
+                  color: n.color.withValues(
+                      alpha: (n.life * 2).clamp(0.0, 1.0).toDouble()),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  shadows: const [
+                    Shadow(blurRadius: 3, color: Colors.black87)
+                  ])),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      text.paint(canvas, _screen(v, size, focal) - Offset(text.width / 2, 0));
+    }
     _paint.isAntiAlias = false;
     if (game.outsideStorm) {
       _paint.color = const Color(0x386F37E5);
       canvas.drawRect(sky, _paint);
     }
+  }
+
+  Face3 _shadow(Vec3 p, double radius, double height) {
+    return Face3(
+        List.generate(10, (i) {
+          final a = i * math.pi * 2 / 10;
+          final x = p.x + math.cos(a) * radius + height * .25;
+          final z = p.z + math.sin(a) * radius * .65 + height * .16;
+          return Vec3(x, GameWorld.terrainHeight(x, z) + .025, z);
+        }),
+        const Color(0x32202C4C));
   }
 
   Offset _screen(Vec3 p, Size size, double focal) => Offset(
@@ -221,6 +331,14 @@ class WorldRenderer extends CustomPainter {
     // Fog is applied only to opaque geometry; storm/preview retain translucency.
     var color = face.color;
     if (color.a == 1) {
+      if (face.vertices.length >= 3) {
+        final normal = (face.vertices[1] - face.vertices[0])
+                .cross(face.vertices[2] - face.vertices[0])
+                .normalized *
+            -1;
+        final light = const Vec3(-.4, .85, -.3).normalized;
+        color = Meshes.shade(color, .72 + math.max(0, normal.dot(light)) * .36);
+      }
       color = Color.lerp(
         color,
         const Color(0xFFB2D5C7),

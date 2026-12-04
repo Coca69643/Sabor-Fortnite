@@ -1,4 +1,4 @@
-name: Flutter validation and APK
+name: ZERIVOLT Android APK
 on:
   push:
     branches: [main]
@@ -34,17 +34,17 @@ jobs:
       - run: bash tool/ci_run.sh flutter analyze
       - run: bash tool/ci_run.sh flutter test
       - name: Build installable prototype (development signing)
-        run: bash tool/ci_run.sh flutter build apk --release --target-platform android-arm,android-arm64
+        run: bash tool/ci_run.sh flutter build apk --release
       - name: Package APK and checksum
         run: |
           mkdir -p artifacts
-          cp build/app/outputs/flutter-apk/app-release.apk artifacts/sabor-royale-v0.1.0-android.apk
+          cp build/app/outputs/flutter-apk/app-release.apk artifacts/zerivolt-v0.2.0-android.apk
           cd artifacts
-          sha256sum sabor-royale-v0.1.0-android.apk > SHA256SUMS.txt
+          sha256sum zerivolt-v0.2.0-android.apk > SHA256SUMS.txt
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: sabor-royale-v0.1.0-android
+          name: zerivolt-v0.2.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
@@ -54,18 +54,3 @@ jobs:
           name: flutter-dependency-lock
           path: pubspec.lock
           retention-days: 14
-      - run: bash tool/ci_run.sh flutter build web --release
-  ios:
-    name: Build iOS simulator
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: python3 tool/generate_icons.py --check
-      - run: flutter pub get
-      - run: bash tool/ci_run.sh flutter build ios --simulator --debug

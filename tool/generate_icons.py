@@ -1,73 +1,81 @@
 #!/usr/bin/env python3
-"""Generate original RGB launcher icons without Pillow or remote assets."""
+"""ZERIVOLT original Android artwork. Never modifies ios/ or requires assets.
+Regenerate: python3 -m pip install Pillow && python3 tool/generate_icons.py
+"""
 from pathlib import Path
-import json
 import struct
+import sys
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def icon_png(size):
-    raw = bytearray()
-    for y in range(size):
-        raw.append(0)  # PNG filter: none.
-        for x in range(size):
-            u, v = x / size, y / size
-            gold = (
-                .24 < u < .76 and (
-                    .22 < v < .35 or .44 < v < .57 or .66 < v < .79)
-            ) or (.24 < u < .37 and .22 < v < .57) or (
-                .63 < u < .76 and .44 < v < .79)
-            raw.extend((255, 211, 78) if gold else (16, 43, 64))
-
-    def chunk(kind, data):
-        return (struct.pack('!I', len(data)) + kind + data
-                + struct.pack('!I', zlib.crc32(kind + data) & 0xffffffff))
-
-    return (b'\x89PNG\r\n\x1a\n'
-            + chunk(b'IHDR', struct.pack('!2I5B', size, size, 8, 2, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+RES = ROOT / 'android/app/src/main/res'
 
 
 def generate():
-    for folder in ('AppIcon.appiconset', 'LaunchImage.imageset'):
-        root = ROOT / 'ios/Runner/Assets.xcassets' / folder
-        manifest = json.loads((root / 'Contents.json').read_text())
-        for image in manifest['images']:
-            # Launch storyboard uses a small centered brand mark.
-            points = float(image.get('size', '64x64').split('x')[0])
-            size = round(points * float(image['scale'].rstrip('x')))
-            (root / image['filename']).write_bytes(icon_png(size))
-    for density, size in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96),
-                          ('xxhdpi', 144), ('xxxhdpi', 192)]:
-        target = ROOT / f'android/app/src/main/res/mipmap-{density}/ic_launcher.png'
-        target.write_bytes(icon_png(size))
-    for name, size in [('favicon.png', 32), ('icons/Icon-192.png', 192),
-                       ('icons/Icon-512.png', 512),
-                       ('icons/Icon-maskable-192.png', 192),
-                       ('icons/Icon-maskable-512.png', 512)]:
-        (ROOT / 'web' / name).write_bytes(icon_png(size))
+    from PIL import Image, ImageDraw, ImageFilter
+    size = 1024
+    bg = Image.new('RGBA', (size, size))
+    pixels = bg.load()
+    for y in range(size):
+        for x in range(size):
+            t = (x + y) / (2 * size)
+            light = max(0, 1 - ((x - 350)**2 + (y - 220)**2)**.5 / 750)
+            pixels[x, y] = (int(18 + 45*t + 12*light), int(28 + 30*(1-t) + 90*light),
+                            int(91 + 65*t + 30*light), 255)
+    draw = ImageDraw.Draw(bg)
+    for i in range(-4, 10):
+        x = i * 135
+        draw.line([(x, 0), (x - 600, 1024)], fill=(87, 140, 255, 42), width=3)
+    halo = Image.new('RGBA', bg.size)
+    ImageDraw.Draw(halo).ellipse((170, 135, 854, 870), fill=(20, 239, 255, 105))
+    bg = Image.alpha_composite(bg, halo.filter(ImageFilter.GaussianBlur(90)))
+    emblem = Image.new('RGBA', bg.size)
+    d = ImageDraw.Draw(emblem)
+    # An asymmetric energy crystal with wing-like fins, NOT an existing game logo.
+    outline = [(512, 157), (703, 346), (809, 320), (714, 563), (609, 641),
+               (512, 847), (415, 641), (310, 563), (215, 320), (321, 346)]
+    d.polygon([(x+13, y+24) for x,y in outline], fill=(5, 10, 42, 210))
+    d.polygon(outline, fill=(12, 34, 85), outline=(118, 252, 255), width=13)
+    d.polygon([(512,180),(683,356),(597,504),(512,787),(426,504),(341,356)], fill=(28,201,230))
+    d.polygon([(512,180),(512,787),(426,504),(341,356)], fill=(72,255,229))
+    d.polygon([(512,180),(683,356),(597,504),(512,787)], fill=(69,112,252))
+    d.polygon([(239,340),(341,376),(410,557),(331,540)], fill=(114,167,255))
+    d.polygon([(785,340),(683,376),(614,557),(693,540)], fill=(167,119,255))
+    d.line([(342,356),(512,180),(682,356)], fill=(225,255,255), width=10)
+    d.polygon([(547,287),(417,502),(502,493),(468,665),(609,443),(525,449)],
+              fill=(255,230,125), outline=(255,255,237), width=6)
+    glow = emblem.filter(ImageFilter.GaussianBlur(18))
+    full = Image.alpha_composite(Image.alpha_composite(bg, glow), emblem)
+    full = full.convert('RGB')  # No alpha on launcher/source artwork.
+    out = ROOT / 'assets/branding'; out.mkdir(parents=True, exist_ok=True)
+    full.save(out/'zerivolt-icon-1024.png', optimize=True)
+    # Foreground has safe-zone padding for circular/squircle adaptive masks.
+    fg = Image.new('RGBA', (1024,1024))
+    small = emblem.resize((760,760), Image.Resampling.LANCZOS)
+    fg.alpha_composite(small, (132,132))
+    for density, legacy, adaptive in [('mdpi',48,108),('hdpi',72,162),('xhdpi',96,216),
+                                      ('xxhdpi',144,324),('xxxhdpi',192,432)]:
+        folder = RES/f'mipmap-{density}';folder.mkdir(parents=True, exist_ok=True)
+        full.resize((legacy,legacy),Image.Resampling.LANCZOS).save(folder/'ic_launcher.png')
+        fg.resize((adaptive,adaptive),Image.Resampling.LANCZOS).save(folder/'ic_launcher_foreground.png')
 
 
 def validate():
-    for platform in ('ios', 'android', 'web'):
-        for path in (ROOT / platform).rglob('*.png'):
-            data = path.read_bytes()
-            assert data[:8] == b'\x89PNG\r\n\x1a\n', path
-            offset = 8
-            while offset < len(data):
-                length = struct.unpack('!I', data[offset:offset + 4])[0]
-                kind_and_data = data[offset + 4:offset + 8 + length]
-                checksum = struct.unpack('!I', data[offset + 8 + length:offset + 12 + length])[0]
-                assert zlib.crc32(kind_and_data) & 0xffffffff == checksum, path
-                offset += 12 + length
-            assert offset == len(data), path
-    print('All native/web PNG signatures and CRCs are valid.')
+    files = list(RES.glob('mipmap-*/*.png')) + [ROOT/'assets/branding/zerivolt-icon-1024.png']
+    for path in files:
+        data=path.read_bytes()
+        assert data[:8] == b'\x89PNG\r\n\x1a\n',path
+        offset=8
+        while offset < len(data):
+            length=struct.unpack('!I',data[offset:offset+4])[0]
+            block=data[offset+4:offset+8+length]
+            crc=struct.unpack('!I',data[offset+8+length:offset+12+length])[0]
+            assert zlib.crc32(block)&0xffffffff == crc,path
+            offset+=length+12
+        assert offset == len(data),path
+    print('Android icons: PNG CRCs valid; ios/ untouched.')
 
 
 if __name__ == '__main__':
-    import sys
-    if '--check' not in sys.argv:
-        generate()
+    if '--check' not in sys.argv:generate()
     validate()

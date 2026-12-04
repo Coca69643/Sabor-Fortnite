@@ -3,6 +3,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../core/profile/player_profile.dart';
+import '../audio/audio_manager.dart';
+import 'settings_panel.dart';
 import '../controllers/game_controller.dart';
 import '../engine/renderer.dart';
 import '../entities/entities.dart';
@@ -11,10 +15,12 @@ import 'hud.dart';
 class GameScreen extends StatefulWidget {
   const GameScreen({
     super.key,
-    required this.sensitivity,
+    required this.profile,
+    required this.audio,
     required this.onExit,
   });
-  final double sensitivity;
+  final PlayerProfile profile;
+  final AudioManager audio;
   final VoidCallback onExit;
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -26,6 +32,7 @@ class _GameScreenState extends State<GameScreen>
   late WorldRenderer _renderer;
   late final Ticker _ticker;
   Duration? _last;
+  bool _rewarded = false;
   final Set<LogicalKeyboardKey> _keys = {};
   int? _lookPointer;
   final FocusNode _focus = FocusNode();
@@ -40,12 +47,24 @@ class _GameScreenState extends State<GameScreen>
           _last == null ? 0.0 : (elapsed - _last!).inMicroseconds / 1000000;
       _last = elapsed;
       _game.update(dt);
+      if (!_rewarded && _game.phase != MatchPhase.playing) {
+        _rewarded = true;
+        widget.profile.reward(
+            eliminations: _game.eliminations,
+            victory: _game.phase == MatchPhase.victory);
+        widget.profile.save();
+      }
     })
       ..start();
   }
 
   void _createGame() {
-    _game = GameController()..sensitivity = widget.sensitivity;
+    _game = GameController(
+        settings: widget.profile.settings,
+        appearance: widget.profile.appearance,
+        audio: widget.audio,
+        mode: widget.profile.mode);
+    _rewarded = false;
     _renderer = WorldRenderer(_game);
     _last = null;
     _keys.clear();
@@ -70,6 +89,9 @@ class _GameScreenState extends State<GameScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _pause();
     _last = null;
+    if (state == AppLifecycleState.resumed) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -94,6 +116,8 @@ class _GameScreenState extends State<GameScreen>
         if (key == LogicalKeyboardKey.digit1) _game.selectBuild(BuildKind.wall);
         if (key == LogicalKeyboardKey.digit2) _game.selectBuild(BuildKind.ramp);
         if (key == LogicalKeyboardKey.keyM) _game.toggleMaterial();
+        if (key == LogicalKeyboardKey.keyQ) _game.toggleAim();
+        if (key == LogicalKeyboardKey.keyE) _game.useMedkit();
       }
     }
     double down(LogicalKeyboardKey k) => _keys.contains(k) ? 1 : 0;
@@ -103,6 +127,7 @@ class _GameScreenState extends State<GameScreen>
             down(LogicalKeyboardKey.keyD) - down(LogicalKeyboardKey.keyA),
             down(LogicalKeyboardKey.keyS) - down(LogicalKeyboardKey.keyW),
           );
+    _game.sprint = _keys.contains(LogicalKeyboardKey.shiftLeft);
     _game.firing = !_game.paused && _keys.contains(LogicalKeyboardKey.keyF);
     const handled = [
       LogicalKeyboardKey.keyW,
@@ -113,6 +138,9 @@ class _GameScreenState extends State<GameScreen>
       LogicalKeyboardKey.keyR,
       LogicalKeyboardKey.keyB,
       LogicalKeyboardKey.keyM,
+      LogicalKeyboardKey.keyQ,
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.shiftLeft,
       LogicalKeyboardKey.space,
       LogicalKeyboardKey.escape,
       LogicalKeyboardKey.digit1,
@@ -208,48 +236,41 @@ class _GameScreenState extends State<GameScreen>
           style: const TextStyle(color: Colors.white70),
         ),
         const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: _restart,
-          icon: const Icon(Icons.replay),
-          label: const Text('JOGAR NOVAMENTE'),
-        ),
-        TextButton(
-          onPressed: widget.onExit,
-          child: const Text('Voltar ao menu'),
-        ),
+        GameButton(
+            label: 'JOGAR NOVAMENTE',
+            primary: true,
+            icon: Icons.replay,
+            onTap: _restart),
+        const SizedBox(height: 10),
+        GameButton(label: 'VOLTAR AO LOBBY', onTap: widget.onExit),
       ],
     );
   }
 
-  Widget _pausePanel() => _OverlayPanel(
-        children: [
-          const Text(
-            'PARTIDA PAUSADA',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Touch: mova à esquerda, arraste para mirar à direita.\n'
-            'Teclado: WASD mover • F atirar • Espaço pular\n'
-            'R recarregar • B construir • 1/2 peças • M material\n'
-            'Pegue drops por proximidade. Fuja da tempestade!',
+  Widget _pausePanel() => _OverlayPanel(children: [
+        const Text('PARTIDA PAUSADA',
+            style: TextStyle(
+                fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 2)),
+        const SizedBox(height: 12),
+        const Text(
+            'WASD mover • Shift correr • F atirar • Espaço pular\nQ mirar • R recarregar • B construir • E cura • 1/2 peças • M material\nArraste a tela para mirar. Colete drops e abra baús por proximidade.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, height: 1.7, fontSize: 12),
-          ),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: () {
+            style: TextStyle(color: Colors.white60, height: 1.5, fontSize: 12)),
+        const SizedBox(height: 18),
+        GameButton(
+            label: 'CONTINUAR',
+            primary: true,
+            onTap: () {
               _game.setPaused(false);
               _focus.requestFocus();
-            },
-            child: const Text('CONTINUAR'),
-          ),
-          TextButton(
-            onPressed: widget.onExit,
-            child: const Text('Sair da partida'),
-          ),
-        ],
-      );
+            }),
+        const SizedBox(height: 8),
+        GameButton(
+            label: 'AJUSTES',
+            onTap: () => showGameSettings(context, widget.profile)),
+        const SizedBox(height: 8),
+        GameButton(label: 'SAIR DA PARTIDA', onTap: widget.onExit),
+      ]);
 
   @override
   void dispose() {

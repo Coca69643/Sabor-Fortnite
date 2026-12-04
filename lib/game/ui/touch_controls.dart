@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/widgets.dart';
 
 class VirtualJoystick extends StatefulWidget {
   const VirtualJoystick({super.key, required this.onChanged});
@@ -125,28 +126,35 @@ class _TouchActionState extends State<TouchAction> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: widget.size,
-              height: widget.size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.primary
-                    ? GameColors.yellow.withValues(alpha: selected ? 1 : 0.88)
-                    : selected
-                        ? GameColors.blue.withValues(alpha: 0.7)
-                        : const Color(0x80203950),
-                border: Border.all(
-                  color:
-                      widget.primary ? const Color(0xFFFFEBAB) : Colors.white54,
-                  width: 1.5,
-                ),
-              ),
-              child: Icon(
-                widget.icon,
-                size: widget.size * 0.45,
-                color: widget.primary ? GameColors.ink : Colors.white,
-              ),
-            ),
+            ClipPath(
+                clipper: const BevelClip(cut: 12),
+                child: Container(
+                    width: widget.size,
+                    height: widget.size,
+                    decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: widget.primary
+                                ? [GameColors.yellow, const Color(0xFFE6A844)]
+                                : selected
+                                    ? [
+                                        const Color(0xDD47B9CF),
+                                        const Color(0xEE34658C)
+                                      ]
+                                    : [
+                                        const Color(0xAA334B71),
+                                        const Color(0xDD192D4B)
+                                      ]),
+                        border: Border.all(
+                            color: widget.primary
+                                ? const Color(0xFFFFEFBF)
+                                : Colors.white38,
+                            width: 1.5)),
+                    child: Icon(widget.icon,
+                        size: widget.size * .45,
+                        color:
+                            widget.primary ? GameColors.ink : Colors.white))),
             const SizedBox(height: 4),
             Text(
               widget.label,

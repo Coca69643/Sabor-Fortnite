@@ -15,6 +15,12 @@ class Vec3 {
   double get length => math.sqrt(dot(this));
   Vec3 get normalized => length < 0.00001 ? zero : this * (1 / length);
   double distanceTo(Vec3 other) => (this - other).length;
+  Vec3 cross(Vec3 b) =>
+      Vec3(y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x);
+  Vec3 rotateX(double a) => Vec3(
+      x, y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a));
+  Vec3 rotateZ(double a) => Vec3(
+      x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a), z);
   Vec3 rotateY(double yaw) => Vec3(
         x * math.cos(yaw) + z * math.sin(yaw),
         y,

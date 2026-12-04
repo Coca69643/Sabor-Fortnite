@@ -4,7 +4,7 @@ import '../entities/entities.dart';
 import 'math3d.dart';
 
 class GameWorld {
-  GameWorld({int seed = 42}) {
+  GameWorld({int seed = 42, this.quick = false}) {
     final random = math.Random(seed);
     // A readable central combat arena; no random obstruction at spawn.
     obstacles.addAll(const [
@@ -76,6 +76,70 @@ class GameWorld {
         ),
       );
     }
+    // Navigable ruins: broken walls, an entry gap and a ramp to a terrace.
+    for (final center in ruinCenters) {
+      obstacles.removeWhere((o) => horizontalDistance(o.position, center) < 7);
+      for (final dx in [-4.0, 4.0]) {
+        obstacles.add(Obstacle(
+            position: center + Vec3(dx, 0, 0),
+            size: const Vec3(.7, 4, 8),
+            kind: ObstacleKind.wall,
+            stone: true));
+      }
+      obstacles.add(Obstacle(
+          position: center + const Vec3(0, 0, 4),
+          size: const Vec3(8, 3, .7),
+          kind: ObstacleKind.wall,
+          stone: true));
+      obstacles.add(Obstacle(
+          position: center + const Vec3(3, 0, -7),
+          size: const Vec3(3, 3.2, 6),
+          kind: ObstacleKind.ramp,
+          stone: true));
+      loot.add(Loot(center, LootKind.chest, rarity: WeaponRarity.epic));
+    }
+    loot.addAll([
+      Loot(const Vec3(2, 0, 4), LootKind.weapon, rarity: WeaponRarity.rare),
+      Loot(const Vec3(-10, 0, 17), LootKind.weapon,
+          rarity: WeaponRarity.legendary),
+      Loot(const Vec3(8, 0, -2), LootKind.chest, rarity: WeaponRarity.rare),
+    ]);
+    for (var i = 0; i < obstacles.length; i++) {
+      final o = obstacles[i];
+      obstacles[i] = Obstacle(
+          position: Vec3(o.position.x,
+              terrainHeight(o.position.x, o.position.z), o.position.z),
+          size: o.size,
+          kind: o.kind,
+          yaw: o.yaw,
+          built: o.built,
+          stone: o.stone);
+    }
+    for (final bot in bots) {
+      bot.position = Vec3(bot.position.x,
+          terrainHeight(bot.position.x, bot.position.z), bot.position.z);
+      bot.shield = 25;
+    }
+    for (var i = 0; i < loot.length; i++) {
+      final l = loot[i];
+      loot[i] = Loot(
+          Vec3(l.position.x, terrainHeight(l.position.x, l.position.z),
+              l.position.z),
+          l.kind,
+          rarity: l.rarity);
+    }
+  }
+
+  final bool quick;
+  static const ruinCenters = [
+    Vec3(-23, 0, 7),
+    Vec3(24, 0, 31),
+    Vec3(-17, 0, -29)
+  ];
+  static double terrainHeight(double x, double z) {
+    final radius = math.sqrt(x * x + z * z);
+    final blend = ((radius - 18) / 20).clamp(0.0, 1.0).toDouble();
+    return blend * (1.4 + math.sin(x * .09) * math.cos(z * .08) * 1.4);
   }
 
   final player = Actor(const Vec3(0, 0, -5))..shield = 50;
@@ -84,15 +148,16 @@ class GameWorld {
   final List<Loot> loot = [];
   final List<Tracer> tracers = [];
   double elapsed = 0;
-  double get stormRadius =>
-      73 - 65 * ((elapsed - 20) / 200).clamp(0.0, 1.0).toDouble();
-  double get stormCountdown => math.max(0, 220 - elapsed);
+  double get stormRadius => quick
+      ? 48 - 40 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
+      : 73 - 65 * ((elapsed - 20) / 200).clamp(0.0, 1.0).toDouble();
+  double get stormCountdown => math.max(0, (quick ? 100 : 220) - elapsed);
   int get aliveBots => bots.where((b) => b.alive).length;
 
   /// Ramps rise from local -Z to +Z. Their actual triangular volume is used
   /// for bullets and their inclined plane is used for grounded movement.
   double floorAt(Vec3 point, double currentY) {
-    var floor = 0.0;
+    var floor = terrainHeight(point.x, point.z);
     for (final o in obstacles) {
       final p = (point - o.position).rotateY(-o.yaw);
       if (o.kind != ObstacleKind.ramp) {
@@ -106,7 +171,7 @@ class GameWorld {
         continue;
       }
       if (p.x.abs() <= o.size.x / 2 + 0.25 && p.z.abs() <= o.size.z / 2) {
-        final height = (p.z / o.size.z + 0.5) * o.size.y;
+        final height = o.position.y + (p.z / o.size.z + 0.5) * o.size.y;
         if (height <= currentY + 0.65) floor = math.max(floor, height);
       }
     }
@@ -121,7 +186,7 @@ class GameWorld {
         if (p.x.abs() < o.size.x / 2 + radius &&
             p.z.abs() < o.size.z / 2 + radius) {
           final surface = (p.z / o.size.z + 0.5).clamp(0.0, 1.0) * o.size.y;
-          if (surface > point.y + 0.65) return true;
+          if (surface + o.position.y > point.y + 0.65) return true;
         }
         continue;
       }
@@ -185,10 +250,24 @@ class GameWorld {
       final hit = obstacleHit(origin, direction, o);
       if (hit != null && hit < closest) closest = hit;
     }
-    // The ground also stops downward shots.
-    if (direction.y < -0.0001 && origin.y > 0) {
-      final ground = -origin.y / direction.y;
-      if (ground < closest) closest = ground;
+    if (direction.y < .1) {
+      for (var t = .25; t < closest; t += .5) {
+        final p = origin + direction * t;
+        if (p.y <= terrainHeight(p.x, p.z)) {
+          var low = math.max(0.0, t - .5), high = t;
+          for (var i = 0; i < 7; i++) {
+            final mid = (low + high) / 2;
+            final q = origin + direction * mid;
+            if (q.y <= terrainHeight(q.x, q.z)) {
+              high = mid;
+            } else {
+              low = mid;
+            }
+          }
+          closest = high;
+          break;
+        }
+      }
     }
     return closest;
   }

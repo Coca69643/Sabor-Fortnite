@@ -10,5 +10,5 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  runApp(const SaborRoyaleApp());
+  runApp(const ZerivoltApp());
 }

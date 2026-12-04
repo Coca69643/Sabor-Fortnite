@@ -123,6 +123,8 @@ void main() {
       bot.health = 0;
     }
     game.world.bots.first.position = const Vec3(0, 0, 10);
+    game.world.bots.first.health = 34;
+    game.world.bots.first.shield = 0;
     game.firing = true;
     tick(game, 0.55);
     expect(game.eliminations, 1);
