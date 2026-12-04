@@ -29,10 +29,6 @@ class GameHud extends StatelessWidget {
                     width: w,
                     height: h,
                     child: Stack(children: [
-                      Positioned.fill(
-                          child: IgnorePointer(
-                              child:
-                                  CustomPaint(painter: CombatFeedback(game)))),
                       Positioned(
                           left: 18,
                           top: 12,
@@ -254,21 +250,6 @@ class GameHud extends StatelessWidget {
                                             blurRadius: 6,
                                             color: Colors.black87)
                                       ])))),
-                      Center(
-                          child: IgnorePointer(
-                              child: Icon(
-                                  game.hitMarker > 0
-                                      ? Icons.close
-                                      : game.building
-                                          ? Icons.crop_free
-                                          : Icons.add,
-                                  color: game.hitMarker > 0
-                                      ? GameColors.yellow
-                                      : Colors.white,
-                                  size: game.aiming ? 18 : 24,
-                                  shadows: const [
-                            Shadow(blurRadius: 3, color: Colors.black54)
-                          ]))),
                     ])));
           }));
 }

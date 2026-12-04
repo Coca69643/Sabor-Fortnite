@@ -25,6 +25,7 @@ class Appearance {
 /// Android-native SharedPreferences via a tiny plugin-free MethodChannel.
 /// Missing channel on tests/other targets falls back to session storage.
 class PlayerProfile extends ChangeNotifier {
+  bool _disposed = false;
   final settings = GameSettings();
   final appearance = Appearance();
   ArenaMode mode = ArenaMode.solo;
@@ -37,7 +38,7 @@ class PlayerProfile extends ChangeNotifier {
   Future<void> load() async {
     try {
       final raw = await _channel.invokeMethod<String>('loadProfile');
-      if (raw == null) return;
+      if (raw == null || _disposed) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
       xp = ((data['xp'] as num?)?.toInt() ?? 0).clamp(0, 10000000).toInt();
       coins =
@@ -75,6 +76,7 @@ class PlayerProfile extends ChangeNotifier {
   }
 
   Future<void> save() async {
+    if (_disposed) return;
     notifyListeners();
     try {
       await _channel.invokeMethod<void>(
@@ -109,5 +111,11 @@ class PlayerProfile extends ChangeNotifier {
   void reward({required int eliminations, required bool victory}) {
     xp += 40 + eliminations * 25 + (victory ? 150 : 0);
     coins += 20 + eliminations * 15 + (victory ? 100 : 0);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

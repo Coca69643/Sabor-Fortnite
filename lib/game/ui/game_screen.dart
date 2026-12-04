@@ -11,6 +11,7 @@ import '../controllers/game_controller.dart';
 import '../engine/renderer.dart';
 import '../entities/entities.dart';
 import 'hud.dart';
+import 'combat_feedback.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({
@@ -190,6 +191,27 @@ class _GameScreenState extends State<GameScreen>
                     },
                   ),
                 ),
+                Positioned.fill(
+                    child: IgnorePointer(
+                        child: CustomPaint(painter: CombatFeedback(_game)))),
+                Center(
+                    child: IgnorePointer(
+                        child: ListenableBuilder(
+                            listenable: _game.hud,
+                            builder: (context, _) => Icon(
+                                    _game.hitMarker > 0
+                                        ? Icons.close
+                                        : _game.building
+                                            ? Icons.crop_free
+                                            : Icons.add,
+                                    color: _game.hitMarker > 0
+                                        ? GameColors.yellow
+                                        : Colors.white,
+                                    size: _game.aiming ? 18 : 24,
+                                    shadows: const [
+                                      Shadow(
+                                          blurRadius: 3, color: Colors.black54)
+                                    ])))),
                 Positioned.fill(
                   child: SafeArea(
                     child: GameHud(

@@ -29,7 +29,11 @@ class AudioManager {
       final waves = await compute(synthesizeSounds, 0);
       if (_disposed) return;
       await _channel.invokeMethod<void>('prepareAudio', waves);
-      if (!_disposed) _ready = true;
+      if (_disposed) {
+        await _channel.invokeMethod<void>('releaseAudio');
+      } else {
+        _ready = true;
+      }
     } on MissingPluginException {
       return;
     } on PlatformException {
