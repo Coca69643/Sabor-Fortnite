@@ -205,16 +205,32 @@ class _MainMenuState extends State<MainMenu>
                                         top: 93,
                                         bottom: 22,
                                         width: 246,
-                                        child: BevelPanel(
-                                            child: SingleChildScrollView(
-                                                child: _tab == 0
-                                                    ? _playPanel()
-                                                    : _tab == 1
-                                                        ? _locker()
-                                                        : _shop()))),
+                                        child: _rightPanel()),
                                   ])))));
                 }))));
       });
+
+  Widget _rightPanel() => BevelPanel(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+            child: SingleChildScrollView(
+                child: _tab == 0
+                    ? _playPanel()
+                    : _tab == 1
+                        ? _locker()
+                        : _shop())),
+        if (_tab == 0) ...[const SizedBox(height: 8), _readyButton()],
+      ]));
+  Widget _readyButton() => AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, child) =>
+          Transform.scale(scale: 1 + _pulse.value * .018, child: child),
+      child: GameButton(
+          label: 'PRONTO!',
+          icon: Icons.bolt,
+          primary: true,
+          onTap: () => setState(() => _playing = true)));
 
   Widget _playPanel() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -249,15 +265,6 @@ class _MainMenuState extends State<MainMenu>
             style: const TextStyle(
                 color: Colors.white60, fontSize: 12, height: 1.5)),
         const SizedBox(height: 18),
-        AnimatedBuilder(
-            animation: _pulse,
-            builder: (context, child) =>
-                Transform.scale(scale: 1 + _pulse.value * .018, child: child),
-            child: GameButton(
-                label: 'PRONTO!',
-                icon: Icons.bolt,
-                primary: true,
-                onTap: () => setState(() => _playing = true))),
       ]);
   Widget _locker() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
