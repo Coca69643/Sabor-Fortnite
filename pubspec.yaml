@@ -1,0 +1,22 @@
+name: sabor_royale
+description: Protótipo mobile de shooter 3D procedural em terceira pessoa.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+# Sem plugins de renderização: Canvas/CustomPainter funciona com Impeller
+# e evita dependências nativas, assets externos e conflitos de versões 3D.
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
