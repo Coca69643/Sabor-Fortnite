@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -29,10 +29,10 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
-      - run: flutter analyze
-      - run: flutter test
+      - run: bash tool/ci_run.sh flutter analyze
+      - run: bash tool/ci_run.sh flutter test
       - name: Build installable prototype (development signing)
-        run: flutter build apk --release --target-platform android-arm,android-arm64
+        run: bash tool/ci_run.sh flutter build apk --release --target-platform android-arm,android-arm64
       - name: Package APK and checksum
         run: |
           mkdir -p artifacts
@@ -52,17 +52,17 @@ jobs:
           name: flutter-dependency-lock
           path: pubspec.lock
           retention-days: 14
-      - run: flutter build web --release
+      - run: bash tool/ci_run.sh flutter build web --release
   ios:
     name: Build iOS simulator
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --simulator --debug
+      - run: bash tool/ci_run.sh flutter build ios --simulator --debug
