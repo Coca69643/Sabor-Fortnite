@@ -57,9 +57,10 @@ class PlayerProfile extends ChangeNotifier {
       settings.quality = GraphicsQuality.values[
           ((data['quality'] as num?)?.toInt() ?? 1).clamp(0, 2).toInt()];
       final owned = data['unlocked'];
-      if (owned is List<Object?>)
+      if (owned is List<Object?>) {
         unlocked
             .addAll(owned.whereType<int>().where((id) => id >= 0 && id < 4));
+      }
       if (!unlocked.contains(appearance.skin)) appearance.skin = 0;
       notifyListeners();
     } on MissingPluginException {

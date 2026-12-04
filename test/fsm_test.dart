@@ -1,3 +1,4 @@
+import 'dart:ui' show Color;
 import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabor_royale/game/fsm/player_fsm.dart';

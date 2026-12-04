@@ -47,11 +47,12 @@ class _MainMenuState extends State<MainMenu>
       listenable: _profile,
       builder: (context, _) {
         _audio.enabled = _profile.settings.sound;
-        if (_playing)
+        if (_playing) {
           return GameScreen(
               profile: _profile,
               audio: _audio,
               onExit: () => setState(() => _playing = false));
+        }
         return Scaffold(
             body: DecoratedBox(
                 decoration: const BoxDecoration(

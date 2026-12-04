@@ -56,8 +56,9 @@ class CameraRig {
     final anchor = world.player.position + const Vec3(0, 1.6, 0);
     final back = position - anchor;
     final clear = world.raycastObstacles(anchor, back.normalized, back.length);
-    if (clear < back.length)
+    if (clear < back.length) {
       position = anchor + back.normalized * math.max(.2, clear - .12);
+    }
     trauma = damp(trauma, 0, 12, dt);
     final shake = math.sin(world.elapsed * 113) * trauma * .012;
     _camera = GameCamera(position, world.player.yaw + shake, pitch + shake * .8,

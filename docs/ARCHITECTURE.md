@@ -1,61 +1,84 @@
-# Arquitetura e decisões
+# ZERIVOLT 0.2 — arquitetura Android
 
-## Fluxo
+## Plataforma preservada
 
-`main.dart` aguarda orientação/tela cheia → `SaborRoyaleApp` → menu →
-`GameScreen` (dono do `Ticker`) → `GameController.update(dt)` → estado do mundo.
+`main.dart`: landscapeLeft/landscapeRight e immersiveSticky antes de runApp.
+Android: sensorLandscape, themes fullscreen e MainActivity reoculta barras ao
+recuperar foco (WindowInsetsController em API 30+, flags imersivas nas anteriores).
+Gestos do sistema podem revelar barras transitoriamente; sistemas/janelas que
+ignoram orientação continuam sujeitos às restrições Android.
 
-- `core/`: bootstrap visual, tema, menu e sensibilidade da sessão.
-- `game/entities/`: atores, bots, obstáculos, drops e rastros; sem widgets.
-- `game/engine/math3d.dart`: vetores, rotação e interseções.
-- `game/engine/world.dart`: geração determinística, colisão, piso e tempestade.
-- `game/engine/camera.dart`: câmera sobre o ombro e prevenção de clipping em obstáculos.
-- `game/engine/mesh.dart`: malhas procedurais flat-shaded.
-- `game/engine/renderer.dart`: perspectiva, recorte no near plane, fog e desenho.
-- `game/controllers/`: movimentação, gravidade, IA, combate, loot, construção e resultado.
-- `game/ui/`: ciclo de vida, HUD, radar e controles com propriedade de ponteiro.
+Nenhuma alteração em `ios/`; nenhum job, comando de build ou teste iOS nesta etapa.
+O método nativo de áudio/perfil é Android-only; outra plataforma terá fallback
+silencioso/em memória até receber sua implementação futura.
 
-## Renderização
+## Estado e FSM
 
-O `CustomPainter` usa projeção perspectiva 3D real (X/Z chão, Y vertical).
-Cada face é transformada para o referencial da câmera, recortada em Z=0,18 e
-ordenada de trás para frente antes do desenho no Canvas. Não há WebView,
-WebGL, engine de terceiros, arquivos de modelo ou carregamento remoto.
-O Canvas é processado pelo backend disponível no Flutter (normalmente
-Impeller no mobile compatível); a transformação/ordenação é feita na CPU.
+`StateMachine<S>` é Dart puro: transição, enter/exit hooks, elapsed, contador e
+guarda de estado terminal. PlayerFsm resolve prioridades de sinais da simulação:
+morte → aéreo → recarga → construção → tiro → ADS → sprint → corrida → idle.
+A FSM alimenta o rig; não é uma etiqueta de UI. BotFsm decide as ações realmente
+executadas no controller, com histerese para cobertura/strafe, audição com prazo,
+linha de visão, busca de obstáculos, parede defensiva limitada e cura finita.
 
-O painter recebe o `ChangeNotifier` da simulação em `repaint`, sem reconstruir
-a árvore de widgets a cada frame. Terreno e malhas de obstáculos são armazenados
-em cache. O HUD possui notificador separado, atualizado em 10 Hz e nas ações.
-Há culling por distância/tela e limite de 48 peças construídas.
+As FSMs não conhecem widgets/renderização/áudio. `ActorPose` recebe estado,
+velocidade e chão, e interpola parâmetros usando `1-exp(-rate*dt)`. `RigNode`
+aplica transformações em torno de pivôs e propaga para os filhos; base de rotação
+é pré-calculada por nó. Isto é rigid skinning procedural, não bones importados
+nem um blend de malha GPU. Movimento angular pequeno usa lerp amortecido,
+não slerp de quaternions.
 
-**Limite intencional:** painter's algorithm não substitui um z-buffer. Faces
-que se cruzam, rampas, paredes translúcidas e a câmera muito próxima podem
-apresentar artefatos de ordenação. Não é um renderer de produção. Não há
-sombras dinâmicas, iluminação PBR, física contínua ou rede multiplayer.
+## Simulação
 
-## Simulação e combate
+Ticker pertence ao GameScreen e é descartado na saída. dt é limitado a 1/30 s;
+abaixo de 30 FPS a simulação desacelera, evitando saltos grandes. Pausa/foco
+limpam inputs e áudio; background não dá recompensa. Recompensa só uma vez por
+fim de partida. Perfil persiste via JSON validado + SharedPreferences nativo.
+Não é armazenamento criptografado/anticheat e não há economia online.
 
-- `dt` limitado a 1/30 s para evitar saltos ao retomar/engasgar; sob menos de
-  30 FPS o tempo de simulação fica mais lento. Pausa e perda de foco suspendem
-  ações, bots e tempestade. O `Ticker` é descartado ao sair.
-- Movimento com normalização diagonal e colisão deslizante nos eixos X/Z.
-  Rampas têm piso inclinado e raycast contra prisma triangular. Caixas/paredes
-  possuem piso superior para aterrissagens. Árvores usam tronco como colisor;
-  pedras usam volume conservador em caixa para colisão.
-- Tiros hitscan: primeiro raio da câmera busca o ponto sob a mira; segundo raio
-  parte do cano e confirma obstruções/dano. Os rastros são apenas visuais.
-- Bots: patrulha → perseguição (32 m) → disparo com linha de visão (29 m).
-  Desvio lateral/salto básico ao travar; sem navmesh/A*. A tempestade força o
-  retorno ao centro e também elimina bots. Não atiram uns nos outros.
-- Vitória: nenhum bot vivo. Derrota: vida zero. Simulação encerrada no resultado.
-- Drops são coletados a 2,1 m; cura/escudo ficam no chão quando não necessários.
-- Construção: 20 de madeira/pedra; prévia ciano/vermelha, validação de espaço,
-  colisão e bloqueio de tiros imediatos. Peças não têm dano/destruição neste MVP.
+Hitscan usa o snapshot da câmera que o renderer também usa. O segundo raio sai
+do cano para não atravessar cobertura junto à câmera. Dano crítico por altura;
+a escopeta aplica falloff, sem múltiplos pellets neste slice. Rifle/escopeta têm
+carregadores separados e reserva compartilhada. Parede/rampa têm colisão,
+mas não são destrutíveis. Cura é instantânea e limitada por núcleos coletados.
 
-## Evolução sugerida
+Relevo exterior usa a mesma função em desenho, piso, radar e raycast; centro é
+plano para legibilidade. Raio/terreno usa marcha de .5 m com bisseção no contato.
+Rampas usam prisma triangular. Obstáculos/pedras têm volumes conservadores.
+Ruínas têm entradas abertas e rampas; não há navmesh, bots podem enroscar em
+arranjos patológicos de peças. Desvio local/salto não é navegação de produção.
 
-Medir primeiro em aparelhos Android/iOS reais em profile/release. Se o tempo
-CPU de projeção/sort exceder o orçamento de 16,67 ms, migrar apenas o renderer
-para uma API com depth buffer/instancing, mantendo entidades e simulação.
-Depois: spatial hash, navmesh, pooling de vértices, áudio, animações e persistência.
+## Renderização / desempenho
+
+Canvas recebe faces 3D em perspectiva, near clipping e ordenação por profundidade.
+Luz direcional usa normais de face na CPU; fog mistura cores por distância.
+Sombras de contato são polígonos projetados no piso, não shadow maps. Sky/clouds
+são um fundo atmosférico com parallax. A qualidade muda distância de culling,
+sombras ambientais e poeira. Baixa não muda regras/colisão.
+
+Malhas estáticas em cache, bases trigonométricas da câmera/rig em cache por
+snapshot, RepaintBoundary para mundo, repaint Listenable em vez de setState
+por frame; HUD tem ValueNotifier separado a 10 Hz. Controles têm dono de
+ponteiro independente. Retículo e arco de dano ficam fora do SafeArea para
+coincidir com o centro real do renderer em aparelhos com recorte assimétrico.
+
+Partículas/números são overlays projetados sem depth test; podem aparecer sobre
+uma borda de cobertura. Face sorting pode falhar em polígonos intersectantes.
+O próximo salto de engine deve adicionar depth buffer/instancing caso as
+medições mostrem orçamento CPU/raster acima de 16,67 ms. 60 FPS não foi aferido.
+
+## Áudio nativo
+
+AudioManager sintetiza WAV 16-bit/22.05 kHz num isolate uma vez. MethodChannel
+transfere bytes ao Android; SoundPool carrega via cache temporário, remove arquivos
+após load e limita mix a 8 streams. Tiros/passos não fazem IO/decodificação por
+frame. onPause interrompe streams; dispose libera SoundPool. Falhas de canal
+não impedem jogo. A implementação não inclui ducking/audio focus avançado ou
+spatialization 3D; distância controla volume dos bots.
+
+## CI e verificação
+
+Workflow único Ubuntu/Android, Flutter 3.27.4 e JDK 17. Valida ícones, formata,
+analisa, testa e executa `flutter build apk --release`. Só depois publica APK e
+checksum. Assinatura de desenvolvimento. tool/ci_run.sh preserva exit code e
+expõe diagnóstico via Checks API quando o CDN de logs é inacessível.

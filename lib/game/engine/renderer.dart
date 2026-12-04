@@ -113,11 +113,13 @@ class WorldRenderer extends CustomPainter {
     final meshes = <Face3>[..._terrain];
     final world = game.world;
     for (final o in world.obstacles) {
-      if (horizontalDistance(o.position, camera.position) > distanceLimit)
+      if (horizontalDistance(o.position, camera.position) > distanceLimit) {
         continue;
+      }
       meshes.addAll(_staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o)));
-      if (game.settings.quality != GraphicsQuality.low)
+      if (game.settings.quality != GraphicsQuality.low) {
         meshes.add(_shadow(o.position, o.size.x * .65, o.size.y));
+      }
     }
     meshes.add(_shadow(world.player.position, .6, 2));
     meshes.addAll(
@@ -144,9 +146,13 @@ class WorldRenderer extends CustomPainter {
     }
     for (final loot in world.loot) {
       if (horizontalDistance(loot.position, camera.position) >
-          distanceLimit * .8) continue;
+          distanceLimit * .8) {
+        continue;
+      }
       if (loot.collected &&
-          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) continue;
+          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) {
+        continue;
+      }
       final weapon =
           loot.kind == LootKind.weapon || loot.kind == LootKind.chest;
       final color = weapon

@@ -45,9 +45,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('AJUSTES DE CAMPO'), findsOneWidget);
     expect(find.byType(Slider), findsNWidgets(2));
+    await tester.ensureVisible(find.text('INVERTER Y: NÃO'));
     await tester.tap(find.text('INVERTER Y: NÃO'));
     await tester.pump();
     expect(find.text('INVERTER Y: SIM'), findsOneWidget);
+    await tester.ensureVisible(find.text('SALVAR E VOLTAR'));
     await tester.tap(find.text('SALVAR E VOLTAR'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('PRONTO!'), findsOneWidget);

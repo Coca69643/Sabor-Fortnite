@@ -129,8 +129,9 @@ class GameController extends ChangeNotifier {
 
   void useMedkit() {
     final p = world.player;
-    if (medkits <= 0 || !p.alive || (p.health >= 100 && p.shield >= 100))
+    if (medkits <= 0 || !p.alive || (p.health >= 100 && p.shield >= 100)) {
       return;
+    }
     medkits--;
     p.health = math.min(100, p.health + 40);
     p.shield = math.min(100, p.shield + 25);
@@ -140,8 +141,9 @@ class GameController extends ChangeNotifier {
   }
 
   void reload() {
-    if (reloadRemaining > 0 || magazine >= capacity || reserve == 0 || paused)
+    if (reloadRemaining > 0 || magazine >= capacity || reserve == 0 || paused) {
       return;
+    }
     reloadRemaining = slot == WeaponSlot.shotgun ? 2.1 : 1.65;
     hud.value++;
   }
@@ -242,9 +244,10 @@ class GameController extends ChangeNotifier {
     if (player.speed > 1 && player.grounded && _footstep <= 0) {
       _footstep = sprint ? .22 : .34;
       audio?.play(GameSound.step, volume: .22);
-      if (settings.quality != GraphicsQuality.low)
+      if (settings.quality != GraphicsQuality.low) {
         effects.burst(player.position, const Color(0x88D8D3AB),
             count: 3, force: .7);
+      }
     }
     if (reloadRemaining > 0) {
       reloadRemaining = math.max(0, reloadRemaining - dt);
@@ -383,7 +386,9 @@ class GameController extends ChangeNotifier {
         if (b.alive &&
             d.length < 3 &&
             d.normalized.dot(const Vec3(0, 0, 1).rotateY(world.player.yaw)) >
-                .4) nearest = b;
+                .4) {
+          nearest = b;
+        }
       }
       if (nearest != null) _hitBot(nearest, 35, false);
       // Collect materials from nearby environmental props without infinite per-frame farming.
@@ -534,8 +539,9 @@ class GameController extends ChangeNotifier {
         target = bot.position + Vec3(-delta.x, 0, -delta.z).normalized * 8;
         moveSpeed = 5;
         bot.cover ??= _coverFor(bot);
-        if (bot.cover != null && bot.position.distanceTo(bot.cover!) > 1)
+        if (bot.cover != null && bot.position.distanceTo(bot.cover!) > 1) {
           target = bot.cover!;
+        }
       case BotState.heal:
         target = bot.position;
         final heal = math.min(bot.healBudget, dt * 14);
@@ -544,8 +550,9 @@ class GameController extends ChangeNotifier {
       case BotState.eliminated:
         return;
     }
-    if (horizontalDistance(bot.position, Vec3.zero) > world.stormRadius - 3)
+    if (horizontalDistance(bot.position, Vec3.zero) > world.stormRadius - 3) {
       target = Vec3.zero;
+    }
     final direction = target - bot.position;
     bot.yaw = visible
         ? math.atan2(delta.x, delta.z)
@@ -598,9 +605,10 @@ class GameController extends ChangeNotifier {
         distance = d;
       }
     }
-    if (best == null)
+    if (best == null) {
       return bot.position +
           (bot.position - world.player.position).normalized * 7;
+    }
     final away = (best.position - world.player.position).normalized;
     return best.position +
         Vec3(away.x, 0, away.z).normalized *
@@ -625,7 +633,9 @@ class GameController extends ChangeNotifier {
   void _collectLoot() {
     for (final loot in world.loot) {
       if (loot.collected ||
-          loot.position.distanceTo(world.player.position) > 2.1) continue;
+          loot.position.distanceTo(world.player.position) > 2.1) {
+        continue;
+      }
       switch (loot.kind) {
         case LootKind.health:
           if (world.player.health >= 100) continue;
