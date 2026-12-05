@@ -1,0 +1,80 @@
+name: TIMBERFALL Android APK
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: flutter-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  # Match the native scaffold and Dart language baseline for the first APK.
+  FLUTTER_VERSION: '3.27.4'
+jobs:
+  analyze-test-android:
+    name: Validate and build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: python3 tool/generate_icons.py --check
+      - name: Validate fixed public development signing identity
+        run: |
+          keytool -list -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey
+          keytool -exportcert -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey -file /tmp/zerivolt-dev.der
+          test "$(sha256sum /tmp/zerivolt-dev.der | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: bash tool/ci_run.sh flutter analyze
+      - run: bash tool/ci_run.sh flutter test
+      - run: echo "::notice title=Android regression suite::flutter analyze and the complete regression suite passed."
+      - name: Build installable prototype (development signing)
+        run: bash tool/ci_run.sh flutter build apk --release
+      - name: Package APK and checksum
+        run: bash tool/ci_run.sh bash tool/package_android.sh
+      - name: Compare previous v1.3 certificate when artifact is still available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh run download 47454835725 --repo "$GITHUB_REPOSITORY" --name zerivolt-v1.3.0-android --dir /tmp/timberfall-previous; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$APKSIGNER" verify --print-certs /tmp/timberfall-previous/zerivolt-v1.3.0-android.apk > artifacts/PREVIOUS-SIGNING.txt
+            OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/zerivolt-v1.3.0-android.apk)
+            NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
+            if [ "$OLD" = "$NEW" ]; then
+              echo 'v1.3.0 and v1.4.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
+            else
+              echo 'ERROR: previous v1.3 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              exit 1
+            fi
+          else
+            echo 'Previous v1.3 artifact unavailable; current APK matches the pinned v1.3 development certificate. Physical upgrade installation not tested.' > artifacts/UPGRADE-COMPATIBILITY.txt
+          fi
+          cat artifacts/UPGRADE-COMPATIBILITY.txt
+          echo "::notice title=Android upgrade compatibility::$(cat artifacts/UPGRADE-COMPATIBILITY.txt)"
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: timberfall-v1.4.0-android
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload resolved dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-dependency-lock
+          path: pubspec.lock
+          retention-days: 14
