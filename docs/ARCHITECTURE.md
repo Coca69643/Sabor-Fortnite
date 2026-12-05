@@ -1,84 +1,111 @@
-# ZERIVOLT 0.2 — arquitetura Android
+# ZERIVOLT 1.3 — arquitetura Android
 
-## Plataforma preservada
+## Plataforma e assinatura
 
-`main.dart`: landscapeLeft/landscapeRight e immersiveSticky antes de runApp.
-Android: sensorLandscape, themes fullscreen e MainActivity reoculta barras ao
-recuperar foco (WindowInsetsController em API 30+, flags imersivas nas anteriores).
-Gestos do sistema podem revelar barras transitoriamente; sistemas/janelas que
-ignoram orientação continuam sujeitos às restrições Android.
+`main.dart`: landscapeLeft/landscapeRight + immersiveSticky. Android usa
+sensorLandscape/fullscreen e MainActivity reoculta barras ao recuperar foco.
+Gestos do sistema ainda podem revelar barras temporariamente.
+`ios/` não foi alterado; nenhum job/comando iOS é executado.
 
-Nenhuma alteração em `ios/`; nenhum job, comando de build ou teste iOS nesta etapa.
-O método nativo de áudio/perfil é Android-only; outra plataforma terá fallback
-silencioso/em memória até receber sua implementação futura.
+applicationId `com.sabor.royale`, versionCode 3 / versionName 1.3.0. Release usa
+signingConfigs.debug, com identidade **pública de desenvolvimento** fixa em
+`android/dev-signing/`. Não usar em loja/produção. O CI valida fingerprint tanto
+do JKS como do APK final com keytool/apksigner, além de metadados aapt. Compara o
+certificado do artefato v2 quando disponível. Não recupera a chave privada do
+antigo runner; diferença de assinatura impede atualização do v2 sem essa chave.
 
-## Estado e FSM
+## Estado, simulação e FSM
 
-`StateMachine<S>` é Dart puro: transição, enter/exit hooks, elapsed, contador e
-guarda de estado terminal. PlayerFsm resolve prioridades de sinais da simulação:
-morte → aéreo → recarga → construção → tiro → ADS → sprint → corrida → idle.
-A FSM alimenta o rig; não é uma etiqueta de UI. BotFsm decide as ações realmente
-executadas no controller, com histerese para cobertura/strafe, audição com prazo,
-linha de visão, busca de obstáculos, parede defensiva limitada e cura finita.
+`StateMachine<S>` é Dart puro: transição, hooks, elapsed e guarda terminal.
+PlayerFsm resolve morte → aéreo → recarga → construção → tiro → ADS → sprint →
+corrida → idle. BotFsm decide patrulha/investigação/combate/strafe/cobertura/fuga/
+cura/morte, com histerese. As ações concretas ficam no controller.
 
-As FSMs não conhecem widgets/renderização/áudio. `ActorPose` recebe estado,
-velocidade e chão, e interpola parâmetros usando `1-exp(-rate*dt)`. `RigNode`
-aplica transformações em torno de pivôs e propaga para os filhos; base de rotação
-é pré-calculada por nó. Isto é rigid skinning procedural, não bones importados
-nem um blend de malha GPU. Movimento angular pequeno usa lerp amortecido,
-não slerp de quaternions.
+Ticker do GameScreen é descartado na saída; dt limitado a 1/30 s. Abaixo de
+30 FPS a simulação desacelera, evitando saltos grandes. Pausa/background/foco
+limpam inputs. Recompensa retorna MatchReward (XP anterior/ganho e CR), uma vez
+por término. Colocação é derivada de sobreviventes no encerramento; dano soma
+somente vida+escudo efetivamente retirados. HUD não avança depois do término.
 
-## Simulação
+Bot em patrulha escolhe loot não coletado próximo, abre baús por proximidade,
+melhora raridade/escudo/reserva de cura. Sofrer dano gera parede defensiva se
+houver espaço/orçamento global. Bots sem linha para o jogador podem atacar
+outros bots visíveis; morte usa o mesmo pipeline/feed, sem crédito ao jogador.
+A navegação continua local (desvio/salto), não há navmesh/A*.
 
-Ticker pertence ao GameScreen e é descartado na saída. dt é limitado a 1/30 s;
-abaixo de 30 FPS a simulação desacelera, evitando saltos grandes. Pausa/foco
-limpam inputs e áudio; background não dá recompensa. Recompensa só uma vez por
-fim de partida. Perfil persiste via JSON validado + SharedPreferences nativo.
-Não é armazenamento criptografado/anticheat e não há economia online.
+## Armas, depósitos e peças
 
-Hitscan usa o snapshot da câmera que o renderer também usa. O segundo raio sai
-do cano para não atravessar cobertura junto à câmera. Dano crítico por altura;
-a escopeta aplica falloff, sem múltiplos pellets neste slice. Rifle/escopeta têm
-carregadores separados e reserva compartilhada. Parede/rampa têm colisão,
-mas não são destrutíveis. Cura é instantânea e limitada por núcleos coletados.
+Snapshot de câmera compartilhado por aiming/render. Primeiro raio define o alvo;
+os raios do cano impedem atravessar cobertura colada à câmera. Rifle 1 raio;
+escopeta 8 pellets distribuídos num cone, com queda de dano. Cada pellet disputa
+obstáculo/cabeça/corpo mais próximo; dano agregado por vítima por cartucho.
+WeaponStats centraliza dano/cadência por raridade; carregadores separados.
+HeadshotMarker só é dourado quando ao menos um impacto confirmado é na cabeça.
 
-Relevo exterior usa a mesma função em desenho, piso, radar e raycast; centro é
-plano para legibilidade. Raio/terreno usa marcha de .5 m com bisseção no contato.
-Rampas usam prisma triangular. Obstáculos/pedras têm volumes conservadores.
-Ruínas têm entradas abertas e rampas; não há navmesh, bots podem enroscar em
-arranjos patológicos de peças. Desvio local/salto não é navegação de produção.
+Extrator usa raycast frontal curto contra superfície mais próxima, um tipo de
+recurso por impacto. Map de contagem por depósito limita rendimento e remove
+prop após 6 golpes (árvore) / 8 demais. Animação de golpe usa recoil no braço e
+mesh da ferramenta. Recursos madeira/pedra/Volt-Metal pagam 20/peça.
+Parede/rampa/piso usam a mesma geometria de colisão/preview. Validação rejeita
+sobreposição vertical/horizontal, bot próximo, borda da ilha, falta de material
+e limite compartilhado 48. Rampas usam prisma triangular e piso inclinado;
+plataformas usam topo caminhável. Sem física contínua ou snapping de grade.
 
-## Renderização / desempenho
+## Ilha e renderização
 
-Canvas recebe faces 3D em perspectiva, near clipping e ordenação por profundidade.
-Luz direcional usa normais de face na CPU; fog mistura cores por distância.
-Sombras de contato são polígonos projetados no piso, não shadow maps. Sky/clouds
-são um fundo atmosférico com parallax. A qualidade muda distância de culling,
-sombras ambientais e poeira. Baixa não muda regras/colisão.
+IslandPois contém receitas determinísticas de POIs, sem depender de widgets/FSM.
+Vila Solar: paredes, rampas até lajes. Bosque: árvores/rochas musgosas. Torre:
+pilares e cristais duplos flutuantes, loot Épico/Lendário. Lagoa: bacia rasa,
+superfície translúcida e ponte com rampas. Bases de colisão e visual compartilham
+terrainHeight; pads planos permitem acesso contínuo aos telhados/pontes.
 
-Malhas estáticas em cache, bases trigonométricas da câmera/rig em cache por
-snapshot, RepaintBoundary para mundo, repaint Listenable em vez de setState
-por frame; HUD tem ValueNotifier separado a 10 Hz. Controles têm dono de
-ponteiro independente. Retículo e arco de dano ficam fora do SafeArea para
-coincidir com o centro real do renderer em aparelhos com recorte assimétrico.
+Canvas recebe faces em perspectiva, clipping near e ordenação por profundidade.
+Luz direcional por normal na CPU; fog por distância. Sombras projetadas no
+terreno usam camadas transparentes de borda gradativa, não shadow maps. Nuvens
+low-poly world-space derivam posição do tempo; relâmpagos limitados ao anel de
+tempestade. Água usa faces translúcidas, sem refração/natação.
 
-Partículas/números são overlays projetados sem depth test; podem aparecer sobre
-uma borda de cobertura. Face sorting pode falhar em polígonos intersectantes.
-O próximo salto de engine deve adicionar depth buffer/instancing caso as
-medições mostrem orçamento CPU/raster acima de 16,67 ms. 60 FPS não foi aferido.
+ActorPose interpola via 1-exp(-rate*dt); RigNode transforma pivôs/filhos. Rigid
+skinning procedural, não bones/GLB importados. Cache de meshes estáticas é
+limpo quando obstáculos são removidos. Culling por qualidade/distância; qualidade
+baixa desliga sombras ambientais/nuvens volumétricas/poeira, não muda regras.
+HUD ValueNotifier separado a 10 Hz, RepaintBoundary/Listenable para mundo,
+partículas <=160, números <=20, feed <=4 eventos com duração 6 s.
 
-## Áudio nativo
+O renderer não tem z-buffer: faces intersectantes e overlays de partículas podem
+ocluir incorretamente. Cache/limites não equivalem a medição de performance.
+60 FPS precisa ser validado em hardware; adotar depth buffer/instancing se os
+perfis excederem 16,67 ms.
 
-AudioManager sintetiza WAV 16-bit/22.05 kHz num isolate uma vez. MethodChannel
-transfere bytes ao Android; SoundPool carrega via cache temporário, remove arquivos
-após load e limita mix a 8 streams. Tiros/passos não fazem IO/decodificação por
-frame. onPause interrompe streams; dispose libera SoundPool. Falhas de canal
-não impedem jogo. A implementação não inclui ducking/audio focus avançado ou
-spatialization 3D; distância controla volume dos bots.
+## Interface mobile
 
-## CI e verificação
+Lobby é escalado em landscape; scroll só na seleção, descrição da tempestade e
+PRONTO fixados fora dele. Pausa tem duas colunas para controles de volume/
+sensibilidade e ações. Sem instrução de teclado na UI. Touch possui dono de
+ponteiro por controle. Retículo/feedback fora de SafeArea coincidem com o centro
+do renderer mesmo com notch assimétrico. Câmera de exploração afasta/elevada
+para manter pés acima do inventário; colisão pode aproximar em cobertura.
 
-Workflow único Ubuntu/Android, Flutter 3.27.4 e JDK 17. Valida ícones, formata,
-analisa, testa e executa `flutter build apk --release`. Só depois publica APK e
-checksum. Assinatura de desenvolvimento. tool/ci_run.sh preserva exit code e
-expõe diagnóstico via Checks API quando o CDN de logs é inacessível.
+## Persistência e áudio
+
+PlayerProfile usa shared_preferences e JSON versionado (`zerivolt.profile.v3`).
+Campos validados/clampados; nível é derivado de XP; posse e itens equipados,
+CR e settings persistem. Ausência da chave v3 consulta MethodChannel nativo v2
+uma vez e copia os dados. A ponte legada permanece só para migração. Não é
+armazenamento seguro/anticheat e não há economia online. Desinstalar pode apagar
+os dados; migração não contorna incompatibilidade de assinaturas Android.
+
+AudioManager gera WAV 16-bit/22.05 kHz em isolate. MethodChannel transfere ao
+SoundPool Android (8 vozes); cache temporário removido após load. Volume mestre
+multiplica cada som, respeitando mute. Pausa interrompe streams, dispose libera
+recursos; sem ducking/foco avançado ou espacialização 3D.
+
+## CI e testes
+
+Workflow Android-only Ubuntu/JDK17/Flutter3.27.4: ícones, certificado, dependências,
+format, flutter analyze, flutter test e comando exato flutter build apk --release.
+Só publica após confirmar APK/metadados/assinatura. tool/ci_run.sh mantém exit code
+e expõe diagnósticos via Checks API. Testes cobrem FSM, matemática, UI, migração/
+persistência, depósitos finitos, três materiais/piso, cone/cadência, câmera,
+headshot, POIs/percursos e bots/kill feed. Testes de widget/unidade não substituem
+instalação e avaliação visual/desempenho em Android real.

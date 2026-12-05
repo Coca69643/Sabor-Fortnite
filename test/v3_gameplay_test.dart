@@ -140,8 +140,8 @@ void main() {
   test('bot-on-bot death enters kill feed without crediting player', () {
     clearArena();
     final a = game.world.bots[0], b = game.world.bots[1];
-    a.position = const Vec3(0, 0, 40);
-    b.position = const Vec3(0, 0, 44);
+    a.position = Vec3(0, GameWorld.terrainHeight(0, 40), 40);
+    b.position = Vec3(0, GameWorld.terrainHeight(0, 44), 44);
     a.shotCooldown = 0;
     b.shield = 0;
     b.health = 1;
