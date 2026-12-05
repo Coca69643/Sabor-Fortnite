@@ -59,7 +59,7 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
                   border: Border.all(color: const Color(0x6651654D), width: 2),
                 ),
               ),
-              const Icon(Icons.add, color: const Color(0x6651654D), size: 40),
+              const Icon(Icons.add, color: Color(0x6651654D), size: 40),
               Transform.translate(
                 offset: _offset * 36,
                 child: Container(
