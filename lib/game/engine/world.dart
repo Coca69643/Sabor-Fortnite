@@ -223,7 +223,11 @@ class GameWorld {
       final tree = o.kind == ObstacleKind.tree;
       final halfX = tree ? 0.38 : o.size.x / 2;
       final halfZ = tree ? 0.38 : o.size.z / 2;
-      if (p.x.abs() < halfX + radius && p.z.abs() < halfZ + radius) return true;
+      // Do not expand thin platform edges: a ramp joins the actual edge, not
+      // the actor-radius-inflated side. Expanding it blocks feet prematurely.
+      final padding = o.kind == ObstacleKind.floor ? 0.0 : radius;
+      if (p.x.abs() < halfX + padding && p.z.abs() < halfZ + padding)
+        return true;
     }
     return false;
   }

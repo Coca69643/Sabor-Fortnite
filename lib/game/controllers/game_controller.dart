@@ -71,7 +71,8 @@ class GameController extends ChangeNotifier {
       _hudElapsed = 0,
       _messageRemaining = 5,
       _footstep = 0,
-      _stormAlarm = 0;
+      _stormAlarm = 0,
+      _stormSpark = 0;
   String message = 'Explore as ruínas. Domine a tempestade.';
   final math.Random _random = math.Random(81);
   GameCamera get camera => cameraRig.get(world, pitch, aiming);
@@ -254,6 +255,22 @@ class GameController extends ChangeNotifier {
     }
     killFeed.removeWhere((e) => world.elapsed - e.time > 6);
     effects.update(dt);
+    _stormSpark -= dt;
+    if (settings.quality != GraphicsQuality.low &&
+        _stormSpark <= 0 &&
+        (horizontalDistance(world.player.position, Vec3.zero) -
+                    world.stormRadius)
+                .abs() <
+            12) {
+      _stormSpark = .7;
+      final a = math.atan2(world.player.position.x, world.player.position.z) +
+          (_random.nextDouble() - .5) * .08;
+      final x = math.sin(a) * world.stormRadius,
+          z = math.cos(a) * world.stormRadius;
+      effects.burst(Vec3(x, GameWorld.terrainHeight(x, z) + 1.5, z),
+          const Color(0xFFA3DFFF),
+          count: 3, force: 1.5);
+    }
     directionalHit = math.max(0, directionalHit - dt);
     _shotCooldown = math.max(0, _shotCooldown - dt);
     hitMarker = math.max(0, hitMarker - dt);
