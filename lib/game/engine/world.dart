@@ -217,7 +217,9 @@ class GameWorld {
       if (point.y >= o.size.y + o.position.y) continue;
       // Thin roof/bridge lips are walkable steps, not full-height walls.
       if (o.kind == ObstacleKind.floor &&
-          point.y >= o.position.y + o.size.y - .3) continue;
+          point.y >= o.position.y + o.size.y - .3) {
+        continue;
+      }
       final tree = o.kind == ObstacleKind.tree;
       final halfX = tree ? 0.38 : o.size.x / 2;
       final halfZ = tree ? 0.38 : o.size.z / 2;

@@ -42,6 +42,32 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets(
+      'compact landscape keeps storm text, ready and pause sliders visible',
+      (tester) async {
+    landscape(tester, size: const Size(640, 320));
+    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pump();
+    final storm = find.textContaining('A tempestade fecha em 3:40.');
+    expect(storm, findsOneWidget);
+    final textRect = tester.getRect(storm),
+        ready = tester.getRect(find.text('PRONTO!'));
+    expect(textRect.bottom, lessThan(ready.top));
+    expect(textRect.right, lessThanOrEqualTo(640));
+    expect(find.textContaining('ANDROID'), findsNothing);
+    expect(find.textContaining('OFFLINE'), findsNothing);
+    await tester.tap(find.text('PRONTO!'));
+    await tester.pump();
+    await tester.tap(find.text('PAUSAR'));
+    await tester.pump();
+    for (final slider in find.byType(Slider).evaluate()) {
+      final rect = tester.getRect(find.byWidget(slider.widget));
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(320));
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('settings include camera, ADS, quality and inversion',
       (tester) async {
     landscape(tester);

@@ -7,6 +7,7 @@ import '../../core/widgets.dart';
 import '../../core/profile/player_profile.dart';
 import '../audio/audio_manager.dart';
 import 'settings_panel.dart';
+import 'mobile_touch_guide.dart';
 import '../controllers/game_controller.dart';
 import '../engine/renderer.dart';
 import '../entities/entities.dart';
@@ -310,19 +311,7 @@ class _GameScreenState extends State<GameScreen>
               Expanded(
                   flex: 3,
                   child: Column(children: [
-                    Row(children: const [
-                      Icon(Icons.touch_app_outlined,
-                          size: 18, color: Colors.white54),
-                      SizedBox(width: 8),
-                      Expanded(
-                          child: Text(
-                              '◉ Mover à esquerda  •  Arrastar para mirar\n⊕ Atirar  •  ⇧ Pular  •  ◇ Construir',
-                              style: TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 12,
-                                  height: 1.6),
-                              textAlign: TextAlign.center))
-                    ]),
+                    const MobileTouchGuide(),
                     const SizedBox(height: 8),
                     Text(
                         'VOLUME  ${(widget.profile.settings.volume * 100).round()}%',
