@@ -226,8 +226,9 @@ class GameWorld {
       // Do not expand thin platform edges: a ramp joins the actual edge, not
       // the actor-radius-inflated side. Expanding it blocks feet prematurely.
       final padding = o.kind == ObstacleKind.floor ? 0.0 : radius;
-      if (p.x.abs() < halfX + padding && p.z.abs() < halfZ + padding)
+      if (p.x.abs() < halfX + padding && p.z.abs() < halfZ + padding) {
         return true;
+      }
     }
     return false;
   }
