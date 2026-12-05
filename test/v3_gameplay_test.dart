@@ -44,7 +44,7 @@ void main() {
     expect(game.world.obstacles.where((o) => o.kind == ObstacleKind.tree),
         isEmpty);
   });
-  test('rock and wall impacts award stone and Volt-Metal separately', () {
+  test('rock and wall impacts award stone and Ferragem separately', () {
     clearArena();
     final p = game.world.player.position;
     for (final kind in [ObstacleKind.rock, ObstacleKind.wall]) {
@@ -174,7 +174,7 @@ void main() {
   test('body hit stays white and counts only effective damage', () {
     clearArena();
     final bot = game.world.bots.first;
-    bot.position = const Vec3(.7, 0, 10);
+    bot.position = Vec3(game.camera.position.x, 0, 10);
     bot.shield = 0;
     bot.health = 20;
     final cam = game.camera;
@@ -191,7 +191,7 @@ void main() {
   test('headshots set the gold hit marker and deal bonus damage', () {
     clearArena();
     final bot = game.world.bots.first;
-    bot.position = const Vec3(.7, 0, 10);
+    bot.position = Vec3(game.camera.position.x, 0, 10);
     bot.shield = 0;
     bot.health = 100;
     final cam = game.camera;

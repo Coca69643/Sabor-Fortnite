@@ -9,11 +9,11 @@ import 'profile/player_profile.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-class ZerivoltApp extends StatelessWidget {
-  const ZerivoltApp({super.key});
+class TimberfallApp extends StatelessWidget {
+  const TimberfallApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-      title: 'ZERIVOLT',
+      title: 'TIMBERFALL',
       debugShowCheckedModeBanner: false,
       theme: gameTheme(),
       home: const MainMenu());
@@ -61,9 +61,9 @@ class _MainMenuState extends State<MainMenu>
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                      Color(0xFF172B55),
-                      Color(0xFF17233F),
-                      Color(0xFF472F73)
+                      Color(0xFFA5D1E1),
+                      Color(0xFFD1E1D5),
+                      Color(0xFFF0DBAA)
                     ])),
                 child: SafeArea(child: LayoutBuilder(builder: (context, c) {
                   final scale = math.min(c.maxWidth / 900, c.maxHeight / 420);
@@ -90,7 +90,7 @@ class _MainMenuState extends State<MainMenu>
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Text('ZERIVOLT',
+                                              const Text('TIMBERFALL',
                                                   style: TextStyle(
                                                       fontSize: 38,
                                                       fontWeight:
@@ -187,7 +187,7 @@ class _MainMenuState extends State<MainMenu>
                                               const Text(
                                                   'ILHA DO ECO • TEMPORADA ZERO',
                                                   style: TextStyle(
-                                                      color: Colors.white38,
+                                                      color: Color(0x80304749),
                                                       fontSize: 10,
                                                       letterSpacing: 1,
                                                       height: 1.7)),
@@ -196,7 +196,7 @@ class _MainMenuState extends State<MainMenu>
                                         left: 325,
                                         bottom: 15,
                                         child: Text(
-                                            'SENTINELA  /  ARRASTE PARA GIRAR',
+                                            'BATEDOR  /  ARRASTE PARA GIRAR',
                                             style: TextStyle(
                                                 color: GameColors.blue,
                                                 fontSize: 11,
@@ -241,13 +241,13 @@ class _MainMenuState extends State<MainMenu>
 
   Widget _playPanel() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('ENTRE NA FENDA',
+        const Text('ESCOLHA SEU CAMPO',
             style: TextStyle(
                 fontSize: 23,
                 fontWeight: FontWeight.w700,
                 fontStyle: FontStyle.italic)),
         const Text('Escolha sua expedição',
-            style: TextStyle(color: Colors.white54, fontSize: 12)),
+            style: TextStyle(color: Color(0x99304749), fontSize: 12)),
         const SizedBox(height: 10),
         GameButton(
             label: 'SOLO • 7 BOTS',
@@ -269,8 +269,8 @@ class _MainMenuState extends State<MainMenu>
         _profile.mode == ArenaMode.solo
             ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
             : 'Zona menor. Tempestade em 1:40.\nOs mesmos rivais, sem tempo a perder.',
-        style:
-            const TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+        style: const TextStyle(
+            color: Color(0xB3304749), fontSize: 12, height: 1.5),
       );
   Widget _locker() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -284,7 +284,7 @@ class _MainMenuState extends State<MainMenu>
             SizedBox(
                 width: 100,
                 child: GameButton(
-                    label: const ['MARÉ', 'BRASA', 'NEBULOSA', 'SOLAR'][i] +
+                    label: const ['CAMPO', 'ARGILA', 'SERRANO', 'SOLAR'][i] +
                         (_profile.unlocked.contains(i) ? '' : ' 🔒'),
                     compact: true,
                     selected: _profile.appearance.skin == i,
@@ -302,7 +302,7 @@ class _MainMenuState extends State<MainMenu>
         Wrap(spacing: 5, runSpacing: 5, children: [
           for (var i = 0; i < 3; i++)
             GameButton(
-                label: const ['TÁTICA', 'JATO', 'CRISTAL'][i],
+                label: const ['TÁTICA', 'TRILHA', 'LONA'][i],
                 compact: true,
                 selected: _profile.appearance.backpack == i,
                 onTap: () {
@@ -332,15 +332,15 @@ class _MainMenuState extends State<MainMenu>
             style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
         const Text(
             'Créditos ganhos jogando.\nSem dinheiro real ou compras externas.',
-            style: TextStyle(fontSize: 11, color: Colors.white60)),
+            style: TextStyle(fontSize: 11, color: Color(0xB3304749))),
         const SizedBox(height: 12),
         for (final id in [2, 3])
           Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: BevelPanel(
                   color: id == 2
-                      ? const Color(0xFF493B75)
-                      : const Color(0xFF60503F),
+                      ? const Color(0xFFD9CCAA)
+                      : const Color(0xFFE9DEC6),
                   padding: const EdgeInsets.all(10),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -352,7 +352,7 @@ class _MainMenuState extends State<MainMenu>
                             color:
                                 id == 2 ? GameColors.violet : GameColors.yellow,
                             size: 30),
-                        Text(id == 2 ? 'TRAJE NEBULOSA' : 'TRAJE SOLAR',
+                        Text(id == 2 ? 'TRAJE SERRANO' : 'TRAJE SOLAR',
                             textAlign: TextAlign.center,
                             style:
                                 const TextStyle(fontWeight: FontWeight.w700)),

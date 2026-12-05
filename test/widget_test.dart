@@ -16,15 +16,20 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('lobby starts match, pauses, resumes and exits', (tester) async {
     landscape(tester);
-    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pumpWidget(const TimberfallApp());
     await tester.pump();
-    expect(find.text('ZERIVOLT'), findsOneWidget);
+    expect(find.text('TIMBERFALL'), findsOneWidget);
     await tester.tap(find.text('PRONTO!'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
     expect(tester.takeException(), isNull);
-    expect(find.text('ATIRAR'), findsOneWidget);
-    await tester.tap(find.text('PAUSAR'));
+    expect(find.byIcon(Icons.my_location), findsOneWidget);
+    for (final label in ['MOVER', 'PULAR', 'CORRER', 'RECARREGAR']) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(find.textContaining('COMMON'), findsNothing);
+    expect(find.textContaining('MAD 100'), findsNothing);
+    await tester.tap(find.byIcon(Icons.pause));
     await tester.pump();
     expect(find.text('PARTIDA PAUSADA'), findsOneWidget);
     expect(find.textContaining('WASD'), findsNothing);
@@ -33,7 +38,7 @@ void main() {
     await tester.tap(find.text('CONTINUAR'));
     await tester.pump();
     expect(find.text('PARTIDA PAUSADA'), findsNothing);
-    await tester.tap(find.text('PAUSAR'));
+    await tester.tap(find.byIcon(Icons.pause));
     await tester.pump();
     await tester.ensureVisible(find.text('SAIR DA PARTIDA'));
     await tester.tap(find.text('SAIR DA PARTIDA'));
@@ -46,7 +51,7 @@ void main() {
       'compact landscape keeps storm text, ready and pause sliders visible',
       (tester) async {
     landscape(tester, size: const Size(640, 320));
-    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pumpWidget(const TimberfallApp());
     await tester.pump();
     final storm = find.textContaining('A tempestade fecha em 3:40.');
     expect(storm, findsOneWidget);
@@ -58,7 +63,7 @@ void main() {
     expect(find.textContaining('OFFLINE'), findsNothing);
     await tester.tap(find.text('PRONTO!'));
     await tester.pump();
-    await tester.tap(find.text('PAUSAR'));
+    await tester.tap(find.byIcon(Icons.pause));
     await tester.pump();
     for (final slider in find.byType(Slider).evaluate()) {
       final rect = tester.getRect(find.byWidget(slider.widget));
@@ -71,7 +76,7 @@ void main() {
   testWidgets('settings include camera, ADS, quality and inversion',
       (tester) async {
     landscape(tester);
-    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pumpWidget(const TimberfallApp());
     await tester.pump();
     await tester.tap(find.text('CONFIGURAÇÕES'));
     await tester.pump(const Duration(milliseconds: 400));
@@ -91,7 +96,7 @@ void main() {
   testWidgets('shop purchase unlocks a skin selectable in locker',
       (tester) async {
     landscape(tester, size: const Size(780, 360));
-    await tester.pumpWidget(const ZerivoltApp());
+    await tester.pumpWidget(const TimberfallApp());
     await tester.pump();
     await tester.tap(find.text('PASSE / LOJA'));
     await tester.pump();
@@ -100,7 +105,7 @@ void main() {
     expect(find.text('DESBLOQUEADO'), findsOneWidget);
     await tester.tap(find.text('VESTIÁRIO').first);
     await tester.pump();
-    await tester.tap(find.text('NEBULOSA'));
+    await tester.tap(find.text('SERRANO'));
     await tester.pump();
     final preview = tester.widget<LobbyCharacter>(find.byType(LobbyCharacter));
     expect(preview.appearance.skin, 2);

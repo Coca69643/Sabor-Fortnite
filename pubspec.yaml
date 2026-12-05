@@ -1,7 +1,7 @@
 name: sabor_royale
-description: ZERIVOLT — arena tática de tempestade, energia e construção.
+description: TIMBERFALL — combate tático diurno e construção em madeira e pedra.
 publish_to: none
-version: 1.3.0+3
+version: 1.4.0+4
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

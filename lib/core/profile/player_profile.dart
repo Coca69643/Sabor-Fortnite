@@ -20,8 +20,8 @@ class Appearance {
   int skin = 0;
   int backpack = 0;
   int weapon = 0;
-  static const skinColors = [0xFF36DDCA, 0xFFF38B63, 0xFFB293FF, 0xFFF3CA64];
-  static const weaponColors = [0xFFFFDC78, 0xFF7EE9FF, 0xFFF49CF5];
+  static const skinColors = [0xFF8A9A65, 0xFFB77552, 0xFF7394A0, 0xFFD1AE5A];
+  static const weaponColors = [0xFFB79B60, 0xFF7B8C8D, 0xFF986C4E];
 }
 
 /// Persistent shared_preferences profile, migrating the v2 native JSON once.

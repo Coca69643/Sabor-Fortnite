@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../core/theme.dart';
 import 'package:flutter/material.dart';
 import '../controllers/game_controller.dart';
 import '../engine/math3d.dart';
@@ -40,7 +41,7 @@ class Compass extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     final paint = Paint()
-      ..color = Colors.white54
+      ..color = GameColors.ink
       ..strokeWidth = 1;
     for (var degree = 0; degree < 360; degree += 15) {
       final diff = wrapAngle(degree * math.pi / 180 - game.world.player.yaw);
@@ -59,7 +60,7 @@ class Compass extends CustomPainter {
                     fontFamily: 'Rajdhani',
                     fontSize: cardinal ? 12 : 8,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white70)),
+                    color: GameColors.ink)),
             textDirection: TextDirection.ltr)
           ..layout();
         text.paint(canvas, Offset(x - text.width / 2, 0));

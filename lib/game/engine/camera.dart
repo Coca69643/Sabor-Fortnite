@@ -17,14 +17,14 @@ class GameCamera {
       {bool aiming = false}) {
     final player = world.player;
     final back =
-        Vec3(aiming ? .48 : .7, aiming ? .65 : 1.25, aiming ? -3.6 : -7.2)
+        Vec3(aiming ? 2.5 : 3.0, aiming ? .75 : 1.25, aiming ? -6.8 : -7.8)
             .rotateY(player.yaw);
     final anchor = player.position + const Vec3(0, 1.8, 0);
     final distance =
         world.raycastObstacles(anchor, back.normalized, back.length);
     return GameCamera(anchor + back.normalized * math.max(.3, distance - .25),
         player.yaw, pitch,
-        focalScale: aiming ? 1.28 : .94);
+        focalScale: aiming ? 1.04 : .94);
   }
   Vec3 get forward => Vec3(math.sin(yaw) * math.cos(pitch), math.sin(pitch),
       math.cos(yaw) * math.cos(pitch));
@@ -65,7 +65,7 @@ class CameraRig {
         focalScale: damp(
             old.focalScale,
             aiming
-                ? 1.28
+                ? 1.04
                 : sprinting
                     ? .80
                     : .94,

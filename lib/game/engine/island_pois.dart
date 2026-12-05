@@ -14,7 +14,7 @@ class IslandPois {
   static const names = [
     'VILA SOLAR',
     'BOSQUE ANTIGO',
-    'TORRE ZERIVOLT',
+    'TORRE DO VIGIA',
     'LAGOA CRISTALINA'
   ];
 
@@ -78,7 +78,7 @@ class IslandPois {
           position: tower + Vec3(x, 0, 0),
           size: const Vec3(.8, 7, .8),
           kind: ObstacleKind.wall,
-          metal: true));
+          metal: false));
     }
     loot.add(Loot(tower + const Vec3(-1.3, 0, 0), LootKind.chest,
         rarity: WeaponRarity.epic));
@@ -106,17 +106,16 @@ class IslandPois {
       double time, double Function(double, double) height) {
     final faces = <Face3>[];
     final y = height(tower.x, tower.z);
-    for (var i = 0; i < 5; i++) {
-      final angle = i * math.pi * 2 / 5 + time * .15;
-      final p = tower +
-          Vec3(math.cos(angle) * 2.8, y + 4.5 + math.sin(time * 1.8 + i) * .5,
-              math.sin(angle) * 2.8);
-      final color = Color.lerp(const Color(0xFF6496EA), const Color(0xFFB3F8FF),
-          .5 + .5 * math.sin(time * 2 + i))!;
-      faces.addAll(Meshes.cone(p, .6, 1.5, color, sides: 5));
-      // Inverted tip turns each floating spire into a two-ended crystal.
-      faces.addAll(Meshes.cone(p, .6, -1, color, sides: 5));
-    }
+    // Solid timber watchtower, replacing the floating energy crystals.
+    faces.addAll(Meshes.box(tower + Vec3(0, y + 6, 0), const Vec3(8, .35, 5),
+        const Color(0xFFA17B4C)));
+    faces.addAll(Meshes.box(tower + Vec3(0, y + 7.4, 0),
+        const Vec3(8.4, .25, 5.4), const Color(0xFF9C754A)));
+    return faces;
+  }
+
+  static List<Face3> water(double time) {
+    final faces = <Face3>[];
     final waterY = .38 + math.sin(time * .7) * .025;
     for (var i = 0; i < 20; i++) {
       final a = i * math.pi * 2 / 20, b = (i + 1) * math.pi * 2 / 20;
@@ -124,7 +123,7 @@ class IslandPois {
         lagoon + Vec3(0, waterY, 0),
         lagoon + Vec3(math.cos(a) * 11, waterY, math.sin(a) * 12),
         lagoon + Vec3(math.cos(b) * 11, waterY, math.sin(b) * 12)
-      ], const Color(0x8862DDE7)));
+      ], const Color(0xFF79ABB0)));
     }
     return faces;
   }

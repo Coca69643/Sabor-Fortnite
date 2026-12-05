@@ -65,22 +65,22 @@ abstract final class Meshes {
     final p = o.position;
     final color = overrideColor ??
         (o.metal
-            ? const Color(0xFF78BFD0)
+            ? const Color(0xFF909B98)
             : o.stone
-                ? const Color(0xFF96A7BA)
+                ? const Color(0xFFA6A18D)
                 : const Color(0xFFBF8F59));
     switch (o.kind) {
       case ObstacleKind.tree:
         return [
           ...armor(p, .70, o.size.y * .65, .70, const Color(0xFF886651)),
           ...ellipsoid(p + Vec3(0, o.size.y * .58, 0),
-              const Vec3(2.6, 1.8, 2.3), const Color(0xFF329F8C),
+              const Vec3(2.6, 1.8, 2.3), const Color(0xFF587B43),
               sides: 7, rings: 3),
           ...ellipsoid(p + Vec3(.3, o.size.y * .78, .2),
-              const Vec3(2.0, 1.7, 1.9), const Color(0xFF67C79F),
+              const Vec3(2.0, 1.7, 1.9), const Color(0xFF849B57),
               sides: 6, rings: 3),
           ...ellipsoid(p + Vec3(-.6, o.size.y * .62, .5),
-              const Vec3(1.8, 1.5, 1.8), const Color(0xFF42B99B),
+              const Vec3(1.8, 1.5, 1.8), const Color(0xFF6B8849),
               sides: 5, rings: 2),
         ];
       case ObstacleKind.rock:
@@ -88,7 +88,7 @@ abstract final class Meshes {
           ...ellipsoid(
               p + Vec3(0, o.size.y * .4, 0),
               Vec3(o.size.x * .65, o.size.y * .65, o.size.z * .6),
-              const Color(0xFF8DABC0),
+              const Color(0xFF9C9988),
               sides: 6,
               rings: 3),
           if (o.stone)
@@ -212,10 +212,10 @@ abstract final class Meshes {
       {bool enemy = false, double time = 0, bool moving = false}) {
     final pose = actor.pose;
     final skin = Color(
-        enemy ? 0xFFF47B71 : Appearance.skinColors[actor.appearance.skin]);
+        enemy ? 0xFFBD7755 : Appearance.skinColors[actor.appearance.skin]);
     final accent = Color(Appearance.weaponColors[actor.appearance.weapon]);
-    const dark = Color(0xFF20314D);
-    const joint = Color(0xFF3C5270);
+    const dark = Color(0xFF4C554B);
+    const joint = Color(0xFF7D7B69);
     final swing = math.sin(pose.gait) * pose.stride * .65;
     RigNode leg(double side) {
       final phase = side < 0 ? swing : -swing;
@@ -326,24 +326,22 @@ abstract final class Meshes {
             ...cone(const Vec3(.3, .07, -.36), .12, .6, accent, sides: 5),
         ],
         children: [
-          leg(-1),
-          leg(1),
+          RigNode(
+              rotation: Vec3(0, wrapAngle(actor.legsYaw - actor.yaw), 0),
+              children: [leg(-1), leg(1)]),
           arm(-1),
           arm(1),
           RigNode(
               offset: const Vec3(0, .84, .015),
               rotation: Vec3(-pose.combat * .08, math.sin(time * .7) * .035, 0),
               mesh: [
-                ...ellipsoid(Vec3.zero, const Vec3(.31, .33, .29), dark,
-                    sides: 8, rings: 3),
-                ...armor(const Vec3(0, .06, 0), .69, .20, .62, skin),
-                ...ellipsoid(const Vec3(0, -.015, .247),
-                    const Vec3(.25, .105, .055), const Color(0xFF99F8FF),
-                    sides: 6, rings: 2),
-                ...box(const Vec3(-.32, -.05, 0), const Vec3(.08, .19, .19),
-                    accent),
-                ...box(const Vec3(.32, -.05, 0), const Vec3(.08, .19, .19),
-                    accent),
+                ...ellipsoid(Vec3.zero, const Vec3(.27, .29, .25),
+                    const Color(0xFFC6A17E),
+                    sides: 7, rings: 3),
+                ...armor(const Vec3(0, .1, 0), .61, .2, .55, skin),
+                ...box(const Vec3(0, .1, .21), const Vec3(.62, .05, .3), skin),
+                ...box(const Vec3(0, -.01, .235), const Vec3(.29, .04, .035),
+                    dark),
               ]),
           if (pose.build > .05)
             RigNode(
@@ -351,10 +349,10 @@ abstract final class Meshes {
                 rotation: const Vec3(-.35, 0, 0),
                 mesh: [
                   ...box(Vec3.zero, const Vec3(.9, .025, .65),
-                      Color.fromRGBO(70, 230, 255, pose.build * .55)),
+                      Color.fromRGBO(153, 174, 179, pose.build * .7)),
                   for (var i = 0; i < 4; i++)
                     ...box(Vec3(-.35 + i * .23, .03, 0),
-                        const Vec3(.012, .008, .6), const Color(0xBBABFFFF)),
+                        const Vec3(.012, .008, .6), const Color(0xBBE1D7B8)),
                 ]),
         ]);
     final root = RigNode(
@@ -365,7 +363,23 @@ abstract final class Meshes {
                 0),
         rotation: Vec3(0, actor.yaw, 0),
         children: [torso]);
-    final faces = root.bake();
+    var faces = root.bake();
+    if (actor.grounded && faces.isNotEmpty) {
+      var lowest = double.infinity;
+      for (final face in faces) {
+        for (final v in face.vertices) {
+          lowest = math.min(lowest, v.y);
+        }
+      }
+      final lift = actor.position.y - lowest;
+      faces = faces
+          .map((f) => Face3(
+              f.vertices
+                  .map((v) => v + Vec3(0, lift, 0))
+                  .toList(growable: false),
+              f.color))
+          .toList(growable: false);
+    }
     if (!actor.alive) {
       final visible = faces
           .where((f) =>
@@ -382,18 +396,18 @@ abstract final class Meshes {
   }
 
   static Color rarityColor(WeaponRarity rarity) => switch (rarity) {
-        WeaponRarity.common => const Color(0xFFC2CED9),
-        WeaponRarity.rare => const Color(0xFF55B6FF),
-        WeaponRarity.epic => const Color(0xFFBC83FF),
+        WeaponRarity.common => const Color(0xFFB8B6A6),
+        WeaponRarity.rare => const Color(0xFF728F9A),
+        WeaponRarity.epic => const Color(0xFFAF8565),
         WeaponRarity.legendary => const Color(0xFFFFD568),
       };
   static Color lootColor(LootKind kind) => switch (kind) {
-        LootKind.health => const Color(0xFF63F19A),
-        LootKind.shield => const Color(0xFF62D8FF),
+        LootKind.health => const Color(0xFF7F9A59),
+        LootKind.shield => const Color(0xFF7B9EA6),
         LootKind.ammo => const Color(0xFFFFD45A),
         LootKind.wood => const Color(0xFFDD9B60),
         LootKind.stone => const Color(0xFFBDCCEA),
-        LootKind.weapon => const Color(0xFF73BBFF),
+        LootKind.weapon => const Color(0xFF7B9196),
         LootKind.chest => const Color(0xFFFFD568),
       };
 }

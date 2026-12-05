@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ZERIVOLT original Android artwork. Never modifies ios/ or requires assets.
+"""TIMBERFALL original Android artwork. Never modifies ios/ or requires assets.
 Regenerate: python3 -m pip install Pillow && python3 tool/generate_icons.py
 """
 from pathlib import Path
@@ -12,56 +12,30 @@ RES = ROOT / 'android/app/src/main/res'
 
 
 def generate():
-    from PIL import Image, ImageDraw, ImageFilter
-    size = 1024
-    bg = Image.new('RGBA', (size, size))
-    pixels = bg.load()
-    for y in range(size):
-        for x in range(size):
-            t = (x + y) / (2 * size)
-            light = max(0, 1 - ((x - 350)**2 + (y - 220)**2)**.5 / 750)
-            pixels[x, y] = (int(18 + 45*t + 12*light), int(28 + 30*(1-t) + 90*light),
-                            int(91 + 65*t + 30*light), 255)
-    draw = ImageDraw.Draw(bg)
-    for i in range(-4, 10):
-        x = i * 135
-        draw.line([(x, 0), (x - 600, 1024)], fill=(87, 140, 255, 42), width=3)
-    halo = Image.new('RGBA', bg.size)
-    ImageDraw.Draw(halo).ellipse((170, 135, 854, 870), fill=(20, 239, 255, 105))
-    bg = Image.alpha_composite(bg, halo.filter(ImageFilter.GaussianBlur(90)))
+    from PIL import Image, ImageDraw
+    # Original silhouette: wooden shield with a gold felling axe. Flat colors,
+    # no blur/glow/gradient; all geometry stays inside adaptive safe zone.
+    bg = Image.new('RGBA', (1024,1024), '#329BDF')
     emblem = Image.new('RGBA', bg.size)
     d = ImageDraw.Draw(emblem)
-    # An asymmetric energy crystal with wing-like fins, NOT an existing game logo.
-    outline = [(512, 157), (703, 346), (809, 320), (714, 563), (609, 641),
-               (512, 847), (415, 641), (310, 563), (215, 320), (321, 346)]
-    d.polygon([(x+13, y+24) for x,y in outline], fill=(5, 10, 42, 210))
-    d.polygon(outline, fill=(12, 34, 85), outline=(118, 252, 255), width=13)
-    d.polygon([(512,180),(683,356),(597,504),(512,787),(426,504),(341,356)], fill=(28,201,230))
-    d.polygon([(512,180),(512,787),(426,504),(341,356)], fill=(72,255,229))
-    d.polygon([(512,180),(683,356),(597,504),(512,787)], fill=(69,112,252))
-    d.polygon([(239,340),(341,376),(410,557),(331,540)], fill=(114,167,255))
-    d.polygon([(785,340),(683,376),(614,557),(693,540)], fill=(167,119,255))
-    d.line([(342,356),(512,180),(682,356)], fill=(225,255,255), width=10)
-    d.polygon([(547,287),(417,502),(502,493),(468,665),(609,443),(525,449)],
-              fill=(255,230,125), outline=(255,255,237), width=6)
-    glow = emblem.filter(ImageFilter.GaussianBlur(18))
-    full = Image.alpha_composite(Image.alpha_composite(bg, glow), emblem)
-    full = full.convert('RGB')  # No alpha on launcher/source artwork.
-    out = ROOT / 'assets/branding'; out.mkdir(parents=True, exist_ok=True)
-    full.save(out/'zerivolt-icon-1024.png', optimize=True)
-    # Foreground has safe-zone padding for circular/squircle adaptive masks.
-    fg = Image.new('RGBA', (1024,1024))
-    small = emblem.resize((760,760), Image.Resampling.LANCZOS)
-    fg.alpha_composite(small, (132,132))
-    for density, legacy, adaptive in [('mdpi',48,108),('hdpi',72,162),('xhdpi',96,216),
-                                      ('xxhdpi',144,324),('xxxhdpi',192,432)]:
-        folder = RES/f'mipmap-{density}';folder.mkdir(parents=True, exist_ok=True)
+    d.polygon([(324,286),(668,286),(668,542),(496,728),(324,542)], fill='#FFFFFF')
+    d.polygon([(358,320),(634,320),(634,528),(496,676),(358,528)], fill='#329BDF')
+    # Three white boards make the mark read as timber, not a glowing crystal.
+    for x, bottom in [(398,542),(476,606),(554,542)]:
+        d.rectangle((x,350,x+39,bottom),fill='#FFFFFF')
+    d.polygon([(370,690),(412,714),(672,310),(630,286)], fill='#E8B741')
+    d.polygon([(548,276),(650,240),(746,288),(756,392),(674,374),(648,320),(574,328)], fill='#E8B741')
+    full=Image.alpha_composite(bg,emblem).convert('RGB')
+    out=ROOT/'assets/branding';out.mkdir(parents=True,exist_ok=True)
+    full.save(out/'timberfall-icon-1024.png',optimize=True)
+    for density,legacy,adaptive in [('mdpi',48,108),('hdpi',72,162),('xhdpi',96,216),('xxhdpi',144,324),('xxxhdpi',192,432)]:
+        folder=RES/f'mipmap-{density}';folder.mkdir(parents=True,exist_ok=True)
         full.resize((legacy,legacy),Image.Resampling.LANCZOS).save(folder/'ic_launcher.png')
-        fg.resize((adaptive,adaptive),Image.Resampling.LANCZOS).save(folder/'ic_launcher_foreground.png')
+        emblem.resize((adaptive,adaptive),Image.Resampling.LANCZOS).save(folder/'ic_launcher_foreground.png')
 
 
 def validate():
-    files = list(RES.glob('mipmap-*/*.png')) + [ROOT/'assets/branding/zerivolt-icon-1024.png']
+    files = list(RES.glob('mipmap-*/*.png')) + [ROOT/'assets/branding/timberfall-icon-1024.png']
     for path in files:
         data=path.read_bytes()
         assert data[:8] == b'\x89PNG\r\n\x1a\n',path

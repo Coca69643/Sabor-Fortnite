@@ -32,11 +32,7 @@ class BevelPanel extends StatelessWidget {
       clipper: const BevelClip(),
       child: DecoratedBox(
           decoration: BoxDecoration(
-              gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color.lerp(color, GameColors.blue, .10)!, color]),
-              border: Border.all(color: Colors.white12)),
+              color: color, border: Border.all(color: Color(0x24304749))),
           child: Padding(padding: padding, child: child)));
 }
 
@@ -65,8 +61,8 @@ class _GameButtonState extends State<GameButton> {
     final first = widget.primary
         ? GameColors.yellow
         : widget.selected
-            ? const Color(0xFF3598B3)
-            : const Color(0xF0273B5F);
+            ? const Color(0xFFD3DBC6)
+            : const Color(0xFFF0E6CF);
     return Semantics(
         button: true,
         label: widget.label,
@@ -93,14 +89,12 @@ class _GameButtonState extends State<GameButton> {
                           horizontal: widget.compact ? 10 : 16,
                           vertical: widget.compact ? 9 : 12),
                       decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: [
-                            first,
-                            Color.lerp(first, Colors.black, .24)!
-                          ]),
+                          color: first,
                           border: Border(
                               bottom: BorderSide(
-                                  color:
-                                      bright ? Colors.white54 : Colors.white12,
+                                  color: bright
+                                      ? Color(0x99304749)
+                                      : Color(0x24304749),
                                   width: 2))),
                       child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -110,7 +104,7 @@ class _GameButtonState extends State<GameButton> {
                               Icon(widget.icon,
                                   color: widget.primary
                                       ? GameColors.ink
-                                      : Colors.white,
+                                      : GameColors.ink,
                                   size: 19),
                               const SizedBox(width: 7)
                             ],
@@ -131,7 +125,7 @@ class _GameButtonState extends State<GameButton> {
                                                 : 15,
                                         color: widget.primary
                                             ? GameColors.ink
-                                            : Colors.white))),
+                                            : GameColors.ink))),
                           ]),
                     ))),
           ),

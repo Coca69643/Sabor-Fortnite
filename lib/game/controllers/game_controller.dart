@@ -61,7 +61,7 @@ class GameController extends ChangeNotifier {
   final Map<Obstacle, int> _resourceHits = {};
   int get placement => phase == MatchPhase.victory ? 1 : world.aliveBots + 1;
   String get materialLabel =>
-      const ['MADEIRA', 'PEDRA', 'VOLT-METAL'][material.index];
+      const ['MADEIRA', 'PEDRA', 'FERRAGEM'][material.index];
   double reloadRemaining = 0,
       hitMarker = 0,
       damageFlash = 0,
@@ -71,8 +71,7 @@ class GameController extends ChangeNotifier {
       _hudElapsed = 0,
       _messageRemaining = 5,
       _footstep = 0,
-      _stormAlarm = 0,
-      _stormSpark = 0;
+      _stormAlarm = 0;
   String message = 'Explore as ruínas. Domine a tempestade.';
   final math.Random _random = math.Random(81);
   GameCamera get camera => cameraRig.get(world, pitch, aiming);
@@ -155,7 +154,7 @@ class GameController extends ChangeNotifier {
     p.shield = math.min(100, p.shield + 25);
     audio?.play(GameSound.heal);
     effects.burst(p.position + const Vec3(0, 1, 0), const Color(0xFF75F9BD));
-    announce('Núcleo usado: +40 vida / +25 escudo');
+    announce('Kit usado: +40 vida / +25 proteção');
   }
 
   void reload() {
@@ -255,22 +254,6 @@ class GameController extends ChangeNotifier {
     }
     killFeed.removeWhere((e) => world.elapsed - e.time > 6);
     effects.update(dt);
-    _stormSpark -= dt;
-    if (settings.quality != GraphicsQuality.low &&
-        _stormSpark <= 0 &&
-        (horizontalDistance(world.player.position, Vec3.zero) -
-                    world.stormRadius)
-                .abs() <
-            12) {
-      _stormSpark = .7;
-      final a = math.atan2(world.player.position.x, world.player.position.z) +
-          (_random.nextDouble() - .5) * .08;
-      final x = math.sin(a) * world.stormRadius,
-          z = math.cos(a) * world.stormRadius;
-      effects.burst(Vec3(x, GameWorld.terrainHeight(x, z) + 1.5, z),
-          const Color(0xFFA3DFFF),
-          count: 3, force: 1.5);
-    }
     directionalHit = math.max(0, directionalHit - dt);
     _shotCooldown = math.max(0, _shotCooldown - dt);
     hitMarker = math.max(0, hitMarker - dt);
@@ -293,15 +276,12 @@ class GameController extends ChangeNotifier {
     }
     player.speed =
         dt > 0 ? horizontalDistance(previous, player.position) / dt : 0;
+    _orientLegs(player, player.position - previous, dt);
     _gravity(player, dt);
     _footstep -= dt;
     if (player.speed > 1 && player.grounded && _footstep <= 0) {
       _footstep = sprint ? .22 : .34;
       audio?.play(GameSound.step, volume: .22);
-      if (settings.quality != GraphicsQuality.low) {
-        effects.burst(player.position, const Color(0x88D8D3AB),
-            count: 3, force: .7);
-      }
     }
     if (reloadRemaining > 0) {
       reloadRemaining = math.max(0, reloadRemaining - dt);
@@ -360,6 +340,14 @@ class GameController extends ChangeNotifier {
       hud.value++;
     }
     notifyListeners();
+  }
+
+  void _orientLegs(Actor actor, Vec3 velocity, double dt) {
+    final moving = horizontalDistance(velocity, Vec3.zero) > .001;
+    final target = moving ? math.atan2(velocity.x, velocity.z) : actor.yaw;
+    actor.legsYaw = wrapAngle(actor.legsYaw +
+        wrapAngle(target - actor.legsYaw) *
+            (1 - math.exp(-(moving ? 10 : 4) * dt)));
   }
 
   void _animate(Actor actor, double dt,
@@ -497,7 +485,7 @@ class GameController extends ChangeNotifier {
       }
       final end = muzzle + direction * bulletDistance;
       world.tracers.add(Tracer(muzzle, end));
-      effects.burst(end, const Color(0xFFFFCF7A), count: pellets == 1 ? 6 : 2);
+      effects.burst(end, const Color(0xFFFFCF7A), count: pellets == 1 ? 3 : 1);
       if (victim != null) {
         final falloff = pellets == 1
             ? 1.0
@@ -560,7 +548,7 @@ class GameController extends ChangeNotifier {
         '+${resource == MaterialKind.wood ? 12 : resource == MaterialKind.stone ? 10 : 8} ${const [
       'MADEIRA',
       'PEDRA',
-      'VOLT-METAL'
+      'FERRAGEM'
     ][resource.index]}');
   }
 
@@ -590,7 +578,7 @@ class GameController extends ChangeNotifier {
     bot.fsm.transition(PlayerState.eliminated);
     bot.brain.transition(BotState.eliminated);
     effects.burst(bot.position + const Vec3(0, 1, 0), const Color(0xFF8AEBFF),
-        count: 22, force: 4);
+        count: 5, force: 1.5);
     if (credited) {
       eliminations++;
       world.loot.add(Loot(bot.position, LootKind.ammo));
@@ -796,6 +784,7 @@ class GameController extends ChangeNotifier {
         break;
       }
     }
+    _orientLegs(bot, bot.position - old, dt);
     _animate(bot, dt, aiming: visible, shooting: bot.shotCooldown > 1.0);
   }
 
@@ -871,8 +860,8 @@ class GameController extends ChangeNotifier {
           audio?.play(GameSound.chest);
           effects.burst(
               loot.position + const Vec3(0, 1, 0), const Color(0xFFFFDB71),
-              count: 20);
-          announce('BAÚ ABERTO  •  arma, munição e núcleo');
+              count: 5);
+          announce('BAÚ ABERTO  •  arma, munição e kit');
       }
       loot.collected = true;
     }

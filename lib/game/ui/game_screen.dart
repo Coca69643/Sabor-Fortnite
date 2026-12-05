@@ -202,20 +202,17 @@ class _GameScreenState extends State<GameScreen>
                         child: ListenableBuilder(
                             listenable: _game.hud,
                             builder: (context, _) => Icon(
-                                    _game.hitMarker > 0
-                                        ? Icons.close
-                                        : _game.building
-                                            ? Icons.crop_free
-                                            : Icons.add,
-                                    color: _game.hitMarker > 0 &&
-                                            _game.headshotMarker
-                                        ? GameColors.yellow
-                                        : Colors.white,
-                                    size: _game.aiming ? 18 : 24,
-                                    shadows: const [
-                                      Shadow(
-                                          blurRadius: 3, color: Colors.black54)
-                                    ])))),
+                                  _game.hitMarker > 0
+                                      ? Icons.close
+                                      : _game.building
+                                          ? Icons.crop_free
+                                          : Icons.add,
+                                  color: _game.hitMarker > 0 &&
+                                          _game.headshotMarker
+                                      ? GameColors.yellow
+                                      : GameColors.ink,
+                                  size: _game.aiming ? 18 : 24,
+                                )))),
                 Positioned.fill(
                   child: SafeArea(
                     child: GameHud(
@@ -259,7 +256,7 @@ class _GameScreenState extends State<GameScreen>
         const SizedBox(height: 7),
         Text(
           '#${_game.placement}/8  •  ${_game.eliminations} eliminações  •  ${_game.damageDealt.round()} de dano',
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: Color(0xCC304749)),
         ),
         const SizedBox(height: 12),
         if (_reward != null)
@@ -279,12 +276,12 @@ class _GameScreenState extends State<GameScreen>
                           LinearProgressIndicator(
                               value: (xp % 250) / 250,
                               color: GameColors.blue,
-                              backgroundColor: Colors.white12,
+                              backgroundColor: Color(0x24304749),
                               minHeight: 8),
                           Text(
                               'NÍVEL ${1 + xp ~/ 250}   •   ${xp.round() % 250}/250 XP',
                               style: const TextStyle(
-                                  fontSize: 12, color: Colors.white60)),
+                                  fontSize: 12, color: Color(0xB3304749))),
                         ])),
               ])),
         const SizedBox(height: 20),
@@ -378,7 +375,7 @@ class _OverlayPanel extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => ColoredBox(
-        color: const Color(0xD910253A),
+        color: const Color(0xF2F2E9D5),
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),

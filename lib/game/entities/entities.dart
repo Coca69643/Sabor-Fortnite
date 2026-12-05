@@ -22,6 +22,9 @@ class Actor {
   Actor(this.position, {this.yaw = 0, this.health = 100});
   Vec3 position;
   double yaw;
+  double? _legsYaw;
+  double get legsYaw => _legsYaw ?? yaw;
+  set legsYaw(double value) => _legsYaw = value;
   double health;
   final fsm = PlayerFsm();
   final pose = ActorPose();

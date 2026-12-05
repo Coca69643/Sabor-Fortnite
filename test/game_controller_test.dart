@@ -122,7 +122,7 @@ void main() {
     for (final bot in game.world.bots.skip(1)) {
       bot.health = 0;
     }
-    game.world.bots.first.position = const Vec3(.7, 0, 10);
+    game.world.bots.first.position = Vec3(game.camera.position.x, 0, 10);
     game.world.bots.first.health =
         WeaponStats.damage(WeaponSlot.rifle, WeaponRarity.common).toDouble();
     game.world.bots.first.shield = 0;

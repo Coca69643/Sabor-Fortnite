@@ -152,7 +152,23 @@ class GameWorld {
     Vec3(-17, 0, -29)
   ];
   String poiAt(Vec3 p) => IslandPois.nameAt(p);
+  static const terrainCell = 6.0;
+
+  /// Barycentric height on the EXACT triangles drawn by the ground pass.
+  /// Rendering and physics cannot disagree on the surface between grid nodes.
   static double terrainHeight(double x, double z) {
+    final x0 = (x / terrainCell).floor() * terrainCell;
+    final z0 = (z / terrainCell).floor() * terrainCell;
+    final u = (x - x0) / terrainCell, v = (z - z0) / terrainCell;
+    final a = _elevation(x0, z0), b = _elevation(x0 + terrainCell, z0);
+    final c = _elevation(x0, z0 + terrainCell),
+        d = _elevation(x0 + terrainCell, z0 + terrainCell);
+    return u + v <= 1
+        ? a + (b - a) * u + (c - a) * v
+        : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
+
+  static double _elevation(double x, double z) {
     // Flat construction pads guarantee continuous roof/bridge traversal.
     if ((x - IslandPois.village.x).abs() < 17 &&
         (z - IslandPois.village.z).abs() < 17) {

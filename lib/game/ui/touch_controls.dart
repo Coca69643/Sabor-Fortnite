@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
-import '../../core/widgets.dart';
 
 class VirtualJoystick extends StatefulWidget {
   const VirtualJoystick({super.key, required this.onChanged});
@@ -56,11 +55,11 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
                 height: 118,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.07),
-                  border: Border.all(color: Colors.white30, width: 2),
+                  color: const Color(0x66EDE8D6),
+                  border: Border.all(color: const Color(0x6651654D), width: 2),
                 ),
               ),
-              const Icon(Icons.add, color: Colors.white24, size: 40),
+              const Icon(Icons.add, color: const Color(0x6651654D), size: 40),
               Transform.translate(
                 offset: _offset * 36,
                 child: Container(
@@ -68,12 +67,13 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
                   height: 52,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.32),
-                    border: Border.all(color: Colors.white70, width: 2),
+                    color: const Color(0xCCDAD3B7),
+                    border:
+                        Border.all(color: const Color(0x9951654D), width: 2),
                   ),
                   child: const Icon(
                     Icons.keyboard_arrow_up_rounded,
-                    color: Colors.white,
+                    color: GameColors.ink,
                   ),
                 ),
               ),
@@ -123,49 +123,19 @@ class _TouchActionState extends State<TouchAction> {
         },
         onPointerUp: (e) => _release(e.pointer),
         onPointerCancel: (e) => _release(e.pointer),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipPath(
-                clipper: const BevelClip(cut: 12),
-                child: Container(
-                    width: widget.size,
-                    height: widget.size,
-                    decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: widget.primary
-                                ? [GameColors.yellow, const Color(0xFFE6A844)]
-                                : selected
-                                    ? [
-                                        const Color(0xDD47B9CF),
-                                        const Color(0xEE34658C)
-                                      ]
-                                    : [
-                                        const Color(0xAA334B71),
-                                        const Color(0xDD192D4B)
-                                      ]),
-                        border: Border.all(
-                            color: widget.primary
-                                ? const Color(0xFFFFEFBF)
-                                : Colors.white38,
-                            width: 1.5)),
-                    child: Icon(widget.icon,
-                        size: widget.size * .45,
-                        color:
-                            widget.primary ? GameColors.ink : Colors.white))),
-            const SizedBox(height: 4),
-            Text(
-              widget.label,
-              style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1,
-                shadows: [Shadow(blurRadius: 4)],
-              ),
-            ),
-          ],
+        child: Container(
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.primary
+                  ? GameColors.yellow
+                  : selected
+                      ? const Color(0xE6D7C99E)
+                      : const Color(0xCCEDE8D6),
+              border: Border.all(color: const Color(0x66394D46))),
+          child:
+              Icon(widget.icon, size: widget.size * .44, color: GameColors.ink),
         ),
       ),
     );

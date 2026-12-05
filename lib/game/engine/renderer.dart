@@ -10,6 +10,7 @@ import 'camera.dart';
 import 'math3d.dart';
 import 'mesh.dart';
 import 'island_pois.dart';
+import 'render_layers.dart';
 
 class _ProjectedFace {
   const _ProjectedFace(this.points, this.depth, this.color);
@@ -34,32 +35,17 @@ class WorldRenderer extends CustomPainter {
   List<Face3> _makeTerrain() {
     final faces = <Face3>[];
     final random = math.Random(4);
-    for (var x = -90; x < 90; x += 9) {
-      for (var z = -90; z < 90; z += 9) {
+    const step = GameWorld.terrainCell;
+    for (var x = -90.0; x < 90; x += step) {
+      for (var z = -90.0; z < 90; z += step) {
+        Vec3 vertex(double dx, double dz) =>
+            Vec3(x + dx, GameWorld.terrainHeight(x + dx, z + dz), z + dz);
+        final color = Meshes.shade(
+            const Color(0xFF829B59), .94 + random.nextDouble() * .08);
         faces.add(
-          Face3(
-            [
-              Vec3(
-                  x.toDouble(),
-                  GameWorld.terrainHeight(x.toDouble(), z.toDouble()) - .03,
-                  z.toDouble()),
-              Vec3(
-                  x + 9.0,
-                  GameWorld.terrainHeight(x + 9.0, z.toDouble()) - .03,
-                  z.toDouble()),
-              Vec3(x + 9.0, GameWorld.terrainHeight(x + 9.0, z + 9.0) - .03,
-                  z + 9.0),
-              Vec3(
-                  x.toDouble(),
-                  GameWorld.terrainHeight(x.toDouble(), z + 9.0) - .03,
-                  z + 9.0),
-            ],
-            Meshes.shade(
-              const Color(0xFF7CB79B),
-              0.94 + random.nextDouble() * 0.12,
-            ),
-          ),
-        );
+            Face3([vertex(0, 0), vertex(step, 0), vertex(0, step)], color));
+        faces.add(Face3(
+            [vertex(step, step), vertex(0, step), vertex(step, 0)], color));
       }
     }
     for (var i = 0; i < 24; i++) {
@@ -69,7 +55,7 @@ class WorldRenderer extends CustomPainter {
           Vec3(math.sin(angle) * 115, -1, math.cos(angle) * 115),
           22,
           12 + random.nextDouble() * 19,
-          const Color(0xFF86B8AB),
+          const Color(0xFF9DAF83),
           sides: 5,
         ),
       );
@@ -84,7 +70,7 @@ class WorldRenderer extends CustomPainter {
     _paint.shader = const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [Color(0xFF526DA9), Color(0xFFB8DCE3)],
+      colors: [Color(0xFF83C4E5), Color(0xFFF3E4BB)],
     ).createShader(sky);
     canvas.drawRect(sky, _paint);
     _paint.shader = null;
@@ -110,31 +96,28 @@ class WorldRenderer extends CustomPainter {
       GraphicsQuality.medium => 70.0,
       GraphicsQuality.high => 87.0
     };
-    final faces = <_ProjectedFace>[];
-    final meshes = <Face3>[..._terrain];
-    final world = game.world;
-    _staticMeshes.removeWhere((key, _) => !world.obstacles.contains(key));
-    meshes.addAll(IslandPois.scenery(world.elapsed, GameWorld.terrainHeight));
-    // Sparse world-space cloud volumes drift independently of camera yaw.
-    if (game.settings.quality != GraphicsQuality.low) {
-      for (var i = 0; i < 5; i++) {
-        final p = Vec3(((i * 37 + world.elapsed * .65) % 180) - 90,
-            25.0 + i % 2 * 4, -25.0 + i * 21);
-        meshes.addAll(Meshes.ellipsoid(
-            p, const Vec3(8, 1.5, 4), const Color(0xAAE3F1FA),
-            sides: 6, rings: 2));
+    final layers = RenderLayers()..ground.addAll(_terrain);
+    final meshes = <Face3>[];
+    void submit(Vec3 anchor) {
+      if (meshes.isNotEmpty) {
+        layers.entities.add(SceneEntity(anchor, List.of(meshes)));
+        meshes.clear();
       }
     }
+
+    final world = game.world;
+    _staticMeshes.removeWhere((key, _) => !world.obstacles.contains(key));
+    layers.ground.addAll(IslandPois.water(world.elapsed));
+    meshes.addAll(IslandPois.scenery(world.elapsed, GameWorld.terrainHeight));
+    submit(IslandPois.tower);
     for (final o in world.obstacles) {
       if (horizontalDistance(o.position, camera.position) > distanceLimit) {
         continue;
       }
       meshes.addAll(_staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o)));
-      if (game.settings.quality != GraphicsQuality.low) {
-        meshes.addAll(_softShadow(o.position, o.size.x * .65, o.size.y));
-      }
+      submit(o.center);
     }
-    meshes.addAll(_softShadow(world.player.position, .6, 2));
+
     meshes.addAll(
       Meshes.actor(
         world.player,
@@ -142,12 +125,13 @@ class WorldRenderer extends CustomPainter {
         moving: game.movement.distance > 0.1,
       ),
     );
+    submit(world.player.position + const Vec3(0, 1, 0));
     for (final bot in world.bots) {
       if ((!bot.alive && bot.dissolve >= 1) ||
           horizontalDistance(bot.position, camera.position) > distanceLimit) {
         continue;
       }
-      meshes.addAll(_softShadow(bot.position, .55, 2));
+
       meshes.addAll(
         Meshes.actor(
           bot,
@@ -156,6 +140,7 @@ class WorldRenderer extends CustomPainter {
           moving: true,
         ),
       );
+      submit(bot.position + const Vec3(0, 1, 0));
     }
     for (final loot in world.loot) {
       if (horizontalDistance(loot.position, camera.position) >
@@ -166,7 +151,7 @@ class WorldRenderer extends CustomPainter {
           (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) {
         continue;
       }
-      meshes.addAll(_softShadow(loot.position, .4, .8));
+
       final weapon =
           loot.kind == LootKind.weapon || loot.kind == LootKind.chest;
       final color = weapon
@@ -176,7 +161,7 @@ class WorldRenderer extends CustomPainter {
           loot.position + Vec3(0, .35 + math.sin(world.elapsed * 2.5) * .08, 0);
       if (loot.kind == LootKind.chest) {
         meshes.addAll(
-            Meshes.armor(loot.position, 1.1, .55, .8, const Color(0xFF7755A8)));
+            Meshes.armor(loot.position, 1.1, .55, .8, const Color(0xFF96704A)));
         final open = loot.collected
             ? ((world.elapsed - loot.openedAt) * 2).clamp(0.0, 1.0).toDouble()
             : 0.0;
@@ -197,19 +182,7 @@ class WorldRenderer extends CustomPainter {
         meshes.addAll(Meshes.ellipsoid(base, const Vec3(.3, .4, .3), color,
             sides: 5, rings: 2));
       }
-      meshes.addAll(Meshes.ellipsoid(loot.position, const Vec3(.65, .05, .65),
-          color.withValues(alpha: .35),
-          sides: 8, rings: 2));
-      if (weapon && !loot.collected) {
-        final p = loot.position;
-        final right = const Vec3(.11, 0, 0).rotateY(camera.yaw);
-        meshes.add(Face3([
-          p - right,
-          p + right,
-          p + right + const Vec3(0, 5, 0),
-          p - right + const Vec3(0, 5, 0)
-        ], color.withValues(alpha: .23)));
-      }
+      submit(loot.position);
     }
     if (game.building) {
       meshes.addAll(
@@ -221,7 +194,8 @@ class WorldRenderer extends CustomPainter {
         ),
       );
     }
-    // Faceted translucent storm wall, sorted together with the scene.
+    if (game.building) submit(game.buildPreview.center);
+    // A muted wind/dust boundary, no electric purple wall or lightning glow.
     final r = world.stormRadius;
     for (var i = 0; i < 48; i++) {
       final a = i * math.pi * 2 / 48;
@@ -234,33 +208,20 @@ class WorldRenderer extends CustomPainter {
           math.sin(b) * r,
           GameWorld.terrainHeight(math.sin(b) * r, math.cos(b) * r),
           math.cos(b) * r);
-      if ((i + (world.elapsed * 2).floor()) % 17 == 0) {
-        final flicker = .3 + math.sin(world.elapsed * 12 + i).abs() * .5;
-        meshes.add(Face3([
-          p + const Vec3(0, 3, 0),
-          p + const Vec3(.3, 9, 0),
-          p + const Vec3(1, 13, 0),
-          p + const Vec3(.15, 8, 0)
-        ], Color.fromRGBO(180, 210, 255, flicker)));
-      }
       meshes.add(
         Face3([
           p,
           q,
           q + const Vec3(0, 20, 0),
           p + const Vec3(0, 20, 0),
-        ], i.isEven ? const Color(0x586659EF) : const Color(0x444DA4FF)),
+        ], i.isEven ? const Color(0x388D9B9B) : const Color(0x309BA7A0)),
       );
     }
-    for (final face in meshes) {
-      _project(face, camera, size, focal, faces);
-    }
-    faces.sort((a, b) => b.depth.compareTo(a.depth));
-    for (final face in faces) {
-      final path = Path()..addPolygon(face.points, true);
-      _paint.color = face.color;
-      _paint.style = PaintingStyle.fill;
-      canvas.drawPath(path, _paint);
+    submit(Vec3.zero);
+    // Strict compositing contract: sky -> ALL terrain/water -> whole entities.
+    // Ground is never depth-sorted together with players, bots or buildings.
+    for (final pass in layers.paintPasses(camera)) {
+      _drawFaces(canvas, pass, camera, size, focal);
     }
     _paint.isAntiAlias = true;
     for (final tracer in world.tracers) {
@@ -294,38 +255,35 @@ class WorldRenderer extends CustomPainter {
           text: TextSpan(
               text: '${n.amount}',
               style: TextStyle(
-                  color: n.color.withValues(
-                      alpha: (n.life * 2).clamp(0.0, 1.0).toDouble()),
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  shadows: const [
-                    Shadow(blurRadius: 3, color: Colors.black87)
-                  ])),
+                color: n.color
+                    .withValues(alpha: (n.life * 2).clamp(0.0, 1.0).toDouble()),
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              )),
           textDirection: TextDirection.ltr)
         ..layout();
       text.paint(canvas, _screen(v, size, focal) - Offset(text.width / 2, 0));
     }
     _paint.isAntiAlias = false;
     if (game.outsideStorm) {
-      _paint.color = const Color(0x386F37E5);
+      _paint.color = const Color(0x228F9C96);
       canvas.drawRect(sky, _paint);
     }
   }
 
-  List<Face3> _softShadow(Vec3 p, double radius, double height) => [
-        _shadow(p, radius * 1.5, height, const Color(0x10202C4C)),
-        _shadow(p, radius * 1.2, height, const Color(0x14202C4C)),
-        _shadow(p, radius, height, const Color(0x20202C4C)),
-      ];
-  Face3 _shadow(Vec3 p, double radius, double height, Color color) {
-    return Face3(
-        List.generate(10, (i) {
-          final a = i * math.pi * 2 / 10;
-          final x = p.x + math.cos(a) * radius + height * .25;
-          final z = p.z + math.sin(a) * radius * .65 + height * .16;
-          return Vec3(x, GameWorld.terrainHeight(x, z) + .025, z);
-        }),
-        color);
+  void _drawFaces(Canvas canvas, List<Face3> meshes, GameCamera camera,
+      Size size, double focal) {
+    final faces = <_ProjectedFace>[];
+    for (final face in meshes) {
+      _project(face, camera, size, focal, faces);
+    }
+    faces.sort((a, b) => b.depth.compareTo(a.depth));
+    for (final face in faces) {
+      _paint
+        ..color = face.color
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(Path()..addPolygon(face.points, true), _paint);
+    }
   }
 
   Offset _screen(Vec3 p, Size size, double focal) => Offset(
@@ -375,7 +333,7 @@ class WorldRenderer extends CustomPainter {
       }
       color = Color.lerp(
         color,
-        const Color(0xFFB2D5C7),
+        const Color(0xFFDDD9BC),
         ((depth - 35) / 140).clamp(0.0, 0.65).toDouble(),
       )!;
     }

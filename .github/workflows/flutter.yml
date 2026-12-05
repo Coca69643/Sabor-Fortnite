@@ -1,4 +1,4 @@
-name: ZERIVOLT Android APK
+name: TIMBERFALL Android APK
 on:
   push:
     branches: [main]
@@ -39,35 +39,36 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: bash tool/ci_run.sh flutter analyze
       - run: bash tool/ci_run.sh flutter test
-      - run: echo "::notice title=Android regression suite::flutter analyze and all 43 tests passed."
+      - run: echo "::notice title=Android regression suite::flutter analyze and the complete regression suite passed."
       - name: Build installable prototype (development signing)
         run: bash tool/ci_run.sh flutter build apk --release
       - name: Package APK and checksum
         run: bash tool/ci_run.sh bash tool/package_android.sh
-      - name: Compare previous v2 certificate when artifact is still available
+      - name: Compare previous v1.3 certificate when artifact is still available
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if gh run download 47450345892 --repo "$GITHUB_REPOSITORY" --name zerivolt-v0.2.0-android --dir /tmp/zerivolt-v2; then
+          if gh run download 47454835725 --repo "$GITHUB_REPOSITORY" --name zerivolt-v1.3.0-android --dir /tmp/timberfall-previous; then
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-            "$APKSIGNER" verify --print-certs /tmp/zerivolt-v2/zerivolt-v0.2.0-android.apk > artifacts/V2-SIGNING.txt
-            OLD=$(bash tool/apk_certificate_sha256.sh /tmp/zerivolt-v2/zerivolt-v0.2.0-android.apk)
+            "$APKSIGNER" verify --print-certs /tmp/timberfall-previous/zerivolt-v1.3.0-android.apk > artifacts/PREVIOUS-SIGNING.txt
+            OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/zerivolt-v1.3.0-android.apk)
             NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
-              echo 'v2 and v3 certificates match.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'v1.3.0 and v1.4.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
             else
-              echo 'v2 certificate differs. In-place upgrade from that v2 is NOT possible without its original signing private key. This fixed dev key stabilizes v3 and future dev APKs only.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'ERROR: previous v1.3 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              exit 1
             fi
           else
-            echo 'Previous v2 artifact unavailable; v2 upgrade compatibility is NOT confirmed. Future dev APKs use the pinned v3 certificate.' > artifacts/UPGRADE-COMPATIBILITY.txt
+            echo 'Previous v1.3 artifact unavailable; current APK matches the pinned v1.3 development certificate. Physical upgrade installation not tested.' > artifacts/UPGRADE-COMPATIBILITY.txt
           fi
           cat artifacts/UPGRADE-COMPATIBILITY.txt
           echo "::notice title=Android upgrade compatibility::$(cat artifacts/UPGRADE-COMPATIBILITY.txt)"
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: zerivolt-v1.3.0-android
+          name: timberfall-v1.4.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14

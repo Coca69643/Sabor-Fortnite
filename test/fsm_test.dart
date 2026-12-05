@@ -102,7 +102,7 @@ void main() {
     for (var i = 0; i < 60; i++) {
       g.update(1 / 60);
     }
-    expect(g.camera.focalScale, greaterThan(1.2));
+    expect(g.camera.focalScale, greaterThan(1.0));
     g.magazine = 3;
     g.selectSlot(WeaponSlot.shotgun);
     expect(g.magazine, 8);

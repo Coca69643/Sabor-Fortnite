@@ -66,29 +66,10 @@ class _CharacterPainter extends CustomPainter {
     if (size.isEmpty) return;
     final paint = Paint()..isAntiAlias = true;
     final center = Offset(size.width / 2, size.height * .83);
-    paint.shader =
-        RadialGradient(colors: const [Color(0x9954DEFF), Color(0x00225192)])
-            .createShader(Rect.fromCircle(
-                center: Offset(size.width / 2, size.height * .4),
-                radius: size.height * .65));
-    canvas.drawRect(Offset.zero & size, paint);
-    paint.shader = null;
-    paint.color = const Color(0x8838659D);
+    // A flat ochre staging pad, no halo, emissive rim or neon backdrop.
+    paint.color = const Color(0xFFCCBB95);
     canvas.drawOval(
-        Rect.fromCenter(center: center, width: size.width * .84, height: 42),
-        paint);
-    paint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = const Color(0xFF80EAF8);
-    canvas.drawOval(
-        Rect.fromCenter(center: center, width: size.width * .78, height: 35),
-        paint);
-    paint
-      ..style = PaintingStyle.fill
-      ..color = const Color(0x770A1835);
-    canvas.drawOval(
-        Rect.fromCenter(center: center, width: size.width * .45, height: 15),
+        Rect.fromCenter(center: center, width: size.width * .72, height: 28),
         paint);
     final cam = GameCamera(const Vec3(0, 1.05, -3.25), 0, -.015);
     final faces = Meshes.actor(actor, time: clock.value);
