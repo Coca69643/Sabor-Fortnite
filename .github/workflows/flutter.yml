@@ -52,8 +52,8 @@ jobs:
           if gh run download 47450345892 --repo "$GITHUB_REPOSITORY" --name zerivolt-v0.2.0-android --dir /tmp/zerivolt-v2; then
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
             "$APKSIGNER" verify --print-certs /tmp/zerivolt-v2/zerivolt-v0.2.0-android.apk > artifacts/V2-SIGNING.txt
-            OLD=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/V2-SIGNING.txt)
-            NEW=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/SIGNING.txt)
+            OLD=$(bash tool/apk_certificate_sha256.sh /tmp/zerivolt-v2/zerivolt-v0.2.0-android.apk)
+            NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
               echo 'v2 and v3 certificates match.' > artifacts/UPGRADE-COMPATIBILITY.txt
             else
