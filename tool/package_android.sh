@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+echo "Checking release APK at required output path"
+ls -lh build/app/outputs/flutter-apk/
+test -s build/app/outputs/flutter-apk/app-release.apk
+mkdir -p artifacts
+APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+"$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee artifacts/SIGNING.txt
+NEW_CERT=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/SIGNING.txt | tr '[:lower:]' '[:upper:]')
+echo "Actual certificate: $NEW_CERT"
+echo "Pinned certificate: $(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
+test "$NEW_CERT" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
+AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+"$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk > artifacts/APK-METADATA.txt
+head -3 artifacts/APK-METADATA.txt
+grep "package: name='com.sabor.royale' versionCode='3' versionName='1.3.0'" artifacts/APK-METADATA.txt
+cp android/dev-signing/README.md artifacts/DEVELOPMENT-SIGNING.md
+cp build/app/outputs/flutter-apk/app-release.apk artifacts/zerivolt-v1.3.0-android.apk
+cd artifacts
+sha256sum zerivolt-v1.3.0-android.apk > SHA256SUMS.txt

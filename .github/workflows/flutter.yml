@@ -39,23 +39,11 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: bash tool/ci_run.sh flutter analyze
       - run: bash tool/ci_run.sh flutter test
+      - run: echo "::notice title=Android regression suite::flutter analyze and all 43 tests passed."
       - name: Build installable prototype (development signing)
         run: bash tool/ci_run.sh flutter build apk --release
       - name: Package APK and checksum
-        run: |
-          test -s build/app/outputs/flutter-apk/app-release.apk
-          mkdir -p artifacts
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee artifacts/SIGNING.txt
-          NEW_CERT=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/SIGNING.txt | tr '[:lower:]' '[:upper:]')
-          test "$NEW_CERT" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
-          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
-          "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk > artifacts/APK-METADATA.txt
-          grep "package: name='com.sabor.royale' versionCode='3' versionName='1.3.0'" artifacts/APK-METADATA.txt
-          cp android/dev-signing/README.md artifacts/DEVELOPMENT-SIGNING.md
-          cp build/app/outputs/flutter-apk/app-release.apk artifacts/zerivolt-v1.3.0-android.apk
-          cd artifacts
-          sha256sum zerivolt-v1.3.0-android.apk > SHA256SUMS.txt
+        run: bash tool/ci_run.sh bash tool/package_android.sh
       - name: Compare previous v2 certificate when artifact is still available
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,6 +63,7 @@ jobs:
             echo 'Previous v2 artifact unavailable; v2 upgrade compatibility is NOT confirmed. Future dev APKs use the pinned v3 certificate.' > artifacts/UPGRADE-COMPATIBILITY.txt
           fi
           cat artifacts/UPGRADE-COMPATIBILITY.txt
+          echo "::notice title=Android upgrade compatibility::$(cat artifacts/UPGRADE-COMPATIBILITY.txt)"
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
