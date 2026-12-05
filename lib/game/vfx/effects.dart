@@ -23,7 +23,7 @@ class Effects {
   final List<DamageNumber> numbers = [];
   final math.Random _random = math.Random(7);
   void burst(Vec3 origin, Color color, {int count = 10, double force = 3}) {
-    for (var i = 0; i < count && particles.length < 160; i++) {
+    for (var i = 0; i < count && particles.length < 64; i++) {
       particles.add(Particle(
           origin,
           Vec3(
@@ -45,7 +45,7 @@ class Effects {
         critical
             ? const Color(0xFFFFDF6B)
             : shield
-                ? const Color(0xFF77DFFF)
+                ? const Color(0xFF7C9CA8)
                 : const Color(0xFFFFFFFF)));
   }
 

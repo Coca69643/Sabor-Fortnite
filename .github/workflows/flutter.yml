@@ -41,7 +41,7 @@ jobs:
       - run: bash tool/ci_run.sh flutter test
       - run: echo "::notice title=Android regression suite::flutter analyze and the complete regression suite passed."
       - name: Build installable prototype (development signing)
-        run: bash tool/ci_run.sh flutter build apk --release
+        run: bash tool/ci_run.sh bash tool/build_android_release.sh
       - name: Package APK and checksum
         run: bash tool/ci_run.sh bash tool/package_android.sh
       - name: Compare previous v1.3 certificate when artifact is still available

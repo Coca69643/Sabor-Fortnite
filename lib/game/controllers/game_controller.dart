@@ -105,7 +105,7 @@ class GameController extends ChangeNotifier {
       world.player.verticalSpeed = 7;
       world.player.grounded = false;
       effects.burst(world.player.position, const Color(0xBBD9D7AB),
-          count: 8, force: 1.5);
+          count: 4, force: 1);
       audio?.play(GameSound.jump);
     }
   }
@@ -153,7 +153,8 @@ class GameController extends ChangeNotifier {
     p.health = math.min(100, p.health + 40);
     p.shield = math.min(100, p.shield + 25);
     audio?.play(GameSound.heal);
-    effects.burst(p.position + const Vec3(0, 1, 0), const Color(0xFF75F9BD));
+    effects.burst(p.position + const Vec3(0, 1, 0), const Color(0xFF9BAA78),
+        count: 4);
     announce('Kit usado: +40 vida / +25 proteção');
   }
 
@@ -240,7 +241,8 @@ class GameController extends ChangeNotifier {
     _shotCooldown = .45;
     audio?.play(GameSound.build);
     effects.burst(
-        buildPreview.position + const Vec3(0, 1, 0), const Color(0xFF68EBFF));
+        buildPreview.position + const Vec3(0, 1, 0), const Color(0xFFB5A581),
+        count: 4);
     hud.value++;
   }
 
@@ -534,9 +536,9 @@ class GameController extends ChangeNotifier {
         origin + forward * nearest,
         resource == MaterialKind.wood
             ? const Color(0xFFCD9D65)
-            : const Color(0xFF8BECFF),
-        count: 12,
-        force: 3);
+            : const Color(0xFFADA891),
+        count: 5,
+        force: 1.5);
     final hits = (_resourceHits[target] ?? 0) + 1;
     if (hits >= (target.kind == ObstacleKind.tree ? 6 : 8)) {
       world.obstacles.remove(target);
@@ -577,7 +579,7 @@ class GameController extends ChangeNotifier {
     if (killFeed.length > 4) killFeed.removeLast();
     bot.fsm.transition(PlayerState.eliminated);
     bot.brain.transition(BotState.eliminated);
-    effects.burst(bot.position + const Vec3(0, 1, 0), const Color(0xFF8AEBFF),
+    effects.burst(bot.position + const Vec3(0, 1, 0), const Color(0xFFC6B794),
         count: 5, force: 1.5);
     if (credited) {
       eliminations++;

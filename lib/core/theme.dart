@@ -6,7 +6,7 @@ abstract final class GameColors {
   static const yellow = Color(0xFFE5B94E);
   static const mint = Color(0xFF668A50);
   static const blue = Color(0xFF568BA2);
-  static const violet = Color(0xFFB48057);
+  static const clay = Color(0xFFB48057);
 }
 
 ThemeData gameTheme() => ThemeData(
