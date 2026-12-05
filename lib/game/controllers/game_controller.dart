@@ -30,7 +30,7 @@ class GameController extends ChangeNotifier {
   final hud = ValueNotifier<int>(0);
   MatchPhase phase = MatchPhase.playing;
   Offset movement = Offset.zero;
-  double pitch = -.08;
+  double pitch = -.09;
   double get sensitivity => settings.cameraSensitivity;
   set sensitivity(double value) => settings.cameraSensitivity = value;
   bool firing = false, building = false, paused = false, aiming = false;
@@ -49,7 +49,19 @@ class GameController extends ChangeNotifier {
     }
   }
 
-  int reserve = 120, wood = 100, stone = 60, eliminations = 0, medkits = 2;
+  int reserve = 120,
+      wood = 100,
+      stone = 60,
+      metal = 40,
+      eliminations = 0,
+      medkits = 2;
+  double damageDealt = 0;
+  bool headshotMarker = false;
+  final List<KillEvent> killFeed = [];
+  final Map<Obstacle, int> _resourceHits = {};
+  int get placement => phase == MatchPhase.victory ? 1 : world.aliveBots + 1;
+  String get materialLabel =>
+      const ['MADEIRA', 'PEDRA', 'VOLT-METAL'][material.index];
   double reloadRemaining = 0,
       hitMarker = 0,
       damageFlash = 0,
@@ -63,7 +75,11 @@ class GameController extends ChangeNotifier {
   String message = 'Explore as ruínas. Domine a tempestade.';
   final math.Random _random = math.Random(81);
   GameCamera get camera => cameraRig.get(world, pitch, aiming);
-  int get materials => material == MaterialKind.wood ? wood : stone;
+  int get materials => switch (material) {
+        MaterialKind.wood => wood,
+        MaterialKind.stone => stone,
+        MaterialKind.metal => metal
+      };
   int get capacity => slot == WeaponSlot.shotgun ? 8 : 30;
   bool get outsideStorm =>
       horizontalDistance(world.player.position, Vec3.zero) > world.stormRadius;
@@ -114,13 +130,14 @@ class GameController extends ChangeNotifier {
 
   void toggleMaterial() {
     material =
-        material == MaterialKind.wood ? MaterialKind.stone : MaterialKind.wood;
+        MaterialKind.values[(material.index + 1) % MaterialKind.values.length];
     hud.value++;
   }
 
   void selectSlot(WeaponSlot value) {
     if (reloadRemaining > 0) return;
     slot = value;
+    world.player.extracting = value == WeaponSlot.pickaxe;
     building = false;
     firing = false;
     if (value == WeaponSlot.heal) useMedkit();
@@ -166,22 +183,33 @@ class GameController extends ChangeNotifier {
     final p =
         world.player.position + const Vec3(0, 0, 4.4).rotateY(world.player.yaw);
     return Obstacle(
-        position: Vec3(p.x, GameWorld.terrainHeight(p.x, p.z), p.z),
+        position: Vec3(p.x, world.floorAt(p, world.player.position.y), p.z),
         size: buildKind == BuildKind.wall
             ? const Vec3(4, 3.2, .4)
-            : const Vec3(4, 3, 5),
-        kind:
-            buildKind == BuildKind.wall ? ObstacleKind.wall : ObstacleKind.ramp,
+            : buildKind == BuildKind.floor
+                ? const Vec3(4, .18, 4)
+                : const Vec3(4, 3, 5),
+        kind: buildKind == BuildKind.wall
+            ? ObstacleKind.wall
+            : buildKind == BuildKind.floor
+                ? ObstacleKind.floor
+                : ObstacleKind.ramp,
         yaw: world.player.yaw,
         built: true,
-        stone: material == MaterialKind.stone);
+        stone: material == MaterialKind.stone,
+        metal: material == MaterialKind.metal);
   }
 
   bool get validBuild {
     final p = buildPreview.position;
     if (p.x.abs() > 75 || p.z.abs() > 75) return false;
     for (final o in world.obstacles) {
-      if (horizontalDistance(o.position, p) < 2.8) return false;
+      final preview = buildPreview;
+      final local = (p - o.position).rotateY(-o.yaw);
+      if (p.y < o.position.y + o.size.y - .02 &&
+          p.y + preview.size.y > o.position.y + .02 &&
+          local.x.abs() < (o.size.x + preview.size.x) / 2 + .05 &&
+          local.z.abs() < (o.size.z + preview.size.z) / 2 + .05) return false;
     }
     return !world.bots
         .any((b) => b.alive && horizontalDistance(b.position, p) < 2.6);
@@ -202,8 +230,10 @@ class GameController extends ChangeNotifier {
     world.obstacles.add(buildPreview);
     if (material == MaterialKind.wood) {
       wood -= 20;
-    } else {
+    } else if (material == MaterialKind.stone) {
       stone -= 20;
+    } else {
+      metal -= 20;
     }
     _shotCooldown = .45;
     audio?.play(GameSound.build);
@@ -216,6 +246,11 @@ class GameController extends ChangeNotifier {
     if (paused || phase != MatchPhase.playing) return;
     final dt = delta.clamp(0.0, 1 / 30).toDouble();
     world.elapsed += dt;
+    if (audio != null) {
+      audio!.enabled = settings.sound;
+      audio!.masterVolume = settings.volume;
+    }
+    killFeed.removeWhere((e) => world.elapsed - e.time > 6);
     effects.update(dt);
     directionalHit = math.max(0, directionalHit - dt);
     _shotCooldown = math.max(0, _shotCooldown - dt);
@@ -358,11 +393,7 @@ class GameController extends ChangeNotifier {
       return;
     }
     if (!melee) magazine--;
-    _shotCooldown = melee
-        ? .5
-        : slot == WeaponSlot.shotgun
-            ? .8
-            : .17;
+    _shotCooldown = melee ? .5 : WeaponStats.cooldown(slot, rarity);
     world.player.pose.shot();
     cameraRig.kick(slot == WeaponSlot.shotgun ? .7 : .25);
     audio?.play(
@@ -391,14 +422,7 @@ class GameController extends ChangeNotifier {
         }
       }
       if (nearest != null) _hitBot(nearest, 35, false);
-      // Collect materials from nearby environmental props without infinite per-frame farming.
-      if (world.obstacles.any((o) =>
-          (o.kind == ObstacleKind.tree || o.kind == ObstacleKind.rock) &&
-          horizontalDistance(o.position, world.player.position) < 3)) {
-        wood += 10;
-        stone += 5;
-        announce('+10 madeira / +5 pedra');
-      }
+      if (nearest == null) gather();
       return;
     }
     final cam = camera;
@@ -412,38 +436,113 @@ class GameController extends ChangeNotifier {
     final target = cam.position + cam.forward * distance;
     final muzzle = world.player.position +
         const Vec3(.4, 1.38, .8).rotateY(world.player.yaw);
-    final direction = (target - muzzle).normalized;
-    var bulletDistance = world.raycastObstacles(
-        muzzle, direction, muzzle.distanceTo(target) + .2);
-    Bot? victim;
-    for (final bot in world.bots) {
-      if (!bot.alive) continue;
-      final hit = raySphere(
-          muzzle, direction, bot.position + const Vec3(0, 1.1, 0), .86);
-      if (hit != null && hit < bulletDistance) {
-        bulletDistance = hit;
-        victim = bot;
+    final centerDirection = (target - muzzle).normalized;
+    final pellets = WeaponStats.pellets(slot);
+    final damage = <Bot, int>{};
+    final criticalHits = <Bot, bool>{};
+    for (var pellet = 0; pellet < pellets; pellet++) {
+      // Evenly distributed concentric cone; center pellet follows the reticle.
+      final angle = pellet * 2.399963;
+      final spread =
+          pellets == 1 ? 0.0 : .085 * math.sqrt(pellet / (pellets - 1));
+      final right = const Vec3(1, 0, 0).rotateY(world.player.yaw);
+      final direction = (centerDirection +
+              right * (math.cos(angle) * spread) +
+              Vec3(0, math.sin(angle) * spread, 0))
+          .normalized;
+      var bulletDistance = world.raycastObstacles(
+          muzzle, direction, slot == WeaponSlot.shotgun ? 36 : 100);
+      Bot? victim;
+      bool critical = false;
+      for (final bot in world.bots) {
+        if (!bot.alive) continue;
+        final head = raySphere(
+            muzzle, direction, bot.position + const Vec3(0, 1.82, 0), .3);
+        final body = raySphere(
+            muzzle, direction, bot.position + const Vec3(0, .95, 0), .65);
+        final hit = head == null
+            ? body
+            : body == null
+                ? head
+                : math.min(head, body);
+        if (hit != null && hit < bulletDistance) {
+          bulletDistance = hit;
+          victim = bot;
+          critical = head != null && (body == null || head < body);
+        }
+      }
+      final end = muzzle + direction * bulletDistance;
+      world.tracers.add(Tracer(muzzle, end));
+      effects.burst(end, const Color(0xFFFFCF7A), count: pellets == 1 ? 6 : 2);
+      if (victim != null) {
+        final falloff = pellets == 1
+            ? 1.0
+            : (1 - bulletDistance / 40).clamp(.2, 1.0).toDouble();
+        final amount =
+            (WeaponStats.damage(slot, rarity) * falloff * (critical ? 1.6 : 1))
+                .round();
+        damage[victim] = (damage[victim] ?? 0) + amount;
+        criticalHits[victim] = (criticalHits[victim] ?? false) || critical;
       }
     }
-    final end = muzzle + direction * bulletDistance;
-    world.tracers.add(Tracer(muzzle, end));
-    effects.burst(end, const Color(0xFFFFCF7A), count: 7);
-    if (victim != null) {
-      final critical = end.y - victim.position.y > 1.55;
-      final falloff = slot == WeaponSlot.shotgun
-          ? (1 - bulletDistance / 40).clamp(.25, 1.0).toDouble()
-          : 1.0;
-      final base = slot == WeaponSlot.shotgun ? 82 : 34;
-      _hitBot(
-          victim,
-          (base * (1 + rarity.index * .12) * falloff * (critical ? 1.5 : 1))
-              .round(),
-          critical);
+    for (final entry in damage.entries) {
+      _hitBot(entry.key, entry.value, criticalHits[entry.key]!);
     }
     hud.value++;
   }
 
+  /// One finite resource deposit per prop; only the nearest facing surface is hit.
+  void gather() {
+    final forward = const Vec3(0, 0, 1).rotateY(world.player.yaw);
+    final origin = world.player.position + const Vec3(0, 1.1, 0);
+    Obstacle? target;
+    var nearest = 3.2;
+    for (final o in world.obstacles) {
+      final hit = world.obstacleHit(origin, forward, o);
+      if (hit != null && hit < nearest) {
+        nearest = hit;
+        target = o;
+      }
+    }
+    if (target == null) return;
+    final resource = target.kind == ObstacleKind.tree
+        ? MaterialKind.wood
+        : target.kind == ObstacleKind.rock || target.stone
+            ? MaterialKind.stone
+            : MaterialKind.metal;
+    switch (resource) {
+      case MaterialKind.wood:
+        wood += 12;
+      case MaterialKind.stone:
+        stone += 10;
+      case MaterialKind.metal:
+        metal += 8;
+    }
+    effects.burst(
+        origin + forward * nearest,
+        resource == MaterialKind.wood
+            ? const Color(0xFFCD9D65)
+            : const Color(0xFF8BECFF),
+        count: 12,
+        force: 3);
+    final hits = (_resourceHits[target] ?? 0) + 1;
+    if (hits >= (target.kind == ObstacleKind.tree ? 6 : 8)) {
+      world.obstacles.remove(target);
+      _resourceHits.remove(target);
+    } else {
+      _resourceHits[target] = hits;
+    }
+    announce(
+        '+${resource == MaterialKind.wood ? 12 : resource == MaterialKind.stone ? 10 : 8} ${const [
+      'MADEIRA',
+      'PEDRA',
+      'VOLT-METAL'
+    ][resource.index]}');
+  }
+
   void _hitBot(Bot bot, int amount, bool critical) {
+    damageDealt += math.min(amount.toDouble(), bot.health + bot.shield);
+    headshotMarker = critical;
     final shield = bot.shield > 0;
     final absorbed = math.min(bot.shield, amount.toDouble());
     bot.shield -= absorbed;
@@ -458,7 +557,12 @@ class GameController extends ChangeNotifier {
     if (!bot.alive) _eliminate(bot, true);
   }
 
-  void _eliminate(Bot bot, bool credited) {
+  void _eliminate(Bot bot, bool credited, {String killer = 'TEMPESTADE'}) {
+    killFeed.insert(
+        0,
+        KillEvent(
+            credited ? 'VOCÊ' : killer, 'ECO-${bot.id + 1}', world.elapsed));
+    if (killFeed.length > 4) killFeed.removeLast();
     bot.fsm.transition(PlayerState.eliminated);
     bot.brain.transition(BotState.eliminated);
     effects.burst(bot.position + const Vec3(0, 1, 0), const Color(0xFF8AEBFF),
@@ -493,10 +597,47 @@ class GameController extends ChangeNotifier {
             safeToHeal:
                 !visible && bot.hurtRemaining <= -1.8 && bot.healBudget > 0),
         dt);
+    if (bot.hurtRemaining > 0 &&
+        !bot.builtCover &&
+        world.obstacles.where((o) => o.built).length < 48) {
+      final toward = Vec3(delta.x, 0, delta.z).normalized;
+      final p = bot.position + toward * 2.8;
+      if (!world.blocked(p) && horizontalDistance(p, player.position) > 3) {
+        world.obstacles.add(Obstacle(
+            position: Vec3(p.x, GameWorld.terrainHeight(p.x, p.z), p.z),
+            size: const Vec3(3, 2.8, .35),
+            kind: ObstacleKind.wall,
+            yaw: math.atan2(delta.x, delta.z),
+            built: true));
+        bot.builtCover = true;
+      }
+    }
     var target = bot.patrolTarget;
     var moveSpeed = 3.1;
     switch (bot.brain.state) {
       case BotState.patrol:
+        Loot? closestLoot;
+        var lootDistance = 45.0;
+        for (final item in world.loot) {
+          final d = horizontalDistance(bot.position, item.position);
+          if (!item.collected && d < lootDistance) {
+            closestLoot = item;
+            lootDistance = d;
+          }
+        }
+        if (closestLoot != null) {
+          target = closestLoot.position;
+          if (lootDistance < 2.1) {
+            closestLoot.collected = true;
+            if (closestLoot.kind == LootKind.chest)
+              closestLoot.openedAt = world.elapsed;
+            bot.lootCollected++;
+            if (closestLoot.rarity.index > bot.rarity.index)
+              bot.rarity = closestLoot.rarity;
+            bot.shield = math.min(100, bot.shield + 15);
+            bot.healBudget = math.min(60, bot.healBudget + 10);
+          }
+        }
         if (horizontalDistance(bot.position, target) < 2) {
           bot.patrolTarget = Vec3(
               (bot.position.x + _random.nextDouble() * 18 - 9)
@@ -590,9 +731,38 @@ class GameController extends ChangeNotifier {
       bot.pose.shot();
       audio?.play(GameSound.rifle,
           volume: (.25 * (1 - distance / 35)).clamp(0.0, .25).toDouble());
-      if (accurate) _damage(player, 7, source: bot.position);
+      if (accurate) {
+        _damage(player, 7, source: bot.position);
+        if (!player.alive)
+          killFeed.insert(
+              0, KillEvent('ECO-${bot.id + 1}', 'VOCÊ', world.elapsed));
+      }
     }
-    _animate(bot, dt, aiming: visible, shooting: bot.shotCooldown > 1.5);
+    if (!visible && bot.shotCooldown <= 0) {
+      for (final other in world.bots) {
+        if (other == bot || !other.alive) continue;
+        final aim = other.position + const Vec3(0, 1.1, 0) - eye;
+        if (aim.length > 25 ||
+            world.raycastObstacles(eye, aim.normalized, aim.length) <
+                aim.length - .5) continue;
+        bot.yaw = math.atan2(aim.x, aim.z);
+        world.tracers.add(
+            Tracer(eye, other.position + const Vec3(0, 1.1, 0), enemy: true));
+        bot.pose.shot();
+        bot.shotCooldown =
+            1.3 - _random.nextDouble() * .3 - bot.rarity.index * .08;
+        final amount = 14.0 + bot.rarity.index * 3;
+        final absorbed = math.min(other.shield, amount);
+        other.shield -= absorbed;
+        other.health = math.max(0, other.health - (amount - absorbed));
+        other.hurtRemaining = .55;
+        other.heardPosition = bot.position;
+        other.heardRemaining = 4;
+        if (!other.alive) _eliminate(other, false, killer: 'ECO-${bot.id + 1}');
+        break;
+      }
+    }
+    _animate(bot, dt, aiming: visible, shooting: bot.shotCooldown > 1.0);
   }
 
   Vec3 _coverFor(Bot bot) {

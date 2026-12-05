@@ -20,6 +20,7 @@ enum GameSound {
 class AudioManager {
   static const _channel = MethodChannel('zerivolt/platform');
   bool enabled = true;
+  double masterVolume = .7;
   bool _ready = false;
   bool _disposed = false;
 
@@ -47,7 +48,7 @@ class AudioManager {
     try {
       await _channel.invokeMethod<void>('playSound', {
         'name': sound.name,
-        'volume': volume.clamp(0.0, 1.0),
+        'volume': (volume * masterVolume).clamp(0.0, 1.0),
         'rate': pitch.clamp(.5, 2.0),
       });
     } on PlatformException {

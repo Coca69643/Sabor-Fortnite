@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sabor_royale/core/app.dart';
 import 'package:sabor_royale/core/profile/player_profile.dart';
 import 'package:sabor_royale/game/ui/lobby_character.dart';
@@ -12,6 +13,7 @@ void landscape(WidgetTester tester, {Size size = const Size(844, 390)}) {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('lobby starts match, pauses, resumes and exits', (tester) async {
     landscape(tester);
     await tester.pumpWidget(const ZerivoltApp());
@@ -25,11 +27,15 @@ void main() {
     await tester.tap(find.text('PAUSAR'));
     await tester.pump();
     expect(find.text('PARTIDA PAUSADA'), findsOneWidget);
+    expect(find.textContaining('WASD'), findsNothing);
+    expect(find.byType(Slider), findsNWidgets(2));
+    await tester.ensureVisible(find.text('CONTINUAR'));
     await tester.tap(find.text('CONTINUAR'));
     await tester.pump();
     expect(find.text('PARTIDA PAUSADA'), findsNothing);
     await tester.tap(find.text('PAUSAR'));
     await tester.pump();
+    await tester.ensureVisible(find.text('SAIR DA PARTIDA'));
     await tester.tap(find.text('SAIR DA PARTIDA'));
     await tester.pump();
     expect(find.text('PRONTO!'), findsOneWidget);
@@ -44,7 +50,7 @@ void main() {
     await tester.tap(find.text('CONFIGURAÇÕES'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('AJUSTES DE CAMPO'), findsOneWidget);
-    expect(find.byType(Slider), findsNWidgets(2));
+    expect(find.byType(Slider), findsNWidgets(3));
     await tester.ensureVisible(find.text('INVERTER Y: NÃO'));
     await tester.tap(find.text('INVERTER Y: NÃO'));
     await tester.pump();

@@ -1,7 +1,7 @@
 name: sabor_royale
 description: ZERIVOLT — arena tática de tempestade, energia e construção.
 publish_to: none
-version: 0.2.0+2
+version: 1.3.0+3
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -10,6 +10,7 @@ environment:
 # Sem plugins de renderização: Canvas/CustomPainter funciona com Impeller
 # e evita dependências nativas, assets externos e conflitos de versões 3D.
 dependencies:
+  shared_preferences: ^2.3.5
   flutter:
     sdk: flutter
 

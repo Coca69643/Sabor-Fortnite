@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controllers/game_controller.dart';
 import '../engine/math3d.dart';
 import '../engine/world.dart';
+import '../engine/island_pois.dart';
 
 class Radar extends CustomPainter {
   Radar(this.game);
@@ -28,6 +29,10 @@ class Radar extends CustomPainter {
       }
     }
     Offset point(Vec3 p) => center + Offset(p.x * scale, -p.z * scale);
+    for (var i = 0; i < IslandPois.centers.length; i++) {
+      paint.color = const Color(0xFF9AEBDD);
+      canvas.drawCircle(point(IslandPois.centers[i]), 3, paint);
+    }
     for (final o in game.world.obstacles) {
       paint.color = o.built ? const Color(0xFFFFD77C) : const Color(0xFF283D58);
       canvas.drawCircle(

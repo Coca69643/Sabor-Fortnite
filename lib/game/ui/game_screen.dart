@@ -34,6 +34,7 @@ class _GameScreenState extends State<GameScreen>
   late final Ticker _ticker;
   Duration? _last;
   bool _rewarded = false;
+  MatchReward? _reward;
   final Set<LogicalKeyboardKey> _keys = {};
   int? _lookPointer;
   final FocusNode _focus = FocusNode();
@@ -50,7 +51,7 @@ class _GameScreenState extends State<GameScreen>
       _game.update(dt);
       if (!_rewarded && _game.phase != MatchPhase.playing) {
         _rewarded = true;
-        widget.profile.reward(
+        _reward = widget.profile.reward(
             eliminations: _game.eliminations,
             victory: _game.phase == MatchPhase.victory);
         widget.profile.save();
@@ -66,6 +67,7 @@ class _GameScreenState extends State<GameScreen>
         audio: widget.audio,
         mode: widget.profile.mode);
     _rewarded = false;
+    _reward = null;
     _renderer = WorldRenderer(_game);
     _last = null;
     _keys.clear();
@@ -204,7 +206,8 @@ class _GameScreenState extends State<GameScreen>
                                         : _game.building
                                             ? Icons.crop_free
                                             : Icons.add,
-                                    color: _game.hitMarker > 0
+                                    color: _game.hitMarker > 0 &&
+                                            _game.headshotMarker
                                         ? GameColors.yellow
                                         : Colors.white,
                                     size: _game.aiming ? 18 : 24,
@@ -254,9 +257,35 @@ class _GameScreenState extends State<GameScreen>
         ),
         const SizedBox(height: 7),
         Text(
-          '${_game.eliminations} eliminações  •  ${_game.world.elapsed.floor()}s de sobrevivência',
+          '#${_game.placement}/8  •  ${_game.eliminations} eliminações  •  ${_game.damageDealt.round()} de dano',
           style: const TextStyle(color: Colors.white70),
         ),
+        const SizedBox(height: 12),
+        if (_reward != null)
+          SizedBox(
+              width: 340,
+              child: Column(children: [
+                Text('+${_reward!.xp} XP    •    +${_reward!.coins} CR',
+                    style: const TextStyle(
+                        color: GameColors.yellow, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                TweenAnimationBuilder<double>(
+                    tween: Tween(
+                        begin: _reward!.previousXp.toDouble(),
+                        end: (_reward!.previousXp + _reward!.xp).toDouble()),
+                    duration: const Duration(milliseconds: 1600),
+                    builder: (context, xp, _) => Column(children: [
+                          LinearProgressIndicator(
+                              value: (xp % 250) / 250,
+                              color: GameColors.blue,
+                              backgroundColor: Colors.white12,
+                              minHeight: 8),
+                          Text(
+                              'NÍVEL ${1 + xp ~/ 250}   •   ${xp.round() % 250}/250 XP',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.white60)),
+                        ])),
+              ])),
         const SizedBox(height: 20),
         GameButton(
             label: 'JOGAR NOVAMENTE',
@@ -274,10 +303,42 @@ class _GameScreenState extends State<GameScreen>
             style: TextStyle(
                 fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 2)),
         const SizedBox(height: 12),
-        const Text(
-            'WASD mover • Shift correr • F atirar • Espaço pular\nQ mirar • R recarregar • B construir • E cura • 1/2 peças • M material\nArraste a tela para mirar. Colete drops e abra baús por proximidade.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white60, height: 1.5, fontSize: 12)),
+        SizedBox(
+            width: 360,
+            child: Column(children: [
+              Row(children: const [
+                Icon(Icons.touch_app_outlined, size: 18, color: Colors.white54),
+                SizedBox(width: 8),
+                Expanded(
+                    child: Text(
+                        '◉ Mover à esquerda  •  Arrastar para mirar\n⊕ Atirar  •  ⇧ Pular  •  ◇ Construir',
+                        style: TextStyle(
+                            color: Colors.white54, fontSize: 12, height: 1.6),
+                        textAlign: TextAlign.center))
+              ]),
+              const SizedBox(height: 8),
+              Text('VOLUME  ${(widget.profile.settings.volume * 100).round()}%',
+                  style: const TextStyle(fontSize: 12)),
+              Slider(
+                  value: widget.profile.settings.volume,
+                  onChanged: (v) {
+                    widget.profile.settings.volume = v;
+                    widget.audio.masterVolume = v;
+                    _game.hud.value++;
+                  },
+                  onChangeEnd: (_) => widget.profile.save()),
+              Text('SENSIBILIDADE  ${_game.sensitivity.toStringAsFixed(2)}×',
+                  style: const TextStyle(fontSize: 12)),
+              Slider(
+                  value: _game.sensitivity,
+                  min: .3,
+                  max: 2.5,
+                  onChanged: (v) {
+                    _game.sensitivity = v;
+                    _game.hud.value++;
+                  },
+                  onChangeEnd: (_) => widget.profile.save()),
+            ])),
         const SizedBox(height: 18),
         GameButton(
             label: 'CONTINUAR',

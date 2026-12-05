@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum GraphicsQuality { low, medium, high }
 
 enum ArenaMode { solo, quick }
 
 class GameSettings {
+  double volume = .7;
   double cameraSensitivity = 1;
   double aimSensitivity = 0.55;
   bool invertY = false;
@@ -22,8 +24,7 @@ class Appearance {
   static const weaponColors = [0xFFFFDC78, 0xFF7EE9FF, 0xFFF49CF5];
 }
 
-/// Android-native SharedPreferences via a tiny plugin-free MethodChannel.
-/// Missing channel on tests/other targets falls back to session storage.
+/// Persistent shared_preferences profile, migrating the v2 native JSON once.
 class PlayerProfile extends ChangeNotifier {
   bool _disposed = false;
   final settings = GameSettings();
@@ -32,12 +33,25 @@ class PlayerProfile extends ChangeNotifier {
   int xp = 0;
   int coins = 200;
   final Set<int> unlocked = {0, 1};
-  static const _channel = MethodChannel('zerivolt/platform');
+  static const _legacyChannel = MethodChannel('zerivolt/platform');
+  static const storageKey = 'zerivolt.profile.v3';
   int get level => 1 + xp ~/ 250;
 
   Future<void> load() async {
     try {
-      final raw = await _channel.invokeMethod<String>('loadProfile');
+      final prefs = await SharedPreferences.getInstance();
+      var raw = prefs.getString(storageKey);
+      var migrating = false;
+      if (raw == null) {
+        try {
+          raw = await _legacyChannel.invokeMethod<String>('loadProfile');
+        } on MissingPluginException {
+          raw = null;
+        } on PlatformException {
+          raw = null;
+        }
+        migrating = raw != null;
+      }
       if (raw == null || _disposed) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
       xp = ((data['xp'] as num?)?.toInt() ?? 0).clamp(0, 10000000).toInt();
@@ -53,6 +67,9 @@ class PlayerProfile extends ChangeNotifier {
           ((data['camera'] as num?)?.toDouble() ?? 1).clamp(.3, 2.5).toDouble();
       settings.aimSensitivity =
           ((data['aim'] as num?)?.toDouble() ?? .55).clamp(.2, 1.5).toDouble();
+      settings.volume = ((data['volume'] as num?)?.toDouble() ?? .7)
+          .clamp(0.0, 1.0)
+          .toDouble();
       settings.invertY = data['invert'] == true;
       settings.sound = data['sound'] != false;
       settings.quality = GraphicsQuality.values[
@@ -63,7 +80,8 @@ class PlayerProfile extends ChangeNotifier {
             .addAll(owned.whereType<int>().where((id) => id >= 0 && id < 4));
       }
       if (!unlocked.contains(appearance.skin)) appearance.skin = 0;
-      notifyListeners();
+      if (migrating) await prefs.setString(storageKey, jsonEncode(data));
+      if (!_disposed) notifyListeners();
     } on MissingPluginException {
       return;
     } on PlatformException {
@@ -79,9 +97,12 @@ class PlayerProfile extends ChangeNotifier {
     if (_disposed) return;
     notifyListeners();
     try {
-      await _channel.invokeMethod<void>(
-          'saveProfile',
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          storageKey,
           jsonEncode({
+            'schema': 3,
+            'volume': settings.volume,
             'xp': xp,
             'coins': coins,
             'skin': appearance.skin,
@@ -108,9 +129,14 @@ class PlayerProfile extends ChangeNotifier {
     return true;
   }
 
-  void reward({required int eliminations, required bool victory}) {
-    xp += 40 + eliminations * 25 + (victory ? 150 : 0);
-    coins += 20 + eliminations * 15 + (victory ? 100 : 0);
+  MatchReward reward({required int eliminations, required bool victory}) {
+    final reward = MatchReward(
+        previousXp: xp,
+        xp: 40 + eliminations * 25 + (victory ? 150 : 0),
+        coins: 20 + eliminations * 15 + (victory ? 100 : 0));
+    xp += reward.xp;
+    coins += reward.coins;
+    return reward;
   }
 
   @override
@@ -118,4 +144,10 @@ class PlayerProfile extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+}
+
+class MatchReward {
+  const MatchReward(
+      {required this.previousXp, required this.xp, required this.coins});
+  final int previousXp, xp, coins;
 }

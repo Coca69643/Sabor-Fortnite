@@ -4,7 +4,7 @@ import '../fsm/player_fsm.dart';
 import '../fsm/bot_fsm.dart';
 import '../engine/math3d.dart';
 
-enum ObstacleKind { crate, wall, ramp, tree, rock }
+enum ObstacleKind { crate, wall, ramp, tree, rock, floor }
 
 enum LootKind { health, shield, ammo, wood, stone, weapon, chest }
 
@@ -14,9 +14,9 @@ enum WeaponSlot { pickaxe, rifle, shotgun, heal }
 
 enum MatchPhase { playing, victory, eliminated }
 
-enum BuildKind { wall, ramp }
+enum BuildKind { wall, ramp, floor }
 
-enum MaterialKind { wood, stone }
+enum MaterialKind { wood, stone, metal }
 
 class Actor {
   Actor(this.position, {this.yaw = 0, this.health = 100});
@@ -26,6 +26,7 @@ class Actor {
   final fsm = PlayerFsm();
   final pose = ActorPose();
   Appearance appearance = Appearance();
+  bool extracting = false;
   double speed = 0;
   double dissolve = 0;
   double shield = 0;
@@ -41,6 +42,8 @@ class Bot extends Actor {
   Vec3? heardPosition;
   Vec3? cover;
   bool builtCover = false;
+  WeaponRarity rarity = WeaponRarity.common;
+  int lootCollected = 0;
   final int id;
   Vec3 patrolTarget;
   double shotCooldown = 1.8;
@@ -55,6 +58,7 @@ class Obstacle {
     this.yaw = 0,
     this.built = false,
     this.stone = false,
+    this.metal = false,
   });
   final Vec3 position; // Base center, not geometric center.
   final Vec3 size;
@@ -62,6 +66,7 @@ class Obstacle {
   final ObstacleKind kind;
   final bool built;
   final bool stone;
+  final bool metal;
   Vec3 get center => position + Vec3(0, size.y / 2, 0);
 }
 
@@ -80,4 +85,20 @@ class Tracer {
   final Vec3 end;
   final bool enemy;
   double remaining = 0.12;
+}
+
+/// Gameplay values shared by firing, bots and regression tests.
+class WeaponStats {
+  static double cooldown(WeaponSlot slot, WeaponRarity rarity) =>
+      (slot == WeaponSlot.shotgun ? .88 : .14) * (1 - rarity.index * .075);
+  static int damage(WeaponSlot slot, WeaponRarity rarity) =>
+      ((slot == WeaponSlot.shotgun ? 13 : 28) * (1 + rarity.index * .15))
+          .round();
+  static int pellets(WeaponSlot slot) => slot == WeaponSlot.shotgun ? 8 : 1;
+}
+
+class KillEvent {
+  const KillEvent(this.killer, this.victim, this.time);
+  final String killer, victim;
+  final double time;
 }

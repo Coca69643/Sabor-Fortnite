@@ -35,6 +35,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                       fontWeight: FontWeight.w700,
                       letterSpacing: 2)),
               const SizedBox(height: 8),
+              _slider('Volume', s.volume, 0, 1, (v) => s.volume = v),
               _slider('Sensibilidade da câmera', s.cameraSensitivity, .3, 2.5,
                   (v) => s.cameraSensitivity = v),
               _slider('Sensibilidade de mira', s.aimSensitivity, .2, 1.5,

@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: flutter-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -29,6 +30,11 @@ jobs:
           channel: stable
           cache: true
       - run: python3 tool/generate_icons.py --check
+      - name: Validate fixed public development signing identity
+        run: |
+          keytool -list -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey
+          keytool -exportcert -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey -file /tmp/zerivolt-dev.der
+          test "$(sha256sum /tmp/zerivolt-dev.der | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: bash tool/ci_run.sh flutter analyze
@@ -37,14 +43,42 @@ jobs:
         run: bash tool/ci_run.sh flutter build apk --release
       - name: Package APK and checksum
         run: |
+          test -s build/app/outputs/flutter-apk/app-release.apk
           mkdir -p artifacts
-          cp build/app/outputs/flutter-apk/app-release.apk artifacts/zerivolt-v0.2.0-android.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee artifacts/SIGNING.txt
+          NEW_CERT=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/SIGNING.txt | tr '[:lower:]' '[:upper:]')
+          test "$NEW_CERT" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk > artifacts/APK-METADATA.txt
+          grep "package: name='com.sabor.royale' versionCode='3' versionName='1.3.0'" artifacts/APK-METADATA.txt
+          cp android/dev-signing/README.md artifacts/DEVELOPMENT-SIGNING.md
+          cp build/app/outputs/flutter-apk/app-release.apk artifacts/zerivolt-v1.3.0-android.apk
           cd artifacts
-          sha256sum zerivolt-v0.2.0-android.apk > SHA256SUMS.txt
+          sha256sum zerivolt-v1.3.0-android.apk > SHA256SUMS.txt
+      - name: Compare previous v2 certificate when artifact is still available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh run download 47450345892 --repo "$GITHUB_REPOSITORY" --name zerivolt-v0.2.0-android --dir /tmp/zerivolt-v2; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$APKSIGNER" verify --print-certs /tmp/zerivolt-v2/zerivolt-v0.2.0-android.apk > artifacts/V2-SIGNING.txt
+            OLD=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/V2-SIGNING.txt)
+            NEW=$(sed -n 's/Signer #1 certificate SHA-256 digest: //p' artifacts/SIGNING.txt)
+            if [ "$OLD" = "$NEW" ]; then
+              echo 'v2 and v3 certificates match.' > artifacts/UPGRADE-COMPATIBILITY.txt
+            else
+              echo 'v2 certificate differs. In-place upgrade from that v2 is NOT possible without its original signing private key. This fixed dev key stabilizes v3 and future dev APKs only.' > artifacts/UPGRADE-COMPATIBILITY.txt
+            fi
+          else
+            echo 'Previous v2 artifact unavailable; v2 upgrade compatibility is NOT confirmed. Future dev APKs use the pinned v3 certificate.' > artifacts/UPGRADE-COMPATIBILITY.txt
+          fi
+          cat artifacts/UPGRADE-COMPATIBILITY.txt
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: zerivolt-v0.2.0-android
+          name: zerivolt-v1.3.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14

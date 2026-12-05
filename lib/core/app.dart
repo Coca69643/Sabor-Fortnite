@@ -47,6 +47,7 @@ class _MainMenuState extends State<MainMenu>
       listenable: _profile,
       builder: (context, _) {
         _audio.enabled = _profile.settings.sound;
+        _audio.masterVolume = _profile.settings.volume;
         if (_playing) {
           return GameScreen(
               profile: _profile,
@@ -184,7 +185,7 @@ class _MainMenuState extends State<MainMenu>
                                                       context, _profile)),
                                               const SizedBox(height: 22),
                                               const Text(
-                                                  'ANDROID / OFFLINE\nILHA DO ECO • TEMPORADA ZERO',
+                                                  'ILHA DO ECO • TEMPORADA ZERO',
                                                   style: TextStyle(
                                                       color: Colors.white38,
                                                       fontSize: 10,
@@ -215,6 +216,7 @@ class _MainMenuState extends State<MainMenu>
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
             child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 24),
                 child: _tab == 0
                     ? _playPanel()
                     : _tab == 1
@@ -241,7 +243,7 @@ class _MainMenuState extends State<MainMenu>
                 fontStyle: FontStyle.italic)),
         const Text('Escolha sua expedição',
             style: TextStyle(color: Colors.white54, fontSize: 12)),
-        const SizedBox(height: 18),
+        const SizedBox(height: 10),
         GameButton(
             label: 'SOLO • 7 BOTS',
             selected: _profile.mode == ArenaMode.solo,
@@ -257,7 +259,7 @@ class _MainMenuState extends State<MainMenu>
               _profile.mode = ArenaMode.quick;
               _profile.save();
             }),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Text(
             _profile.mode == ArenaMode.solo
                 ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'

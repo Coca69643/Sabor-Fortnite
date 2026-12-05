@@ -1,0 +1,179 @@
+import 'dart:math' as math;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sabor_royale/game/controllers/game_controller.dart';
+import 'package:sabor_royale/game/engine/math3d.dart';
+import 'package:sabor_royale/game/engine/island_pois.dart';
+import 'package:sabor_royale/game/engine/world.dart';
+import 'package:sabor_royale/game/entities/entities.dart';
+
+void main() {
+  late GameController game;
+  setUp(() => game = GameController());
+  tearDown(() => game.dispose());
+  void clearArena() {
+    game.world.obstacles.clear();
+    game.world.loot.clear();
+    for (final bot in game.world.bots) {
+      bot.position = Vec3(60.0 + bot.id, 0, 65);
+    }
+  }
+
+  void tick(double seconds) {
+    for (var i = 0; i < (seconds * 60).ceil(); i++) {
+      game.update(1 / 60);
+    }
+  }
+
+  test('extractor gathers only the hit deposit, with finite resource yield',
+      () {
+    clearArena();
+    game.selectSlot(WeaponSlot.pickaxe);
+    final p = game.world.player.position;
+    game.world.obstacles.add(Obstacle(
+        position: p + const Vec3(0, 0, 2),
+        size: const Vec3(3, 7, 3),
+        kind: ObstacleKind.tree));
+    final beforeWood = game.wood, beforeStone = game.stone;
+    game.firing = true;
+    tick(3.2);
+    game.firing = false;
+    expect(game.wood, beforeWood + 72);
+    expect(game.stone, beforeStone);
+    expect(game.world.obstacles, isEmpty);
+    expect(game.effects.particles, isNotEmpty);
+  });
+  test('rock and wall impacts award stone and Volt-Metal separately', () {
+    clearArena();
+    final p = game.world.player.position;
+    for (final kind in [ObstacleKind.rock, ObstacleKind.wall]) {
+      game.world.obstacles
+        ..clear()
+        ..add(Obstacle(
+            position: p + const Vec3(0, 0, 2),
+            size: const Vec3(2, 2, .4),
+            kind: kind));
+      game.gather();
+    }
+    expect(game.stone, 70);
+    expect(game.metal, 48);
+    expect(game.wood, 100);
+  });
+  test('floor consumes selected metal; invalid placement consumes nothing', () {
+    clearArena();
+    game.toggleMode();
+    game.selectBuild(BuildKind.floor);
+    game.material = MaterialKind.metal;
+    game.build();
+    expect(game.metal, 20);
+    expect(game.world.obstacles.single.kind, ObstacleKind.floor);
+    tick(.6);
+    game.build();
+    expect(game.metal, 20);
+  });
+  test('all rarities change both real damage and cadence', () {
+    for (final slot in [WeaponSlot.rifle, WeaponSlot.shotgun]) {
+      for (var i = 1; i < 4; i++) {
+        expect(WeaponStats.damage(slot, WeaponRarity.values[i]),
+            greaterThan(WeaponStats.damage(slot, WeaponRarity.values[i - 1])));
+        expect(WeaponStats.cooldown(slot, WeaponRarity.values[i]),
+            lessThan(WeaponStats.cooldown(slot, WeaponRarity.values[i - 1])));
+      }
+    }
+  });
+  test('shotgun fires eight nonparallel pellets for one shell', () {
+    clearArena();
+    game.selectSlot(WeaponSlot.shotgun);
+    game.firing = true;
+    game.update(1 / 60);
+    expect(game.magazine, 7);
+    expect(game.world.tracers.length, 8);
+    final a = (game.world.tracers.first.end - game.world.tracers.first.start)
+        .normalized;
+    final b = (game.world.tracers.last.end - game.world.tracers.last.start)
+        .normalized;
+    expect(a.dot(b), lessThan(.999));
+  });
+  test('camera projects feet above inventory in normal landscape framing', () {
+    clearArena();
+    final camera = game.camera;
+    final feet = camera.toView(game.world.player.position);
+    final screenY = .5 - feet.y * camera.focalScale / feet.z;
+    expect(screenY, lessThan(.835));
+    expect(screenY, greaterThan(.5));
+  });
+  test('central tower guarantees epic and legendary chests; POIs are distinct',
+      () {
+    final loot = game.world.loot.where((l) =>
+        horizontalDistance(l.position, IslandPois.tower) < 4 &&
+        l.kind == LootKind.chest);
+    expect(loot.map((l) => l.rarity),
+        containsAll([WeaponRarity.epic, WeaponRarity.legendary]));
+    for (var i = 0; i < 4; i++) {
+      expect(game.world.poiAt(IslandPois.centers[i]), IslandPois.names[i]);
+    }
+  });
+  test('solar house ramp meets its walkable roof', () {
+    final center = IslandPois.village + const Vec3(-6, 0, 0);
+    var y = 0.0;
+    for (var z = -9.95; z <= 0; z += .1) {
+      final p = center + Vec3(0, y, z);
+      y = game.world.floorAt(p, y);
+    }
+    expect(y, closeTo(3.4, .02));
+  });
+  test('bots seek nearby loot and damage provokes a defensive wall', () {
+    clearArena();
+    final bot = game.world.bots.first;
+    bot.position = const Vec3(0, 0, 40);
+    final loot = Loot(bot.position + const Vec3(0, 0, 1), LootKind.chest,
+        rarity: WeaponRarity.epic);
+    game.world.loot.add(loot);
+    game.update(1 / 60);
+    expect(loot.collected, isTrue);
+    expect(bot.rarity, WeaponRarity.epic);
+    bot.hurtRemaining = .5;
+    bot.health = 70;
+    game.update(1 / 60);
+    expect(bot.builtCover, isTrue);
+    expect(game.world.obstacles.any((o) => o.built), isTrue);
+  });
+  test('bot-on-bot death enters kill feed without crediting player', () {
+    clearArena();
+    final a = game.world.bots[0], b = game.world.bots[1];
+    a.position = const Vec3(0, 0, 40);
+    b.position = const Vec3(0, 0, 44);
+    a.shotCooldown = 0;
+    b.shield = 0;
+    b.health = 1;
+    game.update(1 / 60);
+    expect(b.alive, isFalse);
+    expect(game.eliminations, 0);
+    expect(game.killFeed.any((e) => e.killer == 'ECO-1' && e.victim == 'ECO-2'),
+        isTrue);
+  });
+  test('lagoon bridge connects to ramps without a jump', () {
+    final world = GameWorld();
+    var y = 0.0;
+    for (var z = -16.4; z < 0; z += .1) {
+      final p = IslandPois.lagoon + Vec3(0, y, z);
+      y = world.floorAt(p, y);
+    }
+    expect(y, closeTo(.95, .02));
+  });
+  test('headshots are gold; body hits are white and track actual damage', () {
+    clearArena();
+    final bot = game.world.bots.first;
+    bot.position = const Vec3(.7, 0, 10);
+    bot.shield = 0;
+    bot.health = 100;
+    final cam = game.camera;
+    game.pitch =
+        math.atan2(1.82 - cam.position.y, bot.position.z - cam.position.z);
+    game.cameraRig.reset();
+    game.firing = true;
+    game.update(1 / 60);
+    expect(game.hitMarker, greaterThan(0));
+    expect(game.headshotMarker, isTrue);
+    expect(game.damageDealt, greaterThan(28));
+  });
+}

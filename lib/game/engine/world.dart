@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../entities/entities.dart';
 import 'math3d.dart';
+import 'island_pois.dart';
 
 class GameWorld {
   GameWorld({int seed = 42, this.quick = false}) {
@@ -104,26 +105,40 @@ class GameWorld {
           rarity: WeaponRarity.legendary),
       Loot(const Vec3(8, 0, -2), LootKind.chest, rarity: WeaponRarity.rare),
     ]);
+    IslandPois.populate(obstacles, loot);
     for (var i = 0; i < obstacles.length; i++) {
       final o = obstacles[i];
       obstacles[i] = Obstacle(
-          position: Vec3(o.position.x,
-              terrainHeight(o.position.x, o.position.z), o.position.z),
+          position: Vec3(
+              o.position.x,
+              terrainHeight(o.position.x, o.position.z) + o.position.y,
+              o.position.z),
           size: o.size,
           kind: o.kind,
           yaw: o.yaw,
           built: o.built,
-          stone: o.stone);
+          stone: o.stone,
+          metal: o.metal);
     }
     for (final bot in bots) {
       bot.position = Vec3(bot.position.x,
           terrainHeight(bot.position.x, bot.position.z), bot.position.z);
+      if (blocked(bot.position)) {
+        for (var attempt = 0;
+            attempt < 40 && blocked(bot.position);
+            attempt++) {
+          final x = bot.position.x + 1.5, z = bot.position.z + 1;
+          bot.position = Vec3(x, terrainHeight(x, z), z);
+        }
+      }
       bot.shield = 25;
     }
     for (var i = 0; i < loot.length; i++) {
       final l = loot[i];
       loot[i] = Loot(
-          Vec3(l.position.x, terrainHeight(l.position.x, l.position.z),
+          Vec3(
+              l.position.x,
+              terrainHeight(l.position.x, l.position.z) + l.position.y,
               l.position.z),
           l.kind,
           rarity: l.rarity);
@@ -136,7 +151,14 @@ class GameWorld {
     Vec3(24, 0, 31),
     Vec3(-17, 0, -29)
   ];
+  String poiAt(Vec3 p) => IslandPois.nameAt(p);
   static double terrainHeight(double x, double z) {
+    // Flat construction pads guarantee continuous roof/bridge traversal.
+    if ((x - IslandPois.village.x).abs() < 17 &&
+        (z - IslandPois.village.z).abs() < 17) return 0;
+    final lakeX = (x - IslandPois.lagoon.x) / 12,
+        lakeZ = (z - IslandPois.lagoon.z) / 17;
+    if (lakeX * lakeX + lakeZ * lakeZ < 1.15) return 0;
     final radius = math.sqrt(x * x + z * z);
     final blend = ((radius - 18) / 20).clamp(0.0, 1.0).toDouble();
     return blend * (1.4 + math.sin(x * .09) * math.cos(z * .08) * 1.4);

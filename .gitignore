@@ -26,3 +26,6 @@ ios/Runner/GeneratedPluginRegistrant.*
 
 # Downloaded CI deliverables; binaries are not versioned.
 artifacts/
+
+# Deliberately public development identity; never a store key.
+!android/dev-signing/debug.keystore

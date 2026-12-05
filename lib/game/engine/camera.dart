@@ -17,9 +17,9 @@ class GameCamera {
       {bool aiming = false}) {
     final player = world.player;
     final back =
-        Vec3(aiming ? .48 : .7, aiming ? .55 : 1.05, aiming ? -2.6 : -4.6)
+        Vec3(aiming ? .48 : .7, aiming ? .65 : 1.25, aiming ? -3.6 : -7.2)
             .rotateY(player.yaw);
-    final anchor = player.position + const Vec3(0, 1.6, 0);
+    final anchor = player.position + const Vec3(0, 1.8, 0);
     final distance =
         world.raycastObstacles(anchor, back.normalized, back.length);
     return GameCamera(anchor + back.normalized * math.max(.3, distance - .25),
@@ -53,7 +53,7 @@ class CameraRig {
     final t = 1 - math.exp(-16 * dt);
     var position = old.position + (target.position - old.position) * t;
     // Re-clip the smoothed path so damping cannot interpolate through a wall.
-    final anchor = world.player.position + const Vec3(0, 1.6, 0);
+    final anchor = world.player.position + const Vec3(0, 1.8, 0);
     final back = position - anchor;
     final clear = world.raycastObstacles(anchor, back.normalized, back.length);
     if (clear < back.length) {

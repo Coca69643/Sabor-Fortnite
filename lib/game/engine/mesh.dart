@@ -64,7 +64,11 @@ abstract final class Meshes {
   static List<Face3> obstacle(Obstacle o, {Color? overrideColor}) {
     final p = o.position;
     final color = overrideColor ??
-        (o.stone ? const Color(0xFF96A7BA) : const Color(0xFFBF8F59));
+        (o.metal
+            ? const Color(0xFF78BFD0)
+            : o.stone
+                ? const Color(0xFF96A7BA)
+                : const Color(0xFFBF8F59));
     switch (o.kind) {
       case ObstacleKind.tree:
         return [
@@ -80,12 +84,21 @@ abstract final class Meshes {
               sides: 5, rings: 2),
         ];
       case ObstacleKind.rock:
-        return ellipsoid(
-            p + Vec3(0, o.size.y * .4, 0),
-            Vec3(o.size.x * .65, o.size.y * .65, o.size.z * .6),
-            const Color(0xFF8DABC0),
-            sides: 6,
-            rings: 3);
+        return [
+          ...ellipsoid(
+              p + Vec3(0, o.size.y * .4, 0),
+              Vec3(o.size.x * .65, o.size.y * .65, o.size.z * .6),
+              const Color(0xFF8DABC0),
+              sides: 6,
+              rings: 3),
+          if (o.stone)
+            ...ellipsoid(
+                p + Vec3(0, o.size.y * .88, 0),
+                Vec3(o.size.x * .5, .16, o.size.z * .45),
+                const Color(0xFF639D73),
+                sides: 5,
+                rings: 2),
+        ];
       case ObstacleKind.ramp:
         final w = o.size.x / 2;
         final d = o.size.z / 2;
@@ -132,6 +145,7 @@ abstract final class Meshes {
                   ).rotateY(o.yaw),
             ], Meshes.shade(color, 0.7)),
         ];
+      case ObstacleKind.floor:
       case ObstacleKind.crate:
       case ObstacleKind.wall:
         return [
@@ -235,7 +249,8 @@ abstract final class Meshes {
           (side < 0 ? swing : -swing) * .55;
       return RigNode(
           offset: Vec3(side * .49, .52, 0),
-          rotation: Vec3(angle, 0, side * -.12),
+          rotation: Vec3(angle - (actor.extracting ? pose.recoil * 1.9 : 0), 0,
+              side * -.12),
           mesh: [
             ...ellipsoid(Vec3.zero, const Vec3(.22, .20, .23), skin,
                 sides: 6, rings: 2),
@@ -257,16 +272,34 @@ abstract final class Meshes {
                               RigNode(
                                   rotation: const Vec3(1.55, 0, 0),
                                   offset: Vec3(0, 0, -pose.recoil * .13),
-                                  mesh: [
-                                    ...armor(const Vec3(0, -.05, .12), .20, .20,
-                                        .72, dark),
-                                    ...box(const Vec3(0, -.03, .45),
-                                        const Vec3(.09, .10, .62), accent),
-                                    ...box(const Vec3(0, -.22, .08),
-                                        const Vec3(.10, .24, .16), joint),
-                                    ...box(const Vec3(0, .12, .15),
-                                        const Vec3(.09, .06, .22), accent),
-                                  ])
+                                  mesh: actor.extracting
+                                      ? [
+                                          ...box(
+                                              const Vec3(0, -.06, 0),
+                                              const Vec3(.10, .12, 1.15),
+                                              joint),
+                                          ...box(
+                                              const Vec3(0, -.15, .85),
+                                              const Vec3(.85, .20, .22),
+                                              accent),
+                                          ...cone(const Vec3(.35, -.18, .85),
+                                              .14, .45, accent,
+                                              sides: 4),
+                                        ]
+                                      : [
+                                          ...armor(const Vec3(0, -.05, .12),
+                                              .20, .20, .72, dark),
+                                          ...box(
+                                              const Vec3(0, -.03, .45),
+                                              const Vec3(.09, .10, .62),
+                                              accent),
+                                          ...box(const Vec3(0, -.22, .08),
+                                              const Vec3(.10, .24, .16), joint),
+                                          ...box(
+                                              const Vec3(0, .12, .15),
+                                              const Vec3(.09, .06, .22),
+                                              accent),
+                                        ])
                             ]
                           : []),
                 ]),

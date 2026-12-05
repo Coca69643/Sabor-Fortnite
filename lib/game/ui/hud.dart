@@ -121,7 +121,11 @@ class GameHud extends StatelessWidget {
                               icon: game.building
                                   ? Icons.add_box_outlined
                                   : Icons.my_location,
-                              label: game.building ? 'CONSTRUIR' : 'ATIRAR',
+                              label: game.building
+                                  ? 'CONSTRUIR'
+                                  : game.slot == WeaponSlot.pickaxe
+                                      ? 'EXTRAIR'
+                                      : 'ATIRAR',
                               size: 78,
                               primary: true,
                               onDown: () => game.firing = true,
@@ -177,7 +181,7 @@ class GameHud extends StatelessWidget {
                           ])),
                       Positioned(
                           left: w / 2 - 98,
-                          bottom: 82,
+                          bottom: 112,
                           width: 196,
                           child: IgnorePointer(
                               child: BevelPanel(
@@ -186,7 +190,7 @@ class GameHud extends StatelessWidget {
                                   child: FittedBox(
                                       child: Text(
                                           game.building
-                                              ? '${game.materials} ${game.material == MaterialKind.wood ? "MADEIRA" : "PEDRA"} / 20 PEÇA'
+                                              ? '${game.materials} ${game.materialLabel} / 20 PEÇA'
                                               : game.slot == WeaponSlot.pickaxe
                                                   ? 'EXTRATOR • ALCANCE 3m'
                                                   : game.slot == WeaponSlot.heal
@@ -199,11 +203,52 @@ class GameHud extends StatelessWidget {
                                               fontWeight: FontWeight.w700,
                                               color: Meshes.rarityColor(
                                                   game.rarity))))))),
+                      Positioned(
+                          left: w / 2 - 120,
+                          bottom: 80,
+                          width: 240,
+                          child: IgnorePointer(
+                              child: BevelPanel(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  child: Text(
+                                      '▥ ${game.wood}   ◆ ${game.stone}   ϟ ${game.metal}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold))))),
+                      Positioned(
+                          left: 18,
+                          top: 105,
+                          width: 210,
+                          child: IgnorePointer(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                for (final e in game.killFeed)
+                                  Text('${e.killer}  ›  ${e.victim}',
+                                      style: const TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.white70,
+                                          shadows: [Shadow(blurRadius: 3)]))
+                              ]))),
+                      Positioned(
+                          left: w / 2 - 140,
+                          top: 104,
+                          width: 280,
+                          child: IgnorePointer(
+                              child: Text(
+                                  game.world.poiAt(game.world.player.position),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      color: Colors.white60,
+                                      fontSize: 10,
+                                      letterSpacing: 2)))),
                       if (game.building)
                         Positioned(
-                            left: w / 2 - 132,
-                            bottom: 130,
-                            width: 264,
+                            left: w / 2 - 160,
+                            bottom: 158,
+                            width: 320,
                             child: Row(children: [
                               Expanded(
                                   child: GameButton(
@@ -225,7 +270,16 @@ class GameHud extends StatelessWidget {
                               const SizedBox(width: 4),
                               Expanded(
                                   child: GameButton(
-                                      label: 'MATERIAL',
+                                      label: 'PISO',
+                                      compact: true,
+                                      selected:
+                                          game.buildKind == BuildKind.floor,
+                                      onTap: () =>
+                                          game.selectBuild(BuildKind.floor))),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                  child: GameButton(
+                                      label: 'MAT.',
                                       compact: true,
                                       onTap: game.toggleMaterial)),
                             ])),

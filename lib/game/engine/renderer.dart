@@ -9,6 +9,7 @@ import 'world.dart';
 import 'camera.dart';
 import 'math3d.dart';
 import 'mesh.dart';
+import 'island_pois.dart';
 
 class _ProjectedFace {
   const _ProjectedFace(this.points, this.depth, this.color);
@@ -112,16 +113,28 @@ class WorldRenderer extends CustomPainter {
     final faces = <_ProjectedFace>[];
     final meshes = <Face3>[..._terrain];
     final world = game.world;
+    _staticMeshes.removeWhere((key, _) => !world.obstacles.contains(key));
+    meshes.addAll(IslandPois.scenery(world.elapsed, GameWorld.terrainHeight));
+    // Sparse world-space cloud volumes drift independently of camera yaw.
+    if (game.settings.quality != GraphicsQuality.low) {
+      for (var i = 0; i < 5; i++) {
+        final p = Vec3(((i * 37 + world.elapsed * .65) % 180) - 90,
+            25.0 + i % 2 * 4, -25.0 + i * 21);
+        meshes.addAll(Meshes.ellipsoid(
+            p, const Vec3(8, 1.5, 4), const Color(0xAAE3F1FA),
+            sides: 6, rings: 2));
+      }
+    }
     for (final o in world.obstacles) {
       if (horizontalDistance(o.position, camera.position) > distanceLimit) {
         continue;
       }
       meshes.addAll(_staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o)));
       if (game.settings.quality != GraphicsQuality.low) {
-        meshes.add(_shadow(o.position, o.size.x * .65, o.size.y));
+        meshes.addAll(_softShadow(o.position, o.size.x * .65, o.size.y));
       }
     }
-    meshes.add(_shadow(world.player.position, .6, 2));
+    meshes.addAll(_softShadow(world.player.position, .6, 2));
     meshes.addAll(
       Meshes.actor(
         world.player,
@@ -134,7 +147,7 @@ class WorldRenderer extends CustomPainter {
           horizontalDistance(bot.position, camera.position) > distanceLimit) {
         continue;
       }
-      meshes.add(_shadow(bot.position, .55, 2));
+      meshes.addAll(_softShadow(bot.position, .55, 2));
       meshes.addAll(
         Meshes.actor(
           bot,
@@ -153,6 +166,7 @@ class WorldRenderer extends CustomPainter {
           (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) {
         continue;
       }
+      meshes.addAll(_softShadow(loot.position, .4, .8));
       final weapon =
           loot.kind == LootKind.weapon || loot.kind == LootKind.chest;
       final color = weapon
@@ -202,7 +216,7 @@ class WorldRenderer extends CustomPainter {
         Meshes.obstacle(
           game.buildPreview,
           overrideColor: game.canBuild && game.validBuild
-              ? const Color(0x8853FFC4)
+              ? const Color(0x8875BFFF)
               : const Color(0x99FF635F),
         ),
       );
@@ -220,6 +234,15 @@ class WorldRenderer extends CustomPainter {
           math.sin(b) * r,
           GameWorld.terrainHeight(math.sin(b) * r, math.cos(b) * r),
           math.cos(b) * r);
+      if ((i + (world.elapsed * 2).floor()) % 17 == 0) {
+        final flicker = .3 + math.sin(world.elapsed * 12 + i).abs() * .5;
+        meshes.add(Face3([
+          p + const Vec3(0, 3, 0),
+          p + const Vec3(.3, 9, 0),
+          p + const Vec3(1, 13, 0),
+          p + const Vec3(.15, 8, 0)
+        ], Color.fromRGBO(180, 210, 255, flicker)));
+      }
       meshes.add(
         Face3([
           p,
@@ -289,7 +312,12 @@ class WorldRenderer extends CustomPainter {
     }
   }
 
-  Face3 _shadow(Vec3 p, double radius, double height) {
+  List<Face3> _softShadow(Vec3 p, double radius, double height) => [
+        _shadow(p, radius * 1.5, height, const Color(0x10202C4C)),
+        _shadow(p, radius * 1.2, height, const Color(0x14202C4C)),
+        _shadow(p, radius, height, const Color(0x20202C4C)),
+      ];
+  Face3 _shadow(Vec3 p, double radius, double height, Color color) {
     return Face3(
         List.generate(10, (i) {
           final a = i * math.pi * 2 / 10;
@@ -297,7 +325,7 @@ class WorldRenderer extends CustomPainter {
           final z = p.z + math.sin(a) * radius * .65 + height * .16;
           return Vec3(x, GameWorld.terrainHeight(x, z) + .025, z);
         }),
-        const Color(0x32202C4C));
+        color);
   }
 
   Offset _screen(Vec3 p, Size size, double focal) => Offset(

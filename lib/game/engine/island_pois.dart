@@ -1,0 +1,130 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import '../entities/entities.dart';
+import 'math3d.dart';
+import 'mesh.dart';
+
+/// Small, deterministic POI recipes. Collision and visual geometry share bases.
+class IslandPois {
+  static const village = Vec3(-27, 0, 12);
+  static const forest = Vec3(-30, 0, -29);
+  static const tower = Vec3(0, 0, 22);
+  static const lagoon = Vec3(32, 0, -24);
+  static const centers = [village, forest, tower, lagoon];
+  static const names = [
+    'VILA SOLAR',
+    'BOSQUE ANTIGO',
+    'TORRE ZERIVOLT',
+    'LAGOA CRISTALINA'
+  ];
+
+  static String nameAt(Vec3 p) {
+    for (var i = 0; i < centers.length; i++) {
+      if (horizontalDistance(p, centers[i]) < (i == 1 ? 20 : 17))
+        return names[i];
+    }
+    return 'ILHA DO ECO';
+  }
+
+  static void populate(List<Obstacle> obstacles, List<Loot> loot) {
+    obstacles.removeWhere(
+        (o) => centers.any((c) => horizontalDistance(c, o.position) < 20));
+    loot.removeWhere(
+        (l) => centers.any((c) => horizontalDistance(c, l.position) < 17));
+    // Two houses with entrances and continuous external ramp-to-roof access.
+    for (final center in [
+      village + const Vec3(-6, 0, 0),
+      village + const Vec3(7, 0, 3)
+    ]) {
+      for (final x in [-3.0, 3.0]) {
+        obstacles.add(Obstacle(
+            position: center + Vec3(x, 0, 0),
+            size: const Vec3(.4, 3.2, 8),
+            kind: ObstacleKind.wall));
+      }
+      obstacles.add(Obstacle(
+          position: center + const Vec3(0, 0, 4),
+          size: const Vec3(6, 3.2, .4),
+          kind: ObstacleKind.wall));
+      obstacles.add(Obstacle(
+          position: center + const Vec3(0, 3.2, 0),
+          size: const Vec3(6.4, .2, 8.4),
+          kind: ObstacleKind.floor));
+      obstacles.add(Obstacle(
+          position: center + const Vec3(0, 0, -7),
+          size: const Vec3(3, 3.4, 6),
+          kind: ObstacleKind.ramp));
+      loot.add(Loot(center + const Vec3(1, 0, 1), LootKind.chest,
+          rarity: WeaponRarity.rare));
+    }
+    final random = math.Random(703);
+    for (var i = 0; i < 30; i++) {
+      final a = i * 2.399963;
+      final r = 4 + random.nextDouble() * 14;
+      final p = forest + Vec3(math.sin(a) * r, 0, math.cos(a) * r);
+      obstacles.add(Obstacle(
+          position: p,
+          size: i % 4 == 0
+              ? const Vec3(3, 2, 3)
+              : Vec3(3.5, 7 + random.nextDouble() * 4, 3.5),
+          kind: i % 4 == 0 ? ObstacleKind.rock : ObstacleKind.tree,
+          stone: i % 4 == 0));
+    }
+    loot.add(Loot(forest, LootKind.chest, rarity: WeaponRarity.rare));
+    // A low platform never seals access to the central guaranteed high-tier loot.
+    for (final x in [-5.0, 5.0]) {
+      obstacles.add(Obstacle(
+          position: tower + Vec3(x, 0, 0),
+          size: const Vec3(.8, 7, .8),
+          kind: ObstacleKind.wall,
+          metal: true));
+    }
+    loot.add(Loot(tower + const Vec3(-1.3, 0, 0), LootKind.chest,
+        rarity: WeaponRarity.epic));
+    loot.add(Loot(tower + const Vec3(1.3, 0, 0), LootKind.chest,
+        rarity: WeaponRarity.legendary));
+    // Low broad bridge; short ramps connect its ends to the bank.
+    obstacles.add(Obstacle(
+        position: lagoon + const Vec3(0, .75, 0),
+        size: const Vec3(3, .2, 25),
+        kind: ObstacleKind.floor));
+    obstacles.add(Obstacle(
+        position: lagoon + const Vec3(0, 0, -14.5),
+        size: const Vec3(3, .95, 4),
+        kind: ObstacleKind.ramp));
+    obstacles.add(Obstacle(
+        position: lagoon + const Vec3(0, 0, 14.5),
+        size: const Vec3(3, .95, 4),
+        kind: ObstacleKind.ramp,
+        yaw: math.pi));
+    loot.add(Loot(lagoon + const Vec3(0, .95, 0), LootKind.chest,
+        rarity: WeaponRarity.epic));
+  }
+
+  static List<Face3> scenery(
+      double time, double Function(double, double) height) {
+    final faces = <Face3>[];
+    final y = height(tower.x, tower.z);
+    for (var i = 0; i < 5; i++) {
+      final angle = i * math.pi * 2 / 5 + time * .15;
+      final p = tower +
+          Vec3(math.cos(angle) * 2.8, y + 4.5 + math.sin(time * 1.8 + i) * .5,
+              math.sin(angle) * 2.8);
+      final color = Color.lerp(const Color(0xFF6496EA), const Color(0xFFB3F8FF),
+          .5 + .5 * math.sin(time * 2 + i))!;
+      faces.addAll(Meshes.cone(p, .6, 1.5, color, sides: 5));
+      // Inverted tip turns each floating spire into a two-ended crystal.
+      faces.addAll(Meshes.cone(p, .6, -1, color, sides: 5));
+    }
+    final waterY = .38 + math.sin(time * .7) * .025;
+    for (var i = 0; i < 20; i++) {
+      final a = i * math.pi * 2 / 20, b = (i + 1) * math.pi * 2 / 20;
+      faces.add(Face3([
+        lagoon + Vec3(0, waterY, 0),
+        lagoon + Vec3(math.cos(a) * 11, waterY, math.sin(a) * 12),
+        lagoon + Vec3(math.cos(b) * 11, waterY, math.sin(b) * 12)
+      ], const Color(0x8862DDE7)));
+    }
+    return faces;
+  }
+}
