@@ -350,7 +350,7 @@ class _MainMenuState extends State<MainMenu>
                                 ? Icons.auto_awesome
                                 : Icons.wb_sunny_outlined,
                             color:
-                                id == 2 ? GameColors.violet : GameColors.yellow,
+                                id == 2 ? GameColors.clay : GameColors.yellow,
                             size: 30),
                         Text(id == 2 ? 'TRAJE SERRANO' : 'TRAJE SOLAR',
                             textAlign: TextAlign.center,
