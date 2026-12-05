@@ -155,7 +155,9 @@ class GameWorld {
   static double terrainHeight(double x, double z) {
     // Flat construction pads guarantee continuous roof/bridge traversal.
     if ((x - IslandPois.village.x).abs() < 17 &&
-        (z - IslandPois.village.z).abs() < 17) return 0;
+        (z - IslandPois.village.z).abs() < 17) {
+      return 0;
+    }
     final lakeX = (x - IslandPois.lagoon.x) / 12,
         lakeZ = (z - IslandPois.lagoon.z) / 17;
     if (lakeX * lakeX + lakeZ * lakeZ < 1.15) return 0;

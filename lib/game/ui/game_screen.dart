@@ -303,56 +303,75 @@ class _GameScreenState extends State<GameScreen>
             style: TextStyle(
                 fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 2)),
         const SizedBox(height: 12),
-        SizedBox(
-            width: 360,
-            child: Column(children: [
-              Row(children: const [
-                Icon(Icons.touch_app_outlined, size: 18, color: Colors.white54),
-                SizedBox(width: 8),
-                Expanded(
-                    child: Text(
-                        '◉ Mover à esquerda  •  Arrastar para mirar\n⊕ Atirar  •  ⇧ Pular  •  ◇ Construir',
-                        style: TextStyle(
-                            color: Colors.white54, fontSize: 12, height: 1.6),
-                        textAlign: TextAlign.center))
-              ]),
-              const SizedBox(height: 8),
-              Text('VOLUME  ${(widget.profile.settings.volume * 100).round()}%',
-                  style: const TextStyle(fontSize: 12)),
-              Slider(
-                  value: widget.profile.settings.volume,
-                  onChanged: (v) {
-                    widget.profile.settings.volume = v;
-                    widget.audio.masterVolume = v;
-                    _game.hud.value++;
-                  },
-                  onChangeEnd: (_) => widget.profile.save()),
-              Text('SENSIBILIDADE  ${_game.sensitivity.toStringAsFixed(2)}×',
-                  style: const TextStyle(fontSize: 12)),
-              Slider(
-                  value: _game.sensitivity,
-                  min: .3,
-                  max: 2.5,
-                  onChanged: (v) {
-                    _game.sensitivity = v;
-                    _game.hud.value++;
-                  },
-                  onChangeEnd: (_) => widget.profile.save()),
+        ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(
+                  flex: 3,
+                  child: Column(children: [
+                    Row(children: const [
+                      Icon(Icons.touch_app_outlined,
+                          size: 18, color: Colors.white54),
+                      SizedBox(width: 8),
+                      Expanded(
+                          child: Text(
+                              '◉ Mover à esquerda  •  Arrastar para mirar\n⊕ Atirar  •  ⇧ Pular  •  ◇ Construir',
+                              style: TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 12,
+                                  height: 1.6),
+                              textAlign: TextAlign.center))
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(
+                        'VOLUME  ${(widget.profile.settings.volume * 100).round()}%',
+                        style: const TextStyle(fontSize: 12)),
+                    Slider(
+                        value: widget.profile.settings.volume,
+                        onChanged: (v) {
+                          widget.profile.settings.volume = v;
+                          widget.audio.masterVolume = v;
+                          _game.hud.value++;
+                        },
+                        onChangeEnd: (_) => widget.profile.save()),
+                    Text(
+                        'SENSIBILIDADE  ${_game.sensitivity.toStringAsFixed(2)}×',
+                        style: const TextStyle(fontSize: 12)),
+                    Slider(
+                        value: _game.sensitivity,
+                        min: .3,
+                        max: 2.5,
+                        onChanged: (v) {
+                          _game.sensitivity = v;
+                          _game.hud.value++;
+                        },
+                        onChangeEnd: (_) => widget.profile.save()),
+                  ])),
+              const SizedBox(width: 24),
+              Expanded(
+                  flex: 2,
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        GameButton(
+                            label: 'CONTINUAR',
+                            primary: true,
+                            onTap: () {
+                              _game.setPaused(false);
+                              _focus.requestFocus();
+                            }),
+                        const SizedBox(height: 8),
+                        GameButton(
+                            label: 'AJUSTES',
+                            onTap: () =>
+                                showGameSettings(context, widget.profile)),
+                        const SizedBox(height: 8),
+                        GameButton(
+                            label: 'SAIR DA PARTIDA', onTap: widget.onExit),
+                      ])),
             ])),
-        const SizedBox(height: 18),
-        GameButton(
-            label: 'CONTINUAR',
-            primary: true,
-            onTap: () {
-              _game.setPaused(false);
-              _focus.requestFocus();
-            }),
-        const SizedBox(height: 8),
-        GameButton(
-            label: 'AJUSTES',
-            onTap: () => showGameSettings(context, widget.profile)),
-        const SizedBox(height: 8),
-        GameButton(label: 'SAIR DA PARTIDA', onTap: widget.onExit),
       ]);
 
   @override

@@ -209,7 +209,9 @@ class GameController extends ChangeNotifier {
       if (p.y < o.position.y + o.size.y - .02 &&
           p.y + preview.size.y > o.position.y + .02 &&
           local.x.abs() < (o.size.x + preview.size.x) / 2 + .05 &&
-          local.z.abs() < (o.size.z + preview.size.z) / 2 + .05) return false;
+          local.z.abs() < (o.size.z + preview.size.z) / 2 + .05) {
+        return false;
+      }
     }
     return !world.bots
         .any((b) => b.alive && horizontalDistance(b.position, p) < 2.6);
@@ -309,7 +311,11 @@ class GameController extends ChangeNotifier {
       }
     }
     if (outsideStorm) {
+      final wasAlive = player.alive;
       _damage(player, dt * 8);
+      if (wasAlive && !player.alive) {
+        killFeed.insert(0, KillEvent('TEMPESTADE', 'VOCÊ', world.elapsed));
+      }
       _stormAlarm -= dt;
       if (_stormAlarm <= 0) {
         _stormAlarm = 3;
@@ -629,11 +635,13 @@ class GameController extends ChangeNotifier {
           target = closestLoot.position;
           if (lootDistance < 2.1) {
             closestLoot.collected = true;
-            if (closestLoot.kind == LootKind.chest)
+            if (closestLoot.kind == LootKind.chest) {
               closestLoot.openedAt = world.elapsed;
+            }
             bot.lootCollected++;
-            if (closestLoot.rarity.index > bot.rarity.index)
+            if (closestLoot.rarity.index > bot.rarity.index) {
               bot.rarity = closestLoot.rarity;
+            }
             bot.shield = math.min(100, bot.shield + 15);
             bot.healBudget = math.min(60, bot.healBudget + 10);
           }
@@ -733,9 +741,10 @@ class GameController extends ChangeNotifier {
           volume: (.25 * (1 - distance / 35)).clamp(0.0, .25).toDouble());
       if (accurate) {
         _damage(player, 7, source: bot.position);
-        if (!player.alive)
+        if (!player.alive) {
           killFeed.insert(
               0, KillEvent('ECO-${bot.id + 1}', 'VOCÊ', world.elapsed));
+        }
       }
     }
     if (!visible && bot.shotCooldown <= 0) {
@@ -744,7 +753,9 @@ class GameController extends ChangeNotifier {
         final aim = other.position + const Vec3(0, 1.1, 0) - eye;
         if (aim.length > 25 ||
             world.raycastObstacles(eye, aim.normalized, aim.length) <
-                aim.length - .5) continue;
+                aim.length - .5) {
+          continue;
+        }
         bot.yaw = math.atan2(aim.x, aim.z);
         world.tracers.add(
             Tracer(eye, other.position + const Vec3(0, 1.1, 0), enemy: true));

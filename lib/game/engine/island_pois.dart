@@ -20,8 +20,9 @@ class IslandPois {
 
   static String nameAt(Vec3 p) {
     for (var i = 0; i < centers.length; i++) {
-      if (horizontalDistance(p, centers[i]) < (i == 1 ? 20 : 17))
+      if (horizontalDistance(p, centers[i]) < (i == 1 ? 20 : 17)) {
         return names[i];
+      }
     }
     return 'ILHA DO ECO';
   }

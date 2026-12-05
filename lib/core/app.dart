@@ -222,7 +222,12 @@ class _MainMenuState extends State<MainMenu>
                     : _tab == 1
                         ? _locker()
                         : _shop())),
-        if (_tab == 0) ...[const SizedBox(height: 8), _readyButton()],
+        if (_tab == 0) ...[
+          const SizedBox(height: 8),
+          _stormDescription(),
+          const SizedBox(height: 8),
+          _readyButton(),
+        ],
       ]));
   Widget _readyButton() => AnimatedBuilder(
       animation: _pulse,
@@ -259,15 +264,14 @@ class _MainMenuState extends State<MainMenu>
               _profile.mode = ArenaMode.quick;
               _profile.save();
             }),
-        const SizedBox(height: 10),
-        Text(
-            _profile.mode == ArenaMode.solo
-                ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
-                : 'Zona menor. Tempestade em 1:40.\nOs mesmos rivais, sem tempo a perder.',
-            style: const TextStyle(
-                color: Colors.white60, fontSize: 12, height: 1.5)),
-        const SizedBox(height: 18),
       ]);
+  Widget _stormDescription() => Text(
+        _profile.mode == ArenaMode.solo
+            ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
+            : 'Zona menor. Tempestade em 1:40.\nOs mesmos rivais, sem tempo a perder.',
+        style:
+            const TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+      );
   Widget _locker() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('VESTIÁRIO',
