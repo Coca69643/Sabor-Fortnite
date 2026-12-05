@@ -212,7 +212,7 @@ class GameHud extends StatelessWidget {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 4),
                                   child: Text(
-                                      '▥ ${game.wood}   ◆ ${game.stone}   ϟ ${game.metal}',
+                                      'MAD ${game.wood}   PED ${game.stone}   VOLT ${game.metal}',
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
                                           fontSize: 14,

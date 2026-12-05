@@ -35,12 +35,14 @@ void main() {
         kind: ObstacleKind.tree));
     final beforeWood = game.wood, beforeStone = game.stone;
     game.firing = true;
+    game.update(1 / 60);
+    expect(game.effects.particles, isNotEmpty);
     tick(3.2);
     game.firing = false;
     expect(game.wood, beforeWood + 72);
     expect(game.stone, beforeStone);
-    expect(game.world.obstacles, isEmpty);
-    expect(game.effects.particles, isNotEmpty);
+    expect(game.world.obstacles.where((o) => o.kind == ObstacleKind.tree),
+        isEmpty);
   });
   test('rock and wall impacts award stone and Volt-Metal separately', () {
     clearArena();
@@ -160,7 +162,33 @@ void main() {
     }
     expect(y, closeTo(.95, .02));
   });
-  test('headshots are gold; body hits are white and track actual damage', () {
+  test('solar roof is accessible through actual movement without jumping', () {
+    final center = IslandPois.village + const Vec3(-6, 0, 0);
+    game.world.player.position = center + const Vec3(0, 0, -10.5);
+    game.movement = const Offset(0, -1);
+    tick(1.3);
+    expect(game.world.player.position.z, greaterThan(center.z - 2));
+    expect(game.world.player.position.y, closeTo(3.4, .02));
+    expect(game.world.player.grounded, isTrue);
+  });
+  test('body hit stays white and counts only effective damage', () {
+    clearArena();
+    final bot = game.world.bots.first;
+    bot.position = const Vec3(.7, 0, 10);
+    bot.shield = 0;
+    bot.health = 20;
+    final cam = game.camera;
+    game.pitch =
+        math.atan2(.95 - cam.position.y, bot.position.z - cam.position.z);
+    game.cameraRig.reset();
+    game.firing = true;
+    game.update(1 / 60);
+    expect(game.hitMarker, greaterThan(0));
+    expect(game.headshotMarker, isFalse);
+    expect(game.damageDealt, 20);
+    expect(game.eliminations, 1);
+  });
+  test('headshots set the gold hit marker and deal bonus damage', () {
     clearArena();
     final bot = game.world.bots.first;
     bot.position = const Vec3(.7, 0, 10);

@@ -329,6 +329,7 @@ class GameController extends ChangeNotifier {
         if (!bot.alive) _eliminate(bot, false);
       }
     }
+    if (killFeed.length > 4) killFeed.removeRange(4, killFeed.length);
     if (player.alive) _collectLoot();
     if (!player.alive) {
       phase = MatchPhase.eliminated;
@@ -606,7 +607,8 @@ class GameController extends ChangeNotifier {
     if (bot.hurtRemaining > 0 &&
         !bot.builtCover &&
         world.obstacles.where((o) => o.built).length < 48) {
-      final toward = Vec3(delta.x, 0, delta.z).normalized;
+      final threat = (bot.heardPosition ?? player.position) - bot.position;
+      final toward = Vec3(threat.x, 0, threat.z).normalized;
       final p = bot.position + toward * 2.8;
       if (!world.blocked(p) && horizontalDistance(p, player.position) > 3) {
         world.obstacles.add(Obstacle(
@@ -729,7 +731,11 @@ class GameController extends ChangeNotifier {
     bot.shotCooldown -= dt;
     final firingState = bot.brain.state == BotState.engage ||
         bot.brain.state == BotState.strafe;
-    if (visible && distance < 29 && firingState && bot.shotCooldown <= 0) {
+    if (player.alive &&
+        visible &&
+        distance < 29 &&
+        firingState &&
+        bot.shotCooldown <= 0) {
       bot.shotCooldown = 1.5 + _random.nextDouble() * 1.3;
       final accurate = _random.nextDouble() < .52;
       final end = accurate
