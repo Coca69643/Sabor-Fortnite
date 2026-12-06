@@ -59,6 +59,17 @@ class IslandPois {
       loot.add(Loot(center + const Vec3(1, 0, 1), LootKind.chest,
           rarity: WeaponRarity.rare));
     }
+    final east = village + const Vec3(7, 0, 3);
+    obstacles.add(Obstacle(
+        position: east + const Vec3(-1.6, 3.4, 0),
+        size: const Vec3(8.4, 1.4, 3.2),
+        kind: ObstacleKind.ramp,
+        yaw: math.pi / 2));
+    obstacles.add(Obstacle(
+        position: east + const Vec3(1.6, 3.4, 0),
+        size: const Vec3(8.4, 1.4, 3.2),
+        kind: ObstacleKind.ramp,
+        yaw: -math.pi / 2));
     final random = math.Random(703);
     for (var i = 0; i < 30; i++) {
       final a = i * 2.399963;
@@ -112,6 +123,24 @@ class IslandPois {
         const Color(0xFFA17B4C)));
     faces.addAll(Meshes.box(tower + Vec3(0, y + 7.4, 0),
         const Vec3(8.4, .25, 5.4), const Color(0xFF9C754A)));
+    // Pitched, walkable roof on the east house; west house keeps its terrace.
+    final house = village + const Vec3(7, 0, 3);
+    final base = height(house.x, house.z) + 3.4;
+    final left = house + Vec3(-3.2, base, 0),
+        right = house + Vec3(3.2, base, 0),
+        ridge = house + Vec3(0, base + 1.4, 0);
+    faces.add(Face3([
+      left + const Vec3(0, 0, -4.2),
+      left + const Vec3(0, 0, 4.2),
+      ridge + const Vec3(0, 0, 4.2),
+      ridge + const Vec3(0, 0, -4.2)
+    ], const Color(0xff9b7755), material: SurfaceMaterial.wood));
+    faces.add(Face3([
+      ridge + const Vec3(0, 0, -4.2),
+      ridge + const Vec3(0, 0, 4.2),
+      right + const Vec3(0, 0, 4.2),
+      right + const Vec3(0, 0, -4.2)
+    ], const Color(0xff9b7755), material: SurfaceMaterial.wood));
     return faces;
   }
 

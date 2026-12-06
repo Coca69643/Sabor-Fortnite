@@ -147,7 +147,8 @@ void main() {
     expect(
         game.projectiles.first.direction.dot(game.projectiles.last.direction),
         lessThan(.999));
-    final start = game.projectiles.first.position;
+    final p = game.projectiles.first.position;
+    final start = Vec3(p.x, p.y, p.z);
     game.update(1 / 60);
     expect(game.projectiles.first.position.distanceTo(start), closeTo(3, .001));
   });

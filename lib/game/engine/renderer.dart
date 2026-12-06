@@ -278,7 +278,9 @@ class WorldRenderer extends CustomPainter {
       if (!actor.alive && actor.dissolve >= 1) continue;
       final radius = actor.gliding ? 4.5 : 1.7;
       if (!culling.sphere(actor.position.x, actor.position.y + 1,
-          actor.position.z, radius, far)) continue;
+          actor.position.z, radius, far)) {
+        continue;
+      }
       final depth = culling.depth(
           actor.position.x, actor.position.y + 1, actor.position.z);
       final model = depth > 24 && level > 0 ? _lowActors[i] : _actors[i];
@@ -288,7 +290,9 @@ class WorldRenderer extends CustomPainter {
     for (var i = 0; i < world.loot.length; i++) {
       final loot = world.loot[i];
       if (loot.collected &&
-          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) continue;
+          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) {
+        continue;
+      }
       final p = loot.position;
       if (!culling.sphere(p.x, p.y + .5, p.z, 1.2, far * .8)) continue;
       final mesh = _loot[loot];

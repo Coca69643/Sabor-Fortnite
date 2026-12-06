@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabor_royale/core/profile/player_profile.dart';
@@ -48,10 +50,23 @@ void main() {
       b.reset();
       b.project(mesh, c, 844, 390, 366);
       b.sort();
-      expect(b.count, greaterThan(0));
-      expect(b.overflow, 0);
     }
     watch.stop();
+    expect(b.count, greaterThan(0));
+    expect(b.overflow, 0);
+    if (Platform.environment['CI'] == 'true') {
+      Directory('artifacts').createSync(recursive: true);
+      File('artifacts/HOST-PROJECTION-BENCHMARK.json')
+          .writeAsStringSync(jsonEncode({
+        'host': 'GitHub Ubuntu test VM, NOT Android',
+        'iterations': 600,
+        'mean_projection_sort_us': watch.elapsedMicroseconds / 600,
+        'triangles': b.count,
+        'buffer_capacity': b.capacity,
+        'note':
+            'Numeric kernel only. Not whole-frame latency, GC proof or physical-device FPS.'
+      }));
+    }
     expect(identical(b.xy, positions), isTrue);
     expect(identical(b.colors, colors), isTrue);
     expect(identical(b.order, order), isTrue);

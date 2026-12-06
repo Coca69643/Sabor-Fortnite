@@ -136,13 +136,23 @@ class FrameBuffers {
 /// each submission: this API allocation cannot be eliminated by TypedData.
 /// The padded unused triangles are degenerate; no per-frame sublist views.
 class UploadPage {
+  UploadPage() {
+    _smallXY = Float32List.view(xy.buffer, 0, 32 * 6);
+    _smallUV = Float32List.view(uv.buffer, 0, 32 * 6);
+    _smallColors = Int32List.view(rgba.buffer, 0, 32 * 3);
+    _smallIndices = Uint16List.view(indices.buffer, 0, 32 * 3);
+    colors = rgba.buffer.asUint32List();
+  }
+  late final Float32List _smallXY, _smallUV;
+  late final Int32List _smallColors;
+  late final Uint16List _smallIndices;
   static const triangles = 256;
   final Float32List xy = Float32List(triangles * 6),
       uv = Float32List(triangles * 6);
   final Int32List rgba = Int32List(triangles * 3);
   final Uint16List indices = Uint16List.fromList(
       List<int>.generate(triangles * 3, (i) => i, growable: false));
-  late final Uint32List colors = rgba.buffer.asUint32List();
+  late final Uint32List colors;
   final ui.Paint paint = ui.Paint()
     ..filterQuality = ui.FilterQuality.low
     ..isAntiAlias = false;
@@ -167,11 +177,16 @@ class UploadPage {
 
   void flush(ui.Canvas canvas, RenderResources? resources) {
     if (used == 0) return;
-    xy.fillRange(used * 6, xy.length, 0);
-    colors.fillRange(used * 3, colors.length, 0);
+    final short = used <= 32;
+    final limit = short ? 32 : triangles;
+    xy.fillRange(used * 6, limit * 6, 0);
+    colors.fillRange(used * 3, limit * 3, 0);
     paint.shader = resources?.shader(SurfaceMaterial.values[active]);
-    final vertices = ui.Vertices.raw(ui.VertexMode.triangles, xy,
-        textureCoordinates: uv, colors: rgba, indices: indices);
+    final vertices = ui.Vertices.raw(
+        ui.VertexMode.triangles, short ? _smallXY : xy,
+        textureCoordinates: short ? _smallUV : uv,
+        colors: short ? _smallColors : rgba,
+        indices: short ? _smallIndices : indices);
     canvas.drawVertices(vertices, ui.BlendMode.modulate, paint);
     vertices.dispose();
     drawCalls++;
