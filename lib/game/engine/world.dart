@@ -189,19 +189,22 @@ class GameWorld {
   double floorAt(Vec3 point, double currentY) {
     var floor = terrainHeight(point.x, point.z);
     for (final o in obstacles) {
-      final p = (point - o.position).rotateY(-o.yaw);
+      final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
+          sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
+      final xx = point.x - o.position.x, zz = point.z - o.position.z;
+      final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
       if (o.kind != ObstacleKind.ramp) {
         final top = o.position.y + o.size.y;
         if (o.kind != ObstacleKind.tree &&
-            p.x.abs() <= o.size.x / 2 &&
-            p.z.abs() <= o.size.z / 2 &&
+            px.abs() <= o.size.x / 2 &&
+            pz.abs() <= o.size.z / 2 &&
             currentY >= top - 0.12) {
           floor = math.max(floor, top);
         }
         continue;
       }
-      if (p.x.abs() <= o.size.x / 2 + 0.25 && p.z.abs() <= o.size.z / 2) {
-        final height = o.position.y + (p.z / o.size.z + 0.5) * o.size.y;
+      if (px.abs() <= o.size.x / 2 + 0.25 && pz.abs() <= o.size.z / 2) {
+        final height = o.position.y + (pz / o.size.z + 0.5) * o.size.y;
         if (height <= currentY + 0.65) floor = math.max(floor, height);
       }
     }
@@ -211,11 +214,14 @@ class GameWorld {
   bool blocked(Vec3 point, {double radius = 0.48}) {
     if (point.x.abs() > 79 || point.z.abs() > 79) return true;
     for (final o in obstacles) {
-      final p = (point - o.position).rotateY(-o.yaw);
+      final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
+          sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
+      final xx = point.x - o.position.x, zz = point.z - o.position.z;
+      final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
       if (o.kind == ObstacleKind.ramp) {
-        if (p.x.abs() < o.size.x / 2 + radius &&
-            p.z.abs() < o.size.z / 2 + radius) {
-          final surface = (p.z / o.size.z + 0.5).clamp(0.0, 1.0) * o.size.y;
+        if (px.abs() < o.size.x / 2 + radius &&
+            pz.abs() < o.size.z / 2 + radius) {
+          final surface = (pz / o.size.z + 0.5).clamp(0.0, 1.0) * o.size.y;
           if (surface + o.position.y > point.y + 0.65) return true;
         }
         continue;
@@ -232,7 +238,7 @@ class GameWorld {
       // Do not expand thin platform edges: a ramp joins the actual edge, not
       // the actor-radius-inflated side. Expanding it blocks feet prematurely.
       final padding = o.kind == ObstacleKind.floor ? 0.0 : radius;
-      if (p.x.abs() < halfX + padding && p.z.abs() < halfZ + padding) {
+      if (px.abs() < halfX + padding && pz.abs() < halfZ + padding) {
         return true;
       }
     }
@@ -293,9 +299,17 @@ class GameWorld {
       }
       return exit < 0 ? null : enter;
     }
-    final size =
-        o.kind == ObstacleKind.tree ? Vec3(0.8, o.size.y, 0.8) : o.size;
-    return rayBox(origin, direction, o.center, size, o.yaw);
+    final tree = o.kind == ObstacleKind.tree;
+    return rayBoxAt(
+        origin,
+        direction,
+        o.position.x,
+        o.position.y + o.size.y / 2,
+        o.position.z,
+        tree ? .8 : o.size.x,
+        o.size.y,
+        tree ? .8 : o.size.z,
+        o.yaw);
   }
 
   double raycastObstacles(Vec3 origin, Vec3 direction, double maxDistance) {

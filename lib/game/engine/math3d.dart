@@ -29,15 +29,18 @@ class Vec3 {
 }
 
 double horizontalDistance(Vec3 a, Vec3 b) =>
-    math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2));
+    math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 
 double wrapAngle(double angle) => (angle + math.pi) % (math.pi * 2) - math.pi;
 
 /// Distance to first positive sphere intersection, or null on a miss.
 double? raySphere(Vec3 origin, Vec3 direction, Vec3 center, double radius) {
-  final x = origin.x - center.x,
-      y = origin.y - center.y,
-      z = origin.z - center.z;
+  return raySphereAt(origin, direction, center.x, center.y, center.z, radius);
+}
+
+double? raySphereAt(Vec3 origin, Vec3 direction, double cx, double cy,
+    double cz, double radius) {
+  final x = origin.x - cx, y = origin.y - cy, z = origin.z - cz;
   final b = x * direction.x + y * direction.y + z * direction.z;
   final c = x * x + y * y + z * z - radius * radius;
   final discriminant = b * b - c;
@@ -56,11 +59,16 @@ double? rayBox(
   Vec3 size,
   double yaw,
 ) {
-  final cy = math.cos(yaw), sy = math.sin(yaw);
-  final xx = origin.x - center.x, zz = origin.z - center.z;
-  final ox = xx * cy - zz * sy,
-      oy = origin.y - center.y,
-      oz = xx * sy + zz * cy;
+  return rayBoxAt(origin, direction, center.x, center.y, center.z, size.x,
+      size.y, size.z, yaw);
+}
+
+double? rayBoxAt(Vec3 origin, Vec3 direction, double cx, double cyy, double cz,
+    double sx, double syy, double sz, double yaw) {
+  final cy = yaw == 0 ? 1.0 : math.cos(yaw),
+      sy = yaw == 0 ? 0.0 : math.sin(yaw);
+  final xx = origin.x - cx, zz = origin.z - cz;
+  final ox = xx * cy - zz * sy, oy = origin.y - cyy, oz = xx * sy + zz * cy;
   final dx = direction.x * cy - direction.z * sy,
       dy = direction.y,
       dz = direction.x * sy + direction.z * cy;
@@ -77,10 +85,10 @@ double? rayBox(
                 ? dy
                 : dz,
         h = (i == 0
-                ? size.x
+                ? sx
                 : i == 1
-                    ? size.y
-                    : size.z) /
+                    ? syy
+                    : sz) /
             2;
     if (d.abs() < 1e-6) {
       if (o.abs() > h) return null;

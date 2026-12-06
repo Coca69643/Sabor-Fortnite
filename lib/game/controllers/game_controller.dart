@@ -672,10 +672,10 @@ class GameController extends ChangeNotifier {
       bool critical = false;
       for (final bot in world.bots) {
         if (!bot.alive) continue;
-        final head = raySphere(
-            muzzle, direction, bot.position + const Vec3(0, 1.82, 0), .3);
-        final body = raySphere(
-            muzzle, direction, bot.position + const Vec3(0, .95, 0), .65);
+        final head = raySphereAt(muzzle, direction, bot.position.x,
+            bot.position.y + 1.82, bot.position.z, .3);
+        final body = raySphereAt(muzzle, direction, bot.position.x,
+            bot.position.y + .95, bot.position.z, .65);
         final hit = head == null
             ? body
             : body == null
@@ -740,10 +740,10 @@ class GameController extends ChangeNotifier {
     var critical = false;
     for (final bot in world.bots) {
       if (!bot.alive) continue;
-      final head = raySphere(pellet.position, pellet.direction,
-          bot.position + const Vec3(0, 1.82, 0), .3);
-      final body = raySphere(pellet.position, pellet.direction,
-          bot.position + const Vec3(0, .95, 0), .65);
+      final head = raySphereAt(pellet.position, pellet.direction,
+          bot.position.x, bot.position.y + 1.82, bot.position.z, .3);
+      final body = raySphereAt(pellet.position, pellet.direction,
+          bot.position.x, bot.position.y + .95, bot.position.z, .65);
       final hit = head == null
           ? body
           : body == null
