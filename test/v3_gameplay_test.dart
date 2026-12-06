@@ -8,7 +8,7 @@ import 'package:sabor_royale/game/entities/entities.dart';
 
 void main() {
   late GameController game;
-  setUp(() => game = GameController());
+  setUp(() => game = GameController(aerialDrop: false));
   tearDown(() => game.dispose());
   void clearArena() {
     game.world.obstacles.clear();
@@ -82,13 +82,13 @@ void main() {
       }
     }
   });
-  test('shotgun fires eight nonparallel pellets for one shell', () {
+  test('shotgun fires six nonparallel pellets for one shell', () {
     clearArena();
     game.selectSlot(WeaponSlot.shotgun);
     game.firing = true;
     game.update(1 / 60);
     expect(game.magazine, 7);
-    expect(game.world.tracers.length, 8);
+    expect(game.world.tracers.length, 6);
     final a = (game.world.tracers.first.end - game.world.tracers.first.start)
         .normalized;
     final b = (game.world.tracers.last.end - game.world.tracers.last.start)
@@ -130,7 +130,7 @@ void main() {
     final loot = Loot(bot.position + const Vec3(0, 0, 1), LootKind.chest,
         rarity: WeaponRarity.epic);
     game.world.loot.add(loot);
-    game.update(1 / 60);
+    tick(.9);
     expect(loot.collected, isTrue);
     expect(bot.rarity, WeaponRarity.epic);
     bot.hurtRemaining = .5;

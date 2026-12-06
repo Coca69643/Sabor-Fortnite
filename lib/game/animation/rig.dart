@@ -30,8 +30,9 @@ class RigNode {
       for (final child in children) ...child.bake()
     ];
     return faces
-        .map((f) =>
-            Face3(f.vertices.map(transform).toList(growable: false), f.color))
+        .map((f) => Face3(
+            f.vertices.map(transform).toList(growable: false), f.color,
+            uv: f.textureUV, material: f.material))
         .toList(growable: false);
   }
 }

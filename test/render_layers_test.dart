@@ -62,7 +62,7 @@ void main() {
     }
   });
   test('grounded mesh lowest vertex rests exactly on its physical base', () {
-    final game = GameController();
+    final game = GameController(aerialDrop: false);
     addTearDown(game.dispose);
     for (final p in [
       const Vec3(0, 0, -5),
@@ -84,7 +84,7 @@ void main() {
         const Vec3(0, 0, -5),
         Vec3(47, GameWorld.terrainHeight(47, 39), 39)
       ]) {
-        final game = GameController();
+        final game = GameController(aerialDrop: false);
         game.world.obstacles.clear();
         game.world.loot.clear();
         for (final bot in game.world.bots) {

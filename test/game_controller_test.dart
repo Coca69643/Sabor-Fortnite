@@ -12,7 +12,7 @@ void tick(GameController game, double seconds) {
 
 void main() {
   late GameController game;
-  setUp(() => game = GameController());
+  setUp(() => game = GameController(aerialDrop: false));
   tearDown(() => game.dispose());
 
   test('world starts with seven bots, drops and a safe spawn', () {

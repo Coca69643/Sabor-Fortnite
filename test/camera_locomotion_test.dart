@@ -7,7 +7,7 @@ import 'package:sabor_royale/game/engine/math3d.dart';
 void main() {
   late GameController game;
   setUp(() {
-    game = GameController();
+    game = GameController(aerialDrop: false);
     game.world.obstacles.clear();
     game.world.loot.clear();
     for (final bot in game.world.bots) {

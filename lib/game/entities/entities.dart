@@ -29,7 +29,8 @@ class Actor {
   final fsm = PlayerFsm();
   final pose = ActorPose();
   Appearance appearance = Appearance();
-  bool extracting = false;
+  bool extracting = false, gliding = false;
+  WeaponSlot weapon = WeaponSlot.rifle;
   double speed = 0;
   double dissolve = 0;
   double shield = 0;
@@ -47,6 +48,8 @@ class Bot extends Actor {
   bool builtCover = false;
   WeaponRarity rarity = WeaponRarity.common;
   int lootCollected = 0;
+  Loot? lootTarget;
+  double chestProgress = 0;
   final int id;
   Vec3 patrolTarget;
   double shotCooldown = 1.8;
@@ -95,13 +98,22 @@ class WeaponStats {
   static double cooldown(WeaponSlot slot, WeaponRarity rarity) =>
       (slot == WeaponSlot.shotgun ? .88 : .14) * (1 - rarity.index * .075);
   static int damage(WeaponSlot slot, WeaponRarity rarity) =>
-      ((slot == WeaponSlot.shotgun ? 13 : 28) * (1 + rarity.index * .15))
+      ((slot == WeaponSlot.shotgun ? 23 : 28) * (1 + rarity.index * .15))
           .round();
-  static int pellets(WeaponSlot slot) => slot == WeaponSlot.shotgun ? 8 : 1;
+  static int pellets(WeaponSlot slot) => slot == WeaponSlot.shotgun ? 6 : 1;
 }
 
 class KillEvent {
   const KillEvent(this.killer, this.victim, this.time);
   final String killer, victim;
   final double time;
+}
+
+/// Swept projectile: never tests only the destination (avoids tunnelling).
+class Pellet {
+  Pellet(this.position, this.direction, this.damage);
+  Vec3 position;
+  final Vec3 direction;
+  final int damage;
+  double traveled = 0;
 }

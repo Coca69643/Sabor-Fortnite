@@ -2,6 +2,9 @@ import 'state_machine.dart';
 
 enum BotState {
   patrol,
+  seekLoot,
+  openChest,
+  evadeStorm,
   investigate,
   engage,
   strafe,
@@ -18,7 +21,11 @@ class BotSignals {
       required this.visible,
       this.heardShot = false,
       this.recentlyHurt = false,
+      this.lootAvailable = false,
+      this.atChest = false,
+      this.stormThreat = false,
       this.safeToHeal = false});
+  final bool lootAvailable, atChest, stormThreat;
   final double health, distance;
   final bool visible, heardShot, recentlyHurt, safeToHeal;
 }
@@ -30,6 +37,8 @@ class BotFsm extends StateMachine<BotState> {
     BotState next;
     if (s.health <= 0) {
       next = BotState.eliminated;
+    } else if (s.stormThreat) {
+      next = BotState.evadeStorm;
     } else if (s.health < 32) {
       next = s.safeToHeal ? BotState.heal : BotState.flee;
     } else if (s.recentlyHurt ||
@@ -44,6 +53,10 @@ class BotFsm extends StateMachine<BotState> {
               : BotState.engage;
     } else if (s.heardShot) {
       next = BotState.investigate;
+    } else if (s.atChest) {
+      next = BotState.openChest;
+    } else if (s.lootAvailable) {
+      next = BotState.seekLoot;
     } else {
       next = BotState.patrol;
     }

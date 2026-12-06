@@ -5,14 +5,33 @@ import '../entities/entities.dart';
 import '../animation/rig.dart';
 import '../../core/profile/player_profile.dart';
 import 'math3d.dart';
+import 'render_resources.dart';
+import 'weapon_mesh.dart';
 
 class Face3 {
-  const Face3(this.vertices, this.color);
+  const Face3(this.vertices, this.color,
+      {this.material = SurfaceMaterial.fabric, this.uv});
+  final SurfaceMaterial material;
+  final List<Offset>? uv;
+
+  /// Object-space planar mapping, preserved by the rig as vertices animate.
+  List<Offset> get textureUV {
+    if (uv != null) return uv!;
+    final n = (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]);
+    return vertices
+        .map((p) => n.y.abs() >= n.x.abs() && n.y.abs() >= n.z.abs()
+            ? Offset(p.x * .5, p.z * .5)
+            : n.x.abs() > n.z.abs()
+                ? Offset(p.z * .5, p.y * .5)
+                : Offset(p.x * .5, p.y * .5))
+        .toList(growable: false);
+  }
+
   final List<Vec3> vertices;
   final Color color;
 }
 
-/// Small flat-shaded procedural meshes. No textures, models or network assets.
+/// Articulated, UV-mapped meshes. Assets are generated locally, never fetched at runtime.
 abstract final class Meshes {
   static Color shade(Color color, double factor) => Color.fromARGB(
         (color.a * 255).round(),
@@ -61,7 +80,21 @@ abstract final class Meshes {
     });
   }
 
-  static List<Face3> obstacle(Obstacle o, {Color? overrideColor}) {
+  static List<Face3> obstacle(Obstacle o, {Color? overrideColor}) =>
+      _obstacleGeometry(o, overrideColor: overrideColor)
+          .map((f) => Face3(f.vertices, f.color,
+              uv: f.textureUV,
+              material:
+                  o.kind == ObstacleKind.tree && f.color.g > f.color.r * 1.1
+                      ? SurfaceMaterial.grass
+                      : o.metal
+                          ? SurfaceMaterial.metal
+                          : o.stone || o.kind == ObstacleKind.rock
+                              ? SurfaceMaterial.stone
+                              : SurfaceMaterial.wood))
+          .toList(growable: false);
+
+  static List<Face3> _obstacleGeometry(Obstacle o, {Color? overrideColor}) {
     final p = o.position;
     final color = overrideColor ??
         (o.metal
@@ -168,7 +201,9 @@ abstract final class Meshes {
   }
 
   static List<Face3> ellipsoid(Vec3 center, Vec3 radius, Color color,
-      {int sides = 7, int rings = 3}) {
+      {int sides = 7,
+      int rings = 3,
+      SurfaceMaterial material = SurfaceMaterial.fabric}) {
     Vec3 vertex(int ring, int side) {
       final a = math.pi * ring / rings;
       final b = math.pi * 2 * side / sides;
@@ -180,12 +215,21 @@ abstract final class Meshes {
     return [
       for (var r = 0; r < rings; r++)
         for (var i = 0; i < sides; i++)
-          Face3([
-            vertex(r, i),
-            vertex(r + 1, i),
-            vertex(r + 1, i + 1),
-            vertex(r, i + 1)
-          ], color)
+          Face3(
+              [
+                vertex(r, i),
+                vertex(r + 1, i),
+                vertex(r + 1, i + 1),
+                vertex(r, i + 1)
+              ],
+              color,
+              material: material,
+              uv: [
+                Offset(i / sides, r / rings),
+                Offset(i / sides, (r + 1) / rings),
+                Offset((i + 1) / sides, (r + 1) / rings),
+                Offset((i + 1) / sides, r / rings)
+              ])
     ];
   }
 
@@ -264,42 +308,27 @@ abstract final class Meshes {
                 children: [
                   RigNode(
                       offset: const Vec3(0, -.34, 0),
-                      mesh: ellipsoid(
-                          Vec3.zero, const Vec3(.13, .13, .14), dark,
-                          sides: 5, rings: 2),
+                      mesh: [
+                        ...box(const Vec3(0, -.08, -.04),
+                            const Vec3(.17, .13, .18), const Color(0xFFC6A17E)),
+                        for (var finger = 0; finger < 3; finger++)
+                          ...box(
+                              Vec3(-.065 + finger * .045, -.08, .1),
+                              const Vec3(.035, .07, .11),
+                              const Color(0xFFC6A17E)),
+                        ...box(const Vec3(.09, -.04, .02),
+                            const Vec3(.06, .08, .08), const Color(0xFFC6A17E)),
+                      ],
                       children: side > 0 && pose.build < .5
                           ? [
                               RigNode(
                                   rotation: const Vec3(1.55, 0, 0),
                                   offset: Vec3(0, 0, -pose.recoil * .13),
-                                  mesh: actor.extracting
-                                      ? [
-                                          ...box(
-                                              const Vec3(0, -.06, 0),
-                                              const Vec3(.10, .12, 1.15),
-                                              joint),
-                                          ...box(
-                                              const Vec3(0, -.15, .85),
-                                              const Vec3(.85, .20, .22),
-                                              accent),
-                                          ...cone(const Vec3(.35, -.18, .85),
-                                              .14, .45, accent,
-                                              sides: 4),
-                                        ]
-                                      : [
-                                          ...armor(const Vec3(0, -.05, .12),
-                                              .20, .20, .72, dark),
-                                          ...box(
-                                              const Vec3(0, -.03, .45),
-                                              const Vec3(.09, .10, .62),
-                                              accent),
-                                          ...box(const Vec3(0, -.22, .08),
-                                              const Vec3(.10, .24, .16), joint),
-                                          ...box(
-                                              const Vec3(0, .12, .15),
-                                              const Vec3(.09, .06, .22),
-                                              accent),
-                                        ])
+                                  mesh: WeaponMeshes.make(
+                                      actor.extracting
+                                          ? WeaponSlot.pickaxe
+                                          : actor.weapon,
+                                      accent)),
                             ]
                           : []),
                 ]),
@@ -311,7 +340,11 @@ abstract final class Meshes {
         offset: Vec3(0, .93 - pose.crouch * .35 + pose.breath, 0),
         rotation: Vec3(pose.stride * .09, 0, pose.lean),
         mesh: [
-          ...armor(Vec3.zero, 1.04, .67, .56, skin, taper: .66),
+          ...armor(Vec3.zero, .84, .23, .48, dark, taper: .85),
+          ...armor(const Vec3(0, .24, 0), 1.04, .43, .56, skin, taper: .78),
+          ...box(const Vec3(-.32, .18, .27), const Vec3(.22, .23, .12), joint),
+          ...box(const Vec3(.32, .18, .27), const Vec3(.22, .23, .12), joint),
+          ...box(const Vec3(0, .03, .27), const Vec3(.7, .08, .07), joint),
           ...armor(const Vec3(0, .06, .24), .56, .36, .15, dark),
           ...ellipsoid(
               Vec3(0, .31, -.32),
@@ -337,11 +370,16 @@ abstract final class Meshes {
               mesh: [
                 ...ellipsoid(Vec3.zero, const Vec3(.27, .29, .25),
                     const Color(0xFFC6A17E),
-                    sides: 7, rings: 3),
-                ...armor(const Vec3(0, .1, 0), .61, .2, .55, skin),
-                ...box(const Vec3(0, .1, .21), const Vec3(.62, .05, .3), skin),
-                ...box(const Vec3(0, -.01, .235), const Vec3(.29, .04, .035),
-                    dark),
+                    sides: 7, rings: 3, material: SurfaceMaterial.skin),
+                ...ellipsoid(
+                    const Vec3(0, .1, -.02), const Vec3(.32, .25, .3), skin,
+                    sides: 8, rings: 3),
+                ...box(const Vec3(0, .03, .25), const Vec3(.5, .12, .05),
+                    const Color(0xFF8FA5A6)),
+                ...box(
+                    const Vec3(-.3, -.03, 0), const Vec3(.07, .18, .18), joint),
+                ...box(
+                    const Vec3(.3, -.03, 0), const Vec3(.07, .18, .18), joint),
               ]),
           if (pose.build > .05)
             RigNode(
@@ -364,6 +402,9 @@ abstract final class Meshes {
         rotation: Vec3(0, actor.yaw, 0),
         children: [torso]);
     var faces = root.bake();
+    if (actor.gliding) {
+      faces.addAll(glider(actor));
+    }
     if (actor.grounded && faces.isNotEmpty) {
       var lowest = double.infinity;
       for (final face in faces) {
@@ -377,7 +418,9 @@ abstract final class Meshes {
               f.vertices
                   .map((v) => v + Vec3(0, lift, 0))
                   .toList(growable: false),
-              f.color))
+              f.color,
+              uv: f.textureUV,
+              material: f.material))
           .toList(growable: false);
     }
     if (!actor.alive) {
@@ -389,10 +432,36 @@ abstract final class Meshes {
           .map((f) => Face3(
               f.vertices,
               f.color.withValues(
-                  alpha: (1 - actor.dissolve).clamp(0.0, 1.0).toDouble())))
+                  alpha: (1 - actor.dissolve).clamp(0.0, 1.0).toDouble()),
+              uv: f.textureUV,
+              material: f.material))
           .toList();
     }
     return faces;
+  }
+
+  static List<Face3> glider(Actor actor) {
+    final base = actor.position;
+    final canopy = <Face3>[];
+    for (var i = 0; i < 6; i++) {
+      final x = -2.4 + i * .8;
+      canopy.add(Face3([
+        base + Vec3(x, 3.9 - x * x * .08, -.5).rotateY(actor.yaw),
+        base +
+            Vec3(x + .8, 3.9 - (x + .8) * (x + .8) * .08, -.5)
+                .rotateY(actor.yaw),
+        base + Vec3(x + .8, 3.6, 1.2).rotateY(actor.yaw),
+        base + Vec3(x, 3.6, 1.2).rotateY(actor.yaw)
+      ], i.isEven ? const Color(0xFFDEC57D) : const Color(0xFF7B9393)));
+    }
+    for (final side in [-1.0, 1.0]) {
+      final a = base + Vec3(side * .5, 1.5, 0).rotateY(actor.yaw);
+      final b = base + Vec3(side * 2, 3.55, .3).rotateY(actor.yaw);
+      final r = const Vec3(.022, 0, .022);
+      canopy.add(Face3([a - r, a + r, b + r, b - r], const Color(0xFF6E7565),
+          material: SurfaceMaterial.metal));
+    }
+    return canopy;
   }
 
   static Color rarityColor(WeaponRarity rarity) => switch (rarity) {

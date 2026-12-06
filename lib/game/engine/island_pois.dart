@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../entities/entities.dart';
 import 'math3d.dart';
 import 'mesh.dart';
+import 'render_resources.dart';
 
 /// Small, deterministic POI recipes. Collision and visual geometry share bases.
 class IslandPois {
@@ -123,7 +124,7 @@ class IslandPois {
         lagoon + Vec3(0, waterY, 0),
         lagoon + Vec3(math.cos(a) * 11, waterY, math.sin(a) * 12),
         lagoon + Vec3(math.cos(b) * 11, waterY, math.sin(b) * 12)
-      ], const Color(0xFF79ABB0)));
+      ], const Color(0xFFFFFFFF), material: SurfaceMaterial.water));
     }
     return faces;
   }

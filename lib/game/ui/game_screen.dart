@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'settings_panel.dart';
 import 'mobile_touch_guide.dart';
 import '../controllers/game_controller.dart';
 import '../engine/renderer.dart';
+import '../engine/render_resources.dart';
 import '../entities/entities.dart';
 import 'hud.dart';
 import 'combat_feedback.dart';
@@ -32,6 +34,7 @@ class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late GameController _game;
   late WorldRenderer _renderer;
+  final RenderResources _resources = RenderResources();
   late final Ticker _ticker;
   Duration? _last;
   bool _rewarded = false;
@@ -45,6 +48,7 @@ class _GameScreenState extends State<GameScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _createGame();
+    unawaited(_resources.load());
     _ticker = createTicker((elapsed) {
       final dt =
           _last == null ? 0.0 : (elapsed - _last!).inMicroseconds / 1000000;
@@ -69,7 +73,7 @@ class _GameScreenState extends State<GameScreen>
         mode: widget.profile.mode);
     _rewarded = false;
     _reward = null;
-    _renderer = WorldRenderer(_game);
+    _renderer = WorldRenderer(_game, resources: _resources);
     _last = null;
     _keys.clear();
     _lookPointer = null;
@@ -365,6 +369,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _focus.dispose();
+    _resources.dispose();
     _game.dispose();
     super.dispose();
   }

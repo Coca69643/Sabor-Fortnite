@@ -1,15 +1,15 @@
 name: sabor_royale
 description: TIMBERFALL — combate tático diurno e construção em madeira e pedra.
 publish_to: none
-version: 1.4.0+4
+version: 1.5.0+5
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
   flutter: '>=3.27.0'
 
-# Sem plugins de renderização: Canvas/CustomPainter funciona com Impeller
-# e evita dependências nativas, assets externos e conflitos de versões 3D.
+# Local UV textures + native Flutter runtime effects; pooled WAV playback.
 dependencies:
+  audioplayers: ^6.1.0
   shared_preferences: ^2.3.5
   flutter:
     sdk: flutter
@@ -21,6 +21,14 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/textures/
+    - assets/audio/
+    - assets/game-assets.json
+  shaders:
+    - shaders/sky.frag
+    - shaders/water.frag
+    - shaders/storm.frag
   fonts:
     - family: Rajdhani
       fonts:

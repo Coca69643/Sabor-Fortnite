@@ -1,0 +1,20 @@
+{
+  "assets/audio/build.wav": "775d8e248ffaa0c663cb6188dc6ee417848676b8f636baa99749f2e01d8b3f8c",
+  "assets/audio/chest.wav": "37894ec344880c50e95a38fb5a58d9ffb887f3d80b400ef5bfc12ae61b3d4d1d",
+  "assets/audio/heal.wav": "f1e04b617381a24463b5015fe64646494ce8b5d7245e4e6716afd727c322bfd5",
+  "assets/audio/hitmarker.wav": "05a894acda7c235e7c57e381d208ecc0ef9b6d58ac4e68fca32f89c924eb6583",
+  "assets/audio/jump.wav": "515b35c2f17a483ec7cbfab92f2a3ff6c6365c64bcd77019bbfdec9adcac7144",
+  "assets/audio/pickaxe.wav": "53c1bac5ea591be03eed244094fbb93ec1c4f75d91c1fef2289878e7d65a46bf",
+  "assets/audio/rifle.wav": "2095cd2e597e0f04ea5dd9974be23669570a85dc0d010f1f36153c625af23bab",
+  "assets/audio/shieldBreak.wav": "47215e53652ed648097923a06fa9467187d3ed8261a2e5ee5d3929240bccef94",
+  "assets/audio/shotgun.wav": "1c127dbcb0ee56fbe5966557f9bc919198028b56d8d2f91257667fdb89f279b6",
+  "assets/audio/step.wav": "f3de572d2e6a4c9432f0a50dd684bfb865a111523b14958b9e2d6b814bed23b3",
+  "assets/audio/storm.wav": "6e28da8eae80eedcb519f898669474c453d5388bf08538422127b6bf00102997",
+  "assets/textures/dirt.png": "f67706ca5821036d5d5afe729e9f1d81257735d74464ff2775437a2dc2adff93",
+  "assets/textures/fabric.png": "e8b1abc89bd5cdfdc7f69f6a82e9843bf371363b336732d1b880aa43ddf00e86",
+  "assets/textures/grass.png": "e683e210db0486d3f0166eea46f383f20519ce05ed8f3bb596240b853f21d9d2",
+  "assets/textures/metal.png": "981b2886ec5c9a458ff19e08f1a0b26e4e6c51749a7a7a34119d4807968e1876",
+  "assets/textures/skin.png": "8160026d7039f70ac6a788eb92fb530b36707e4b886fba9fe6ed2b52485821ce",
+  "assets/textures/stone.png": "fa20a6e2011ef2ab82ecfac358750c027a4916569307f32065d041814a0eaad0",
+  "assets/textures/wood.png": "131e2cb6a28f29c21308995b257f286c97d53b9f1e8301870f9f002af9db1520"
+}

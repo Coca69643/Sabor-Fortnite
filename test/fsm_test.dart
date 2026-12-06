@@ -97,7 +97,7 @@ void main() {
     }
   });
   test('ADS and sprint adjust camera FOV; slots keep independent ammo', () {
-    final g = GameController();
+    final g = GameController(aerialDrop: false);
     g.toggleAim();
     for (var i = 0; i < 60; i++) {
       g.update(1 / 60);

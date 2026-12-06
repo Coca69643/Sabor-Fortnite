@@ -30,6 +30,7 @@ jobs:
           channel: stable
           cache: true
       - run: python3 tool/generate_icons.py --check
+      - run: python3 tool/generate_game_assets.py --check
       - name: Validate fixed public development signing identity
         run: |
           keytool -list -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey
@@ -44,31 +45,31 @@ jobs:
         run: bash tool/ci_run.sh bash tool/build_android_release.sh
       - name: Package APK and checksum
         run: bash tool/ci_run.sh bash tool/package_android.sh
-      - name: Compare previous v1.3 certificate when artifact is still available
+      - name: Compare previous v1.4 certificate when artifact is still available
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if gh run download 47454835725 --repo "$GITHUB_REPOSITORY" --name zerivolt-v1.3.0-android --dir /tmp/timberfall-previous; then
+          if gh run download 47584835094 --repo "$GITHUB_REPOSITORY" --name timberfall-v1.4.0-android --dir /tmp/timberfall-previous; then
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-            "$APKSIGNER" verify --print-certs /tmp/timberfall-previous/zerivolt-v1.3.0-android.apk > artifacts/PREVIOUS-SIGNING.txt
-            OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/zerivolt-v1.3.0-android.apk)
+            "$APKSIGNER" verify --print-certs /tmp/timberfall-previous/timberfall-v1.4.0-android.apk > artifacts/PREVIOUS-SIGNING.txt
+            OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/timberfall-v1.4.0-android.apk)
             NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
-              echo 'v1.3.0 and v1.4.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'v1.4.0 and v1.5.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
             else
-              echo 'ERROR: previous v1.3 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'ERROR: previous v1.4 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
               exit 1
             fi
           else
-            echo 'Previous v1.3 artifact unavailable; current APK matches the pinned v1.3 development certificate. Physical upgrade installation not tested.' > artifacts/UPGRADE-COMPATIBILITY.txt
+            echo 'Previous v1.4 artifact unavailable; current APK matches the pinned v1.4 development certificate. Physical upgrade installation not tested.' > artifacts/UPGRADE-COMPATIBILITY.txt
           fi
           cat artifacts/UPGRADE-COMPATIBILITY.txt
           echo "::notice title=Android upgrade compatibility::$(cat artifacts/UPGRADE-COMPATIBILITY.txt)"
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: timberfall-v1.4.0-android
+          name: timberfall-v1.5.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14

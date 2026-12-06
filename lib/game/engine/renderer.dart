@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -11,22 +12,31 @@ import 'math3d.dart';
 import 'mesh.dart';
 import 'island_pois.dart';
 import 'render_layers.dart';
+import 'render_resources.dart';
 
 class _ProjectedFace {
-  const _ProjectedFace(this.points, this.depth, this.color);
+  const _ProjectedFace(
+      this.points, this.uv, this.depth, this.color, this.material);
+  final List<Offset> uv;
+  final SurfaceMaterial material;
   final List<Offset> points;
   final double depth;
   final Color color;
 }
 
-/// CPU flat-shaded 3D, perspective projected into Flutter's GPU-backed Canvas.
+/// CPU-projected, UV-textured meshes with Flutter runtime fragment effects, into Flutter's GPU-backed Canvas.
 /// Static world geometry is cached; near-plane clipping prevents exploding
 /// polygons. Painter's algorithm is deliberately used instead of a z-buffer.
 class WorldRenderer extends CustomPainter {
-  WorldRenderer(this.game) : super(repaint: game) {
+  WorldRenderer(this.game, {this.resources})
+      : super(
+            repaint: resources == null
+                ? game
+                : Listenable.merge([game, resources])) {
     _terrain = _makeTerrain();
   }
   final GameController game;
+  final RenderResources? resources;
   late final List<Face3> _terrain;
   final Map<Object, List<Face3>> _staticMeshes = {};
   final Paint _paint = Paint()..isAntiAlias = false;
@@ -42,10 +52,15 @@ class WorldRenderer extends CustomPainter {
             Vec3(x + dx, GameWorld.terrainHeight(x + dx, z + dz), z + dz);
         final color = Meshes.shade(
             const Color(0xFF829B59), .94 + random.nextDouble() * .08);
-        faces.add(
-            Face3([vertex(0, 0), vertex(step, 0), vertex(0, step)], color));
+        final trail = ((x + 27).abs() < 3 && z > -5 && z < 30) ||
+            ((z - 12).abs() < 3 && x > -40 && x < 8);
+        final material = trail ? SurfaceMaterial.dirt : SurfaceMaterial.grass;
+        final tint = trail ? const Color(0xFFCEB38B) : color;
+        faces.add(Face3([vertex(0, 0), vertex(step, 0), vertex(0, step)], tint,
+            material: material));
         faces.add(Face3(
-            [vertex(step, step), vertex(0, step), vertex(step, 0)], color));
+            [vertex(step, step), vertex(0, step), vertex(step, 0)], tint,
+            material: material));
       }
     }
     for (var i = 0; i < 24; i++) {
@@ -67,11 +82,15 @@ class WorldRenderer extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final sky = Rect.fromLTWH(0, 0, size.width, size.height);
+    _paint.color = Colors.white;
     _paint.shader = const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [Color(0xFF83C4E5), Color(0xFFF3E4BB)],
     ).createShader(sky);
+    resources?.prepare(
+        size, game.world.elapsed, game.camera, game.world.stormRadius);
+    _paint.shader = resources?.effects['sky'] ?? _paint.shader;
     canvas.drawRect(sky, _paint);
     _paint.shader = null;
     // Stylized atmospheric cloud banks; horizontal parallax follows yaw.
@@ -114,7 +133,17 @@ class WorldRenderer extends CustomPainter {
       if (horizontalDistance(o.position, camera.position) > distanceLimit) {
         continue;
       }
-      meshes.addAll(_staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o)));
+      final cached = _staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o));
+      final shake = game.structureShake(o);
+      if (shake > 0) {
+        final offset = Vec3(math.sin(game.world.elapsed * 90) * shake * .12, 0,
+            math.cos(game.world.elapsed * 70) * shake * .08);
+        meshes.addAll(cached.map((f) => Face3(
+            f.vertices.map((v) => v + offset).toList(growable: false), f.color,
+            uv: f.textureUV, material: f.material)));
+      } else {
+        meshes.addAll(cached);
+      }
       submit(o.center);
     }
 
@@ -184,6 +213,11 @@ class WorldRenderer extends CustomPainter {
       }
       submit(loot.position);
     }
+    for (final pellet in game.projectiles) {
+      meshes.addAll(Meshes.box(pellet.position, const Vec3(.045, .045, .18),
+          const Color(0xFFE6C982)));
+      submit(pellet.position);
+    }
     if (game.building) {
       meshes.addAll(
         Meshes.obstacle(
@@ -195,7 +229,7 @@ class WorldRenderer extends CustomPainter {
       );
     }
     if (game.building) submit(game.buildPreview.center);
-    // A muted wind/dust boundary, no electric purple wall or lightning glow.
+    // Animated energy boundary; screen rays reconstruct cylindrical world coordinates.
     final r = world.stormRadius;
     for (var i = 0; i < 48; i++) {
       final a = i * math.pi * 2 / 48;
@@ -214,7 +248,7 @@ class WorldRenderer extends CustomPainter {
           q,
           q + const Vec3(0, 20, 0),
           p + const Vec3(0, 20, 0),
-        ], i.isEven ? const Color(0x388D9B9B) : const Color(0x309BA7A0)),
+        ], const Color(0xFFFFFFFF), material: SurfaceMaterial.storm),
       );
     }
     submit(Vec3.zero);
@@ -278,12 +312,49 @@ class WorldRenderer extends CustomPainter {
       _project(face, camera, size, focal, faces);
     }
     faces.sort((a, b) => b.depth.compareTo(a.depth));
-    for (final face in faces) {
+    // Preserve painter order. Only consecutive compatible materials batch;
+    // never reorder transparent geometry just to reduce draw calls.
+    final positions = <Offset>[], uv = <Offset>[];
+    final colors = <Color>[];
+    SurfaceMaterial? active;
+    void flush() {
+      if (positions.isEmpty || active == null) return;
       _paint
-        ..color = face.color
-        ..style = PaintingStyle.fill;
-      canvas.drawPath(Path()..addPolygon(face.points, true), _paint);
+        ..shader = resources?.shader(active!)
+        ..color = Colors.white
+        ..filterQuality = FilterQuality.low;
+      final vertices = ui.Vertices(ui.VertexMode.triangles, positions,
+          textureCoordinates: uv, colors: colors);
+      canvas.drawVertices(vertices, BlendMode.modulate, _paint);
+      vertices.dispose();
+      positions.clear();
+      uv.clear();
+      colors.clear();
     }
+
+    for (final face in faces) {
+      if (active != face.material || positions.length > 6000) flush();
+      active = face.material;
+      final texture = resources?.images[active];
+      final tile = texture?.width.toDouble() ?? 128.0;
+      for (var i = 1; i < face.points.length - 1; i++) {
+        for (final j in [0, i, i + 1]) {
+          positions.add(face.points[j]);
+          uv.add(face.uv[j] * tile);
+          final effect = face.material == SurfaceMaterial.water ||
+              face.material == SurfaceMaterial.storm;
+          colors.add(effect
+              ? resources?.shader(face.material) != null
+                  ? Colors.white
+                  : face.material == SurfaceMaterial.water
+                      ? const Color(0xDD719DA1)
+                      : const Color(0x388D9B9B)
+              : face.color);
+        }
+      }
+    }
+    flush();
+    _paint.shader = null;
   }
 
   Offset _screen(Vec3 p, Size size, double focal) => Offset(
@@ -303,11 +374,21 @@ class WorldRenderer extends CustomPainter {
   ) {
     final vertices = face.vertices.map(camera.toView).toList(growable: false);
     final clipped = <Vec3>[];
+    final clippedUV = <Offset>[];
+    final sourceUV = face.textureUV;
     for (var i = 0; i < vertices.length; i++) {
       final a = vertices[i];
       final b = vertices[(i + 1) % vertices.length];
-      if (a.z >= near) clipped.add(a);
-      if ((a.z >= near) != (b.z >= near)) clipped.add(_intersection(a, b));
+      if (a.z >= near) {
+        clipped.add(a);
+        clippedUV.add(sourceUV[i]);
+      }
+      if ((a.z >= near) != (b.z >= near)) {
+        final t = (near - a.z) / (b.z - a.z);
+        clipped.add(_intersection(a, b));
+        clippedUV.add(
+            Offset.lerp(sourceUV[i], sourceUV[(i + 1) % vertices.length], t)!);
+      }
     }
     if (clipped.length < 3) return;
     final points =
@@ -337,10 +418,10 @@ class WorldRenderer extends CustomPainter {
         ((depth - 35) / 140).clamp(0.0, 0.65).toDouble(),
       )!;
     }
-    result.add(_ProjectedFace(points, depth, color));
+    result.add(_ProjectedFace(points, clippedUV, depth, color, face.material));
   }
 
   @override
   bool shouldRepaint(covariant WorldRenderer oldDelegate) =>
-      oldDelegate.game != game;
+      oldDelegate.game != game || oldDelegate.resources != resources;
 }

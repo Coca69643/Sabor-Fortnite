@@ -163,6 +163,40 @@ class GameHud extends StatelessWidget {
                                       child: _InventorySlot(
                                           game: game, slot: slot)))
                           ])),
+                      if (game.healRemaining > 0)
+                        Positioned(
+                            left: w / 2 - 90,
+                            bottom: 86,
+                            width: 180,
+                            child: IgnorePointer(
+                                child: Column(children: [
+                              Text('${game.healRemaining.toStringAsFixed(1)}s',
+                                  style: const TextStyle(
+                                      color: GameColors.ink, fontSize: 13)),
+                              const SizedBox(height: 4),
+                              LinearProgressIndicator(
+                                  value: game.healProgress,
+                                  minHeight: 5,
+                                  color: GameColors.mint,
+                                  backgroundColor: const Color(0x44304749)),
+                            ]))),
+                      if (p.gliding)
+                        Positioned(
+                            left: w / 2 - 100,
+                            bottom: 86,
+                            width: 200,
+                            child: IgnorePointer(
+                                child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                  const Icon(Icons.paragliding,
+                                      size: 18, color: GameColors.ink),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                      '${(p.position.y - game.world.floorAt(p.position, p.position.y)).round()} m',
+                                      style: const TextStyle(
+                                          color: GameColors.ink, fontSize: 13))
+                                ]))),
                       // Small ammunition readout alongside the bar, NEVER over the character.
                       Positioned(
                           right: 210,

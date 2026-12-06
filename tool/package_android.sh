@@ -14,9 +14,9 @@ test "$NEW_CERT" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
 AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk > artifacts/APK-METADATA.txt
 head -3 artifacts/APK-METADATA.txt
-grep "package: name='com.sabor.royale' versionCode='4' versionName='1.4.0'" artifacts/APK-METADATA.txt
-echo "::notice title=Android APK verified::com.sabor.royale versionName 1.4.0 versionCode 4; certificate $NEW_CERT"
+grep "package: name='com.sabor.royale' versionCode='5' versionName='1.5.0'" artifacts/APK-METADATA.txt
+echo "::notice title=Android APK verified::com.sabor.royale versionName 1.5.0 versionCode 5; certificate $NEW_CERT"
 cp android/dev-signing/README.md artifacts/DEVELOPMENT-SIGNING.md
-cp build/app/outputs/flutter-apk/app-release.apk artifacts/timberfall-v1.4.0-android.apk
+cp build/app/outputs/flutter-apk/app-release.apk artifacts/timberfall-v1.5.0-android.apk
 cd artifacts
-sha256sum timberfall-v1.4.0-android.apk > SHA256SUMS.txt
+sha256sum timberfall-v1.5.0-android.apk > SHA256SUMS.txt
