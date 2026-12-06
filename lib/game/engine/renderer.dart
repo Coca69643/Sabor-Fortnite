@@ -101,15 +101,17 @@ class WorldRenderer extends CustomPainter {
 
   void _synchronize() {
     final world = game.world;
-    if (_obstacleCount != world.obstacles.length) {
-      _static.removeWhere((o, _) => !world.obstacles.contains(o));
-      for (var i = 0; i < world.obstacles.length; i++) {
-        final o = world.obstacles[i];
-        if (!_static.containsKey(o)) {
-          _static[o] = _StaticItem(MeshBuffer.compile(Meshes.obstacle(o)),
-              MeshBuffer.compile(Meshes.obstacle(o, low: true)));
-        }
+    var changed = _obstacleCount != world.obstacles.length;
+    for (var i = 0; i < world.obstacles.length; i++) {
+      final o = world.obstacles[i];
+      if (!_static.containsKey(o)) {
+        _static[o] = _StaticItem(MeshBuffer.compile(Meshes.obstacle(o)),
+            MeshBuffer.compile(Meshes.obstacle(o, low: true)));
+        changed = true;
       }
+    }
+    if (changed) {
+      _static.removeWhere((o, _) => !world.obstacles.contains(o));
       _obstacleCount = world.obstacles.length;
     }
     if (_lootCount != world.loot.length) {
