@@ -1,65 +1,74 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import '../engine/math3d.dart';
+import '../engine/fixed_pool.dart';
 
 class Particle {
-  Particle(this.position, this.velocity, this.color, this.life, this.size);
-  Vec3 position, velocity;
-  final Color color;
-  double life;
-  final double size;
+  final PooledVec3 position = PooledVec3(), velocity = PooledVec3();
+  Color color = const Color(0xffffffff);
+  double life = 0, size = 0;
 }
 
 class DamageNumber {
-  DamageNumber(this.position, this.amount, this.color);
-  Vec3 position;
-  final int amount;
-  final Color color;
-  double life = .85;
+  final PooledVec3 position = PooledVec3();
+  int amount = 0;
+  Color color = const Color(0xffffffff);
+  double life = 0;
 }
 
 class Effects {
-  final List<Particle> particles = [];
-  final List<DamageNumber> numbers = [];
+  final particles = FixedPool<Particle>(64, (_) => Particle());
+  final numbers = FixedPool<DamageNumber>(20, (_) => DamageNumber());
   final math.Random _random = math.Random(7);
   void burst(Vec3 origin, Color color, {int count = 10, double force = 3}) {
-    for (var i = 0; i < count && particles.length < 64; i++) {
-      particles.add(Particle(
-          origin,
-          Vec3(
-              (_random.nextDouble() - .5) * force,
-              _random.nextDouble() * force,
-              (_random.nextDouble() - .5) * force),
-          color,
-          .3 + _random.nextDouble() * .5,
-          .035 + _random.nextDouble() * .07));
+    for (var i = 0; i < count; i++) {
+      final p = particles.acquire();
+      if (p == null) return;
+      p.position.copy(origin);
+      p.velocity.set((_random.nextDouble() - .5) * force,
+          _random.nextDouble() * force, (_random.nextDouble() - .5) * force);
+      p.color = color;
+      p.life = .3 + _random.nextDouble() * .5;
+      p.size = .035 + _random.nextDouble() * .07;
     }
   }
 
-  void damage(Vec3 p, int amount,
+  void damage(Vec3 position, int amount,
       {bool shield = false, bool critical = false}) {
-    if (numbers.length >= 20) numbers.removeAt(0);
-    numbers.add(DamageNumber(
-        p,
-        amount,
-        critical
-            ? const Color(0xFFFFDF6B)
-            : shield
-                ? const Color(0xFF7C9CA8)
-                : const Color(0xFFFFFFFF)));
+    if (numbers.length == numbers.capacity) numbers.removeAt(0);
+    final n = numbers.acquire()!;
+    n.position.copy(position);
+    n.amount = amount;
+    n.life = .85;
+    n.color = critical
+        ? const Color(0xffffdf6b)
+        : shield
+            ? const Color(0xff6cbbef)
+            : const Color(0xffffffff);
   }
 
   void update(double dt) {
-    for (final p in particles) {
+    for (var i = particles.length - 1; i >= 0; i--) {
+      final p = particles[i];
       p.life -= dt;
-      p.velocity = p.velocity + Vec3(0, -5 * dt, 0);
-      p.position = p.position + p.velocity * dt;
+      if (p.life <= 0) {
+        particles.removeAt(i);
+        continue;
+      }
+      final v = p.velocity;
+      v.set(v.x, v.y - 5 * dt, v.z);
+      final x = p.position;
+      x.set(x.x + v.x * dt, x.y + v.y * dt, x.z + v.z * dt);
     }
-    particles.removeWhere((p) => p.life <= 0);
-    for (final n in numbers) {
+    for (var i = numbers.length - 1; i >= 0; i--) {
+      final n = numbers[i];
       n.life -= dt;
-      n.position = n.position + Vec3(0, dt * 1.2, 0);
+      if (n.life <= 0) {
+        numbers.removeAt(i);
+        continue;
+      }
+      final p = n.position;
+      p.set(p.x, p.y + dt * 1.2, p.z);
     }
-    numbers.removeWhere((n) => n.life <= 0);
   }
 }

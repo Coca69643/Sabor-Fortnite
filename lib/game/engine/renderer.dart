@@ -1,424 +1,401 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-
 import '../controllers/game_controller.dart';
 import '../entities/entities.dart';
-import '../../core/profile/player_profile.dart';
-import 'world.dart';
+import '../animation/buffered_actor.dart';
 import 'camera.dart';
+import 'culling.dart';
+import 'frame_buffers.dart';
+import 'island_pois.dart';
 import 'math3d.dart';
 import 'mesh.dart';
-import 'island_pois.dart';
-import 'render_layers.dart';
+import 'mesh_buffer.dart';
 import 'render_resources.dart';
+import 'terrain_chunks.dart';
+import 'world.dart';
 
-class _ProjectedFace {
-  const _ProjectedFace(
-      this.points, this.uv, this.depth, this.color, this.material);
-  final List<Offset> uv;
-  final SurfaceMaterial material;
-  final List<Offset> points;
-  final double depth;
-  final Color color;
+class _StaticItem {
+  _StaticItem(this.mesh, this.low);
+  final MeshBuffer mesh, low;
 }
 
-/// CPU-projected, UV-textured meshes with Flutter runtime fragment effects, into Flutter's GPU-backed Canvas.
-/// Static world geometry is cached; near-plane clipping prevents exploding
-/// polygons. Painter's algorithm is deliberately used instead of a z-buffer.
+/// Allocation-bounded numeric renderer. Geometry/UVs/normals/lighting, actor
+/// bones, clipping, sorting and upload staging are persistent TypedData.
+/// Flutter's immutable Vertices submission and framework paint are NOT zero-GC.
 class WorldRenderer extends CustomPainter {
   WorldRenderer(this.game, {this.resources})
       : super(
             repaint: resources == null
                 ? game
                 : Listenable.merge([game, resources])) {
-    _terrain = _makeTerrain();
+    _synchronize();
+    for (var i = 0; i < 8; i++) {
+      final actor = i == 0 ? game.world.player : game.world.bots[i - 1];
+      _actors.add(BufferedActor(actor));
+      _lowActors.add(BufferedActor(actor, low: true));
+    }
+    _scenery =
+        MeshBuffer.compile(IslandPois.scenery(0, GameWorld.terrainHeight));
+    _water = MeshBuffer.compile(_waterFaces(), doubleSided: true);
+    _storm = MeshBuffer.compile(_stormFaces(), doubleSided: true);
+    for (var t = 0; t < _water.count * 3; t++) {
+      _water.colors[t] = 0xffffffff;
+    }
+    for (var t = 0; t < _storm.count * 3; t++) {
+      _storm.colors[t] = 0xffffffff;
+    }
+    for (var color = 0; color < 3; color++) {
+      for (var digit = 0; digit < 10; digit++) {
+        _digits.add(TextPainter(
+            text: TextSpan(
+                text: '$digit',
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: color == 0
+                        ? Colors.white
+                        : color == 1
+                            ? const Color(0xff6cbbef)
+                            : const Color(0xffffdf6b))),
+            textDirection: TextDirection.ltr)
+          ..layout());
+      }
+    }
+    // Events may compile a newly built piece, never during CustomPainter.paint.
+    game.addListener(_synchronize);
   }
   final GameController game;
   final RenderResources? resources;
-  late final List<Face3> _terrain;
-  final Map<Object, List<Face3>> _staticMeshes = {};
-  final Paint _paint = Paint()..isAntiAlias = false;
-  static const near = 0.18;
-
-  List<Face3> _makeTerrain() {
-    final faces = <Face3>[];
-    final random = math.Random(4);
-    const step = GameWorld.terrainCell;
-    for (var x = -90.0; x < 90; x += step) {
-      for (var z = -90.0; z < 90; z += step) {
-        Vec3 vertex(double dx, double dz) =>
-            Vec3(x + dx, GameWorld.terrainHeight(x + dx, z + dz), z + dz);
-        final color = Meshes.shade(
-            const Color(0xFF829B59), .94 + random.nextDouble() * .08);
-        final trail = ((x + 27).abs() < 3 && z > -5 && z < 30) ||
-            ((z - 12).abs() < 3 && x > -40 && x < 8);
-        final material = trail ? SurfaceMaterial.dirt : SurfaceMaterial.grass;
-        final tint = trail ? const Color(0xFFCEB38B) : color;
-        faces.add(Face3([vertex(0, 0), vertex(step, 0), vertex(0, step)], tint,
-            material: material));
-        faces.add(Face3(
-            [vertex(step, step), vertex(0, step), vertex(step, 0)], tint,
-            material: material));
-      }
+  static const near = CullPipeline.near;
+  final CullPipeline culling = CullPipeline();
+  final FrameBuffers buffers = FrameBuffers();
+  final UploadPage upload = UploadPage();
+  final TerrainChunks terrain = TerrainChunks();
+  final Map<Obstacle, _StaticItem> _static = {};
+  final Map<Loot, MeshBuffer> _loot = {};
+  final List<BufferedActor> _actors = [], _lowActors = [];
+  final List<TextPainter> _digits = [];
+  late final MeshBuffer _scenery, _water, _storm;
+  final List<MeshBuffer?> _jobs = List<MeshBuffer?>.filled(768, null);
+  final Float64List _jobDepth = Float64List(768),
+      _jobX = Float64List(768),
+      _jobY = Float64List(768),
+      _jobZ = Float64List(768);
+  final Uint16List _order = Uint16List(768);
+  int _jobCount = 0, _obstacleCount = -1, _lootCount = -1;
+  final ui.Paint _paint = ui.Paint()..isAntiAlias = false;
+  final ui.Paint _skyPaint = ui.Paint();
+  final ui.Path _line = ui.Path();
+  Size _size = Size.zero;
+  final Stopwatch _watch = Stopwatch();
+  final Float64List cpuMicros = Float64List(240);
+  int frames = 0, visibleChunks = 0, lodTriangles = 0;
+  void dispose() {
+    game.removeListener(_synchronize);
+    for (var i = 0; i < _digits.length; i++) {
+      _digits[i].dispose();
     }
-    for (var i = 0; i < 24; i++) {
-      final angle = i * math.pi * 2 / 24;
-      faces.addAll(
-        Meshes.cone(
-          Vec3(math.sin(angle) * 115, -1, math.cos(angle) * 115),
-          22,
-          12 + random.nextDouble() * 19,
-          const Color(0xFF9DAF83),
-          sides: 5,
-        ),
-      );
+  }
+
+  void _synchronize() {
+    final world = game.world;
+    if (_obstacleCount != world.obstacles.length) {
+      _static.removeWhere((o, _) => !world.obstacles.contains(o));
+      for (var i = 0; i < world.obstacles.length; i++) {
+        final o = world.obstacles[i];
+        if (!_static.containsKey(o)) {
+          _static[o] = _StaticItem(MeshBuffer.compile(Meshes.obstacle(o)),
+              MeshBuffer.compile(Meshes.obstacle(o, low: true)));
+        }
+      }
+      _obstacleCount = world.obstacles.length;
+    }
+    if (_lootCount != world.loot.length) {
+      for (var i = 0; i < world.loot.length; i++) {
+        final loot = world.loot[i];
+        if (_loot.containsKey(loot)) continue;
+        final color = Meshes.rarityColor(loot.rarity);
+        _loot[loot] = MeshBuffer.compile(loot.kind == LootKind.chest
+            ? [
+                ...Meshes.armor(
+                    Vec3.zero, 1.1, .55, .8, const Color(0xff96704a)),
+                ...Meshes.ellipsoid(
+                    const Vec3(0, .6, 0), const Vec3(.58, .25, .44), color,
+                    sides: 6, rings: 2),
+                ...Meshes.box(
+                    const Vec3(0, .28, .42), const Vec3(.15, .2, .05), color)
+              ]
+            : Meshes.ellipsoid(const Vec3(0, .4, 0), const Vec3(.3, .4, .3),
+                Meshes.lootColor(loot.kind),
+                sides: 5, rings: 2));
+      }
+      _lootCount = world.loot.length;
+    }
+  }
+
+  List<Face3> _waterFaces() {
+    final faces = IslandPois.water(0);
+    for (var i = 0; i < 64; i++) {
+      final a = i * math.pi / 32, b = (i + 1) * math.pi / 32;
+      faces.add(Face3([
+        Vec3(math.sin(a) * 77, -2, math.cos(a) * 77),
+        Vec3(math.sin(b) * 77, -2, math.cos(b) * 77),
+        Vec3(math.sin(b) * 220, -2, math.cos(b) * 220),
+        Vec3(math.sin(a) * 220, -2, math.cos(a) * 220)
+      ], Colors.white, material: SurfaceMaterial.water));
     }
     return faces;
+  }
+
+  List<Face3> _stormFaces() {
+    final faces = <Face3>[];
+    for (var i = 0; i < 48; i++) {
+      final a = i * math.pi / 24, b = (i + 1) * math.pi / 24;
+      faces.add(Face3([
+        Vec3(math.sin(a), 0, math.cos(a)),
+        Vec3(math.sin(b), 0, math.cos(b)),
+        Vec3(math.sin(b), 24, math.cos(b)),
+        Vec3(math.sin(a), 24, math.cos(a))
+      ], Colors.white, material: SurfaceMaterial.storm));
+    }
+    return faces;
+  }
+
+  void _job(MeshBuffer mesh, double depth,
+      {double dx = 0, double dy = 0, double dz = 0}) {
+    if (_jobCount == _jobs.length) return;
+    final i = _jobCount++;
+    _jobs[i] = mesh;
+    _jobDepth[i] = depth;
+    _jobX[i] = dx;
+    _jobY[i] = dy;
+    _jobZ[i] = dz;
+    _order[i] = i;
+  }
+
+  void _sortJobs() {
+    // At most a few hundred entities; in-place insertion sort is stable and
+    // nearly sorted for chunks, with no comparator closure/list allocation.
+    for (var i = 1; i < _jobCount; i++) {
+      final value = _order[i], depth = _jobDepth[value];
+      var j = i - 1;
+      while (j >= 0 && _jobDepth[_order[j]] < depth) {
+        _order[j + 1] = _order[j];
+        j--;
+      }
+      _order[j + 1] = value;
+    }
+  }
+
+  void _drawJobs(Canvas canvas, Size size, double focal) {
+    _sortJobs();
+    for (var i = 0; i < _jobCount; i++) {
+      final j = _order[i];
+      buffers.reset();
+      buffers.project(_jobs[j]!, culling, size.width, size.height, focal,
+          dx: _jobX[j], dy: _jobY[j], dz: _jobZ[j]);
+      upload.draw(buffers, canvas, resources);
+      _jobs[j] = null;
+    }
+    _jobCount = 0;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final sky = Rect.fromLTWH(0, 0, size.width, size.height);
-    _paint.color = Colors.white;
-    _paint.shader = const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFF83C4E5), Color(0xFFF3E4BB)],
-    ).createShader(sky);
-    resources?.prepare(
-        size, game.world.elapsed, game.camera, game.world.stormRadius);
-    _paint.shader = resources?.effects['sky'] ?? _paint.shader;
-    canvas.drawRect(sky, _paint);
-    _paint.shader = null;
-    // Stylized atmospheric cloud banks; horizontal parallax follows yaw.
-    _paint.color = const Color(0x45EDF8FF);
-    for (var i = 0; i < 7; i++) {
-      final x = ((i * size.width / 3 - game.camera.yaw * size.width * .35) %
-              (size.width + 260)) -
-          130;
-      final y = size.height * (.12 + (i % 3) * .07);
-      canvas.drawOval(
-          Rect.fromCenter(center: Offset(x, y), width: 150, height: 25),
-          _paint);
-      canvas.drawOval(
-          Rect.fromCenter(
-              center: Offset(x + 28, y - 12), width: 70, height: 35),
-          _paint);
-    }
-    final camera = game.camera;
+    _watch
+      ..reset()
+      ..start();
+    final world = game.world, camera = game.camera;
     final focal = size.height * camera.focalScale;
-    final distanceLimit = switch (game.settings.quality) {
-      GraphicsQuality.low => 48.0,
-      GraphicsQuality.medium => 70.0,
-      GraphicsQuality.high => 87.0
-    };
-    final layers = RenderLayers()..ground.addAll(_terrain);
-    final meshes = <Face3>[];
-    void submit(Vec3 anchor) {
-      if (meshes.isNotEmpty) {
-        layers.entities.add(SceneEntity(anchor, List.of(meshes)));
-        meshes.clear();
-      }
+    culling.prepare(camera, size.width, size.height);
+    upload.drawCalls = 0;
+    final level = game.quality.level(game.settings.quality),
+        far = game.quality.distance(game.settings.quality);
+    if (_size != size) {
+      _size = size;
+      _skyPaint.shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xff83c4e5), Color(0xfff3e4bb)])
+          .createShader(Offset.zero & size);
     }
-
-    final world = game.world;
-    _staticMeshes.removeWhere((key, _) => !world.obstacles.contains(key));
-    layers.ground.addAll(IslandPois.water(world.elapsed));
-    meshes.addAll(IslandPois.scenery(world.elapsed, GameWorld.terrainHeight));
-    submit(IslandPois.tower);
-    for (final o in world.obstacles) {
-      if (horizontalDistance(o.position, camera.position) > distanceLimit) {
+    resources?.prepare(size, world.elapsed, camera, world.stormRadius);
+    _paint
+      ..shader = resources?.effects['sky']
+      ..color = Colors.white;
+    canvas.drawPaint(_paint.shader == null ? _skyPaint : _paint);
+    // Absolute ground pass; never mixed into the actor/entity sort.
+    visibleChunks = 0;
+    lodTriangles = 0;
+    for (var i = 0; i < terrain.chunks.length; i++) {
+      final chunk = terrain.chunks[i];
+      final y = GameWorld.terrainHeight(chunk.centerX, chunk.centerZ);
+      if (!culling.sphere(chunk.centerX, y, chunk.centerZ, 22, far + 16))
         continue;
-      }
-      final cached = _staticMeshes.putIfAbsent(o, () => Meshes.obstacle(o));
+      final dx = chunk.centerX - camera.position.x,
+          dz = chunk.centerZ - camera.position.z;
+      final distance = math.sqrt(dx * dx + dz * dz);
+      // Full canonical collision mesh in interaction range on every preset.
+      final lod = distance < 30
+          ? 0
+          : distance < 52
+              ? math.max(0, level - 1)
+              : level;
+      final mesh = chunk.levels[lod];
+      visibleChunks++;
+      lodTriangles += mesh.count;
+      _job(mesh, culling.depth(mesh.cx, mesh.cy, mesh.cz));
+    }
+    _drawJobs(canvas, size, focal);
+    buffers.reset();
+    buffers.project(_water, culling, size.width, size.height, focal);
+    upload.draw(buffers, canvas, resources);
+    // Stage 1 sphere/frustum -> stage 3 distance/LOD -> stage 2 backface per mesh,
+    // before projection and depth sorting. Avoid generating hidden actor poses.
+    for (var i = 0; i < world.obstacles.length; i++) {
+      final o = world.obstacles[i], entry = _static[o];
+      if (entry == null) continue;
+      final mesh = entry.mesh;
+      if (!culling.sphere(mesh.cx, mesh.cy, mesh.cz, mesh.radius, far))
+        continue;
+      final d = culling.depth(mesh.cx, mesh.cy, mesh.cz);
       final shake = game.structureShake(o);
-      if (shake > 0) {
-        final offset = Vec3(math.sin(game.world.elapsed * 90) * shake * .12, 0,
-            math.cos(game.world.elapsed * 70) * shake * .08);
-        meshes.addAll(cached.map((f) => Face3(
-            f.vertices.map((v) => v + offset).toList(growable: false), f.color,
-            uv: f.textureUV, material: f.material)));
-      } else {
-        meshes.addAll(cached);
-      }
-      submit(o.center);
+      _job(d > 32 && level > 0 ? entry.low : mesh, d,
+          dx: math.sin(world.elapsed * 90) * shake * .12,
+          dz: math.cos(world.elapsed * 70) * shake * .08);
     }
-
-    meshes.addAll(
-      Meshes.actor(
-        world.player,
-        time: world.elapsed,
-        moving: game.movement.distance > 0.1,
-      ),
-    );
-    submit(world.player.position + const Vec3(0, 1, 0));
-    for (final bot in world.bots) {
-      if ((!bot.alive && bot.dissolve >= 1) ||
-          horizontalDistance(bot.position, camera.position) > distanceLimit) {
-        continue;
-      }
-
-      meshes.addAll(
-        Meshes.actor(
-          bot,
-          enemy: true,
-          time: world.elapsed + bot.id,
-          moving: true,
-        ),
-      );
-      submit(bot.position + const Vec3(0, 1, 0));
+    if (culling.sphere(
+        _scenery.cx, _scenery.cy, _scenery.cz, _scenery.radius, far))
+      _job(_scenery, culling.depth(_scenery.cx, _scenery.cy, _scenery.cz));
+    for (var i = 0; i < 8; i++) {
+      final actor = i == 0 ? world.player : world.bots[i - 1];
+      if (!actor.alive && actor.dissolve >= 1) continue;
+      final radius = actor.gliding ? 4.5 : 1.7;
+      if (!culling.sphere(actor.position.x, actor.position.y + 1,
+          actor.position.z, radius, far)) continue;
+      final depth = culling.depth(
+          actor.position.x, actor.position.y + 1, actor.position.z);
+      final model = depth > 24 && level > 0 ? _lowActors[i] : _actors[i];
+      model.update(actor);
+      _job(model.output, depth);
     }
-    for (final loot in world.loot) {
-      if (horizontalDistance(loot.position, camera.position) >
-          distanceLimit * .8) {
-        continue;
-      }
+    for (var i = 0; i < world.loot.length; i++) {
+      final loot = world.loot[i];
       if (loot.collected &&
-          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) {
-        continue;
-      }
-
-      final weapon =
-          loot.kind == LootKind.weapon || loot.kind == LootKind.chest;
-      final color = weapon
-          ? Meshes.rarityColor(loot.rarity)
-          : Meshes.lootColor(loot.kind);
-      final base =
-          loot.position + Vec3(0, .35 + math.sin(world.elapsed * 2.5) * .08, 0);
-      if (loot.kind == LootKind.chest) {
-        meshes.addAll(
-            Meshes.armor(loot.position, 1.1, .55, .8, const Color(0xFF96704A)));
-        final open = loot.collected
-            ? ((world.elapsed - loot.openedAt) * 2).clamp(0.0, 1.0).toDouble()
-            : 0.0;
-        meshes.addAll(Meshes.ellipsoid(
-            loot.position + Vec3(0, .6 + open * .5, -open * .25),
-            const Vec3(.58, .25, .44),
-            color,
-            sides: 6,
-            rings: 2));
-        meshes.addAll(Meshes.box(loot.position + const Vec3(0, .28, .42),
-            const Vec3(.15, .2, .05), color));
-      } else if (loot.kind == LootKind.weapon) {
-        meshes.addAll(Meshes.box(base, const Vec3(.18, .2, 1), color,
-            yaw: world.elapsed * .5));
-        meshes.addAll(Meshes.box(base + const Vec3(0, -.15, 0),
-            const Vec3(.12, .2, .18), const Color(0xFF293954)));
-      } else {
-        meshes.addAll(Meshes.ellipsoid(base, const Vec3(.3, .4, .3), color,
-            sides: 5, rings: 2));
-      }
-      submit(loot.position);
-    }
-    for (final pellet in game.projectiles) {
-      meshes.addAll(Meshes.box(pellet.position, const Vec3(.045, .045, .18),
-          const Color(0xFFE6C982)));
-      submit(pellet.position);
+          (loot.openedAt < 0 || world.elapsed - loot.openedAt > 1.2)) continue;
+      final p = loot.position;
+      if (!culling.sphere(p.x, p.y + .5, p.z, 1.2, far * .8)) continue;
+      final mesh = _loot[loot];
+      if (mesh == null) continue;
+      _job(mesh, culling.depth(p.x, p.y, p.z),
+          dx: p.x,
+          dy: p.y + (loot.collected ? (world.elapsed - loot.openedAt) * .3 : 0),
+          dz: p.z);
     }
     if (game.building) {
-      meshes.addAll(
-        Meshes.obstacle(
-          game.buildPreview,
-          overrideColor: game.canBuild && game.validBuild
-              ? const Color(0x8875BFFF)
-              : const Color(0x99FF635F),
-        ),
-      );
+      // Cached preview is rewritten only when input/grid selection changes by
+      // the simulation; no procedural mesh construction inside paint.
+      final preview = game.previewMesh;
+      if (preview != null)
+        _job(preview, culling.depth(preview.cx, preview.cy, preview.cz));
     }
-    if (game.building) submit(game.buildPreview.center);
-    // Animated energy boundary; screen rays reconstruct cylindrical world coordinates.
-    final r = world.stormRadius;
-    for (var i = 0; i < 48; i++) {
-      final a = i * math.pi * 2 / 48;
-      final b = (i + 1) * math.pi * 2 / 48;
-      final p = Vec3(
-          math.sin(a) * r,
-          GameWorld.terrainHeight(math.sin(a) * r, math.cos(a) * r),
-          math.cos(a) * r);
-      final q = Vec3(
-          math.sin(b) * r,
-          GameWorld.terrainHeight(math.sin(b) * r, math.cos(b) * r),
-          math.cos(b) * r);
-      meshes.add(
-        Face3([
-          p,
-          q,
-          q + const Vec3(0, 20, 0),
-          p + const Vec3(0, 20, 0),
-        ], const Color(0xFFFFFFFF), material: SurfaceMaterial.storm),
-      );
-    }
-    submit(Vec3.zero);
-    // Strict compositing contract: sky -> ALL terrain/water -> whole entities.
-    // Ground is never depth-sorted together with players, bots or buildings.
-    for (final pass in layers.paintPasses(camera)) {
-      _drawFaces(canvas, pass, camera, size, focal);
-    }
-    _paint.isAntiAlias = true;
-    for (final tracer in world.tracers) {
-      var start = camera.toView(tracer.start);
-      var end = camera.toView(tracer.end);
-      if (start.z < near && end.z < near) continue;
-      if (start.z < near) start = _intersection(start, end);
-      if (end.z < near) end = _intersection(end, start);
-      _paint
-        ..color =
-            tracer.enemy ? const Color(0xFFFF8E7E) : const Color(0xFFFFEEA4)
-        ..strokeWidth = tracer.enemy ? 1.6 : 2.5;
-      canvas.drawLine(
-        _screen(start, size, focal),
-        _screen(end, size, focal),
-        _paint,
-      );
-    }
-    for (final p in game.effects.particles) {
-      final v = camera.toView(p.position);
-      if (v.z < near || v.z > distanceLimit) continue;
-      _paint.color =
-          p.color.withValues(alpha: p.life.clamp(0.0, .8).toDouble());
-      canvas.drawCircle(_screen(v, size, focal),
-          (p.size * focal / v.z).clamp(.5, 8.0).toDouble(), _paint);
-    }
-    for (final n in game.effects.numbers) {
-      final v = camera.toView(n.position);
-      if (v.z < near) continue;
-      final text = TextPainter(
-          text: TextSpan(
-              text: '${n.amount}',
-              style: TextStyle(
-                color: n.color
-                    .withValues(alpha: (n.life * 2).clamp(0.0, 1.0).toDouble()),
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              )),
-          textDirection: TextDirection.ltr)
-        ..layout();
-      text.paint(canvas, _screen(v, size, focal) - Offset(text.width / 2, 0));
-    }
-    _paint.isAntiAlias = false;
-    if (game.outsideStorm) {
-      _paint.color = const Color(0x228F9C96);
-      canvas.drawRect(sky, _paint);
-    }
-  }
-
-  void _drawFaces(Canvas canvas, List<Face3> meshes, GameCamera camera,
-      Size size, double focal) {
-    final faces = <_ProjectedFace>[];
-    for (final face in meshes) {
-      _project(face, camera, size, focal, faces);
-    }
-    faces.sort((a, b) => b.depth.compareTo(a.depth));
-    // Preserve painter order. Only consecutive compatible materials batch;
-    // never reorder transparent geometry just to reduce draw calls.
-    final positions = <Offset>[], uv = <Offset>[];
-    final colors = <Color>[];
-    SurfaceMaterial? active;
-    void flush() {
-      if (positions.isEmpty || active == null) return;
-      _paint
-        ..shader = resources?.shader(active)
-        ..color = Colors.white
-        ..filterQuality = FilterQuality.low;
-      final vertices = ui.Vertices(ui.VertexMode.triangles, positions,
-          textureCoordinates: uv, colors: colors);
-      canvas.drawVertices(vertices, BlendMode.modulate, _paint);
-      vertices.dispose();
-      positions.clear();
-      uv.clear();
-      colors.clear();
-    }
-
-    for (final face in faces) {
-      if (active != face.material || positions.length > 6000) flush();
-      active = face.material;
-      final texture = resources?.images[active];
-      final tile = texture?.width.toDouble() ?? 128.0;
-      for (var i = 1; i < face.points.length - 1; i++) {
-        for (final j in [0, i, i + 1]) {
-          positions.add(face.points[j]);
-          uv.add(face.uv[j] * tile);
-          final effect = face.material == SurfaceMaterial.water ||
-              face.material == SurfaceMaterial.storm;
-          colors.add(effect
-              ? resources?.shader(face.material) != null
-                  ? Colors.white
-                  : face.material == SurfaceMaterial.water
-                      ? const Color(0xDD719DA1)
-                      : const Color(0x388D9B9B)
-              : face.color);
-        }
-      }
-    }
-    flush();
+    _drawJobs(canvas, size, focal);
+    // Energy is translucent and intentionally drawn before feedback/HUD.
+    final radius = world.stormRadius;
+    buffers.reset();
+    buffers.project(_storm, culling, size.width, size.height, focal,
+        scale: radius);
+    upload.draw(buffers, canvas, resources);
     _paint.shader = null;
+    _feedback(canvas, size, camera, focal, far);
+    _watch.stop();
+    cpuMicros[frames % cpuMicros.length] =
+        _watch.elapsedMicroseconds.toDouble();
+    frames++;
   }
 
-  Offset _screen(Vec3 p, Size size, double focal) => Offset(
-        size.width / 2 + p.x * focal / p.z,
-        size.height / 2 - p.y * focal / p.z,
-      );
-
-  Vec3 _intersection(Vec3 a, Vec3 b) =>
-      a + (b - a) * ((near - a.z) / (b.z - a.z));
-
-  void _project(
-    Face3 face,
-    GameCamera camera,
-    Size size,
-    double focal,
-    List<_ProjectedFace> result,
-  ) {
-    final vertices = face.vertices.map(camera.toView).toList(growable: false);
-    final clipped = <Vec3>[];
-    final clippedUV = <Offset>[];
-    final sourceUV = face.textureUV;
-    for (var i = 0; i < vertices.length; i++) {
-      final a = vertices[i];
-      final b = vertices[(i + 1) % vertices.length];
-      if (a.z >= near) {
-        clipped.add(a);
-        clippedUV.add(sourceUV[i]);
-      }
-      if ((a.z >= near) != (b.z >= near)) {
-        final t = (near - a.z) / (b.z - a.z);
-        clipped.add(_intersection(a, b));
-        clippedUV.add(
-            Offset.lerp(sourceUV[i], sourceUV[(i + 1) % vertices.length], t)!);
-      }
+  void _feedback(
+      Canvas canvas, Size size, GameCamera camera, double focal, double far) {
+    for (var i = 0; i < game.effects.particles.length; i++) {
+      final p = game.effects.particles[i], v = p.position;
+      if (!culling.sphere(v.x, v.y, v.z, .1, far * .6)) continue;
+      final dx = v.x - culling.x, dy = v.y - culling.y, dz = v.z - culling.z;
+      final z =
+          dy * culling.sp + (dx * culling.sy + dz * culling.cy) * culling.cp;
+      if (z < near) continue;
+      final x =
+          size.width * .5 + (dx * culling.cy - dz * culling.sy) * focal / z;
+      final y = size.height * .5 -
+          (dy * culling.cp - (dx * culling.sy + dz * culling.cy) * culling.sp) *
+              focal /
+              z;
+      _paint.color = p.color;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.drawCircle(
+          Offset.zero, (p.size * focal / z).clamp(.5, 7.0), _paint);
+      canvas.restore();
     }
-    if (clipped.length < 3) return;
-    final points =
-        clipped.map((v) => _screen(v, size, focal)).toList(growable: false);
-    if (points.every((p) => p.dx < 0) ||
-        points.every((p) => p.dx > size.width) ||
-        points.every((p) => p.dy < 0) ||
-        points.every((p) => p.dy > size.height)) {
-      return;
-    }
-    final depth =
-        clipped.fold<double>(0, (sum, v) => sum + v.z) / clipped.length;
-    // Fog is applied only to opaque geometry; storm/preview retain translucency.
-    var color = face.color;
-    if (color.a == 1) {
-      if (face.vertices.length >= 3) {
-        final normal = (face.vertices[1] - face.vertices[0])
-                .cross(face.vertices[2] - face.vertices[0])
-                .normalized *
-            -1;
-        final light = const Vec3(-.4, .85, -.3).normalized;
-        color = Meshes.shade(color, .72 + math.max(0, normal.dot(light)) * .36);
+    for (var i = 0; i < game.effects.numbers.length; i++) {
+      final n = game.effects.numbers[i], p = n.position;
+      final dx = p.x - culling.x, dy = p.y - culling.y, dz = p.z - culling.z;
+      final vz = dx * culling.sy + dz * culling.cy,
+          z = dy * culling.sp + vz * culling.cp;
+      if (z < near) continue;
+      final color = n.color == const Color(0xffffffff)
+          ? 0
+          : n.color == const Color(0xff6cbbef)
+              ? 1
+              : 2;
+      var value = n.amount.clamp(0, 999);
+      var divisor = value >= 100
+          ? 100
+          : value >= 10
+              ? 10
+              : 1;
+      canvas.save();
+      canvas.translate(
+          size.width * .5 + (dx * culling.cy - dz * culling.sy) * focal / z - 8,
+          size.height * .5 - (dy * culling.cp - vz * culling.sp) * focal / z);
+      while (divisor > 0) {
+        final digit = value ~/ divisor;
+        _digits[color * 10 + digit].paint(canvas, Offset.zero);
+        canvas.translate(10, 0);
+        value %= divisor;
+        divisor ~/= 10;
       }
-      color = Color.lerp(
-        color,
-        const Color(0xFFDDD9BC),
-        ((depth - 35) / 140).clamp(0.0, 0.65).toDouble(),
-      )!;
+      canvas.restore();
     }
-    result.add(_ProjectedFace(points, clippedUV, depth, color, face.material));
+    _paint
+      ..color = const Color(0xffe4c783)
+      ..strokeWidth = 1.6;
+    _line.reset();
+    for (var i = 0; i < game.world.tracers.length; i++) {
+      final t = game.world.tracers[i];
+      final ax = t.start.x - culling.x,
+          ay = t.start.y - culling.y,
+          az = t.start.z - culling.z;
+      final bx = t.end.x - culling.x,
+          by = t.end.y - culling.y,
+          bz = t.end.z - culling.z;
+      final av = ax * culling.sy + az * culling.cy,
+          bv = bx * culling.sy + bz * culling.cy;
+      final za = ay * culling.sp + av * culling.cp,
+          zb = by * culling.sp + bv * culling.cp;
+      if (za < near || zb < near) continue;
+      _line.moveTo(
+          size.width * .5 + (ax * culling.cy - az * culling.sy) * focal / za,
+          size.height * .5 - (ay * culling.cp - av * culling.sp) * focal / za);
+      _line.lineTo(
+          size.width * .5 + (bx * culling.cy - bz * culling.sy) * focal / zb,
+          size.height * .5 - (by * culling.cp - bv * culling.sp) * focal / zb);
+    }
+    _paint.style = PaintingStyle.stroke;
+    canvas.drawPath(_line, _paint);
+    _paint.style = PaintingStyle.fill;
   }
 
   @override

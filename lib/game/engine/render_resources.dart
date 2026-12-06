@@ -12,7 +12,8 @@ enum SurfaceMaterial {
   fabric,
   skin,
   water,
-  storm
+  storm,
+  terrain
 }
 
 /// Shared, asynchronously warmed GPU resources; no asset IO inside paint().
@@ -25,7 +26,9 @@ class RenderResources extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      for (final material in SurfaceMaterial.values.take(7)) {
+      for (var i = 0; i < 8; i++) {
+        final material =
+            i == 7 ? SurfaceMaterial.terrain : SurfaceMaterial.values[i];
         final bytes =
             await rootBundle.load('assets/textures/${material.name}.png');
         final codec = await ui.instantiateImageCodec(
@@ -63,30 +66,29 @@ class RenderResources extends ChangeNotifier {
   void prepare(ui.Size size, double time, GameCamera camera, double radius) {
     final sky = effects['sky'];
     if (sky != null) {
-      final values = [size.width, size.height, time, camera.yaw, camera.pitch];
-      for (var i = 0; i < values.length; i++) {
-        sky.setFloat(i, values[i]);
-      }
+      sky.setFloat(0, size.width);
+      sky.setFloat(1, size.height);
+      sky.setFloat(2, time);
+      sky.setFloat(3, camera.yaw);
+      sky.setFloat(4, camera.pitch);
     }
-    for (final name in ['water', 'storm']) {
-      final shader = effects[name];
-      if (shader == null) continue;
-      final values = [
-        size.width,
-        size.height,
-        time,
-        camera.position.x,
-        camera.position.y,
-        camera.position.z,
-        camera.yaw,
-        camera.pitch,
-        camera.focalScale,
-        if (name == 'storm') radius
-      ];
-      for (var i = 0; i < values.length; i++) {
-        shader.setFloat(i, values[i]);
-      }
-    }
+    _surface(effects['water'], size, time, camera, radius, false);
+    _surface(effects['storm'], size, time, camera, radius, true);
+  }
+
+  void _surface(ui.FragmentShader? shader, ui.Size size, double time,
+      GameCamera camera, double radius, bool storm) {
+    if (shader == null) return;
+    shader.setFloat(0, size.width);
+    shader.setFloat(1, size.height);
+    shader.setFloat(2, time);
+    shader.setFloat(3, camera.position.x);
+    shader.setFloat(4, camera.position.y);
+    shader.setFloat(5, camera.position.z);
+    shader.setFloat(6, camera.yaw);
+    shader.setFloat(7, camera.pitch);
+    shader.setFloat(8, camera.focalScale);
+    if (storm) shader.setFloat(9, radius);
   }
 
   ui.Shader? shader(SurfaceMaterial material) => switch (material) {

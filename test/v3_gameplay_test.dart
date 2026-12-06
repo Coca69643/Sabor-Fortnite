@@ -121,7 +121,7 @@ void main() {
       final p = center + Vec3(0, y, z);
       y = game.world.floorAt(p, y);
     }
-    expect(y, closeTo(3.4, .02));
+    expect(y, closeTo(3.4 + GameWorld.terrainHeight(center.x, center.z), .02));
   });
   test('bots seek nearby loot and damage provokes a defensive wall', () {
     clearArena();
@@ -168,7 +168,8 @@ void main() {
     game.movement = const Offset(0, -1);
     tick(1.3);
     expect(game.world.player.position.z, greaterThan(center.z - 2));
-    expect(game.world.player.position.y, closeTo(3.4, .02));
+    expect(game.world.player.position.y,
+        closeTo(3.4 + GameWorld.terrainHeight(center.x, center.z), .02));
     expect(game.world.player.grounded, isTrue);
   });
   test('body hit stays white and counts only effective damage', () {

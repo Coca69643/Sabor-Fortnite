@@ -192,14 +192,14 @@ void main() {
     expect(fsm.state, BotState.openChest);
   });
   testWidgets(
-      'all bundled PNGs and three compiled GLSL effects load and render',
+      'all eight bundled PNGs and three compiled GLSL effects load and render',
       (tester) async {
     await tester.runAsync(() async {
       final resources = RenderResources();
       await resources.load();
       expect(resources.failure, isNull);
       expect(resources.ready, isTrue);
-      expect(resources.images.length, 7);
+      expect(resources.images.length, 8);
       expect(resources.effects.length, 3);
       final game = GameController(aerialDrop: false);
       final recorder = ui.PictureRecorder();

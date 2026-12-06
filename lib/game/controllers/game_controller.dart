@@ -1,3 +1,7 @@
+import '../engine/quality_scaler.dart';
+import '../engine/mesh_buffer.dart';
+import '../engine/mesh.dart';
+import '../engine/fixed_pool.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
@@ -65,7 +69,35 @@ class GameController extends ChangeNotifier {
   double damageDealt = 0;
   bool headshotMarker = false;
   final List<KillEvent> killFeed = [];
-  final List<Pellet> projectiles = [];
+  final projectiles = FixedPool<Pellet>(48, (_) => Pellet.pooled());
+  final quality = QualityScaler();
+  MeshBuffer? previewMesh;
+  double _accumulator = 0;
+  int simulationSteps = 0, droppedSteps = 0;
+  double _previewX = double.infinity, _previewZ = 0, _previewYaw = 0;
+  BuildKind? _previewKind;
+  MaterialKind? _previewMaterial;
+  void _preparePreview() {
+    if (!building) {
+      previewMesh = null;
+      return;
+    }
+    final p = buildPreview;
+    if (p.position.x != _previewX ||
+        p.position.z != _previewZ ||
+        p.yaw != _previewYaw ||
+        buildKind != _previewKind ||
+        material != _previewMaterial) {
+      _previewX = p.position.x;
+      _previewZ = p.position.z;
+      _previewYaw = p.yaw;
+      _previewKind = buildKind;
+      _previewMaterial = material;
+      previewMesh = MeshBuffer.compile(
+          Meshes.obstacle(p, overrideColor: const Color(0x8875bfff)));
+    }
+  }
+
   final Map<Obstacle, double> _structureHP = {}, _shakeUntil = {};
   double structureShake(Obstacle o) =>
       math.max(0, ((_shakeUntil[o] ?? 0) - world.elapsed) / .25);
@@ -315,8 +347,34 @@ class GameController extends ChangeNotifier {
   }
 
   void update(double delta) {
-    if (paused || phase != MatchPhase.playing) return;
-    final dt = delta.clamp(0.0, 1 / 30).toDouble();
+    if (paused ||
+        phase != MatchPhase.playing ||
+        !delta.isFinite ||
+        delta <= 0) {
+      _accumulator = 0;
+      return;
+    }
+    _accumulator += delta.clamp(0.0, .25);
+    var steps = 0;
+    while (_accumulator + 1e-10 >= 1 / 60 &&
+        steps < 5 &&
+        phase == MatchPhase.playing) {
+      _step(1 / 60);
+      _accumulator -= 1 / 60;
+      steps++;
+      simulationSteps++;
+    }
+    if (_accumulator >= 1 / 60) {
+      droppedSteps += (_accumulator * 60).floor();
+      _accumulator %= 1 / 60;
+    }
+    if (steps > 0) {
+      _preparePreview();
+      notifyListeners();
+    }
+  }
+
+  void _step(double dt) {
     world.elapsed += dt;
     if (audio != null) {
       audio!.enabled = settings.sound;
@@ -334,7 +392,11 @@ class GameController extends ChangeNotifier {
     damageFlash = math.max(0, damageFlash - dt);
     _messageRemaining -= dt;
     if (_messageRemaining <= 0) message = '';
-    world.tracers.removeWhere((t) => (t.remaining -= dt) <= 0);
+    for (var i = world.tracers.length - 1; i >= 0; i--) {
+      final t = world.tracers[i];
+      t.remaining -= dt;
+      if (t.remaining <= 0) world.tracers.removeAt(i);
+    }
     final player = world.player;
     final previous = player.position;
     final length = movement.distance;
@@ -437,7 +499,6 @@ class GameController extends ChangeNotifier {
       _hudElapsed = 0;
       hud.value++;
     }
-    notifyListeners();
   }
 
   void _orientLegs(Actor actor, Vec3 velocity, double dt) {
@@ -450,17 +511,17 @@ class GameController extends ChangeNotifier {
 
   void _animate(Actor actor, double dt,
       {bool aiming = false, bool shooting = false}) {
-    actor.fsm.update(
-        PlayerSignals(
-            alive: actor.alive,
-            grounded: actor.grounded,
-            verticalSpeed: actor.verticalSpeed,
-            speed: actor.speed,
-            aiming: aiming,
-            shooting: shooting,
-            building: actor == world.player && building,
-            reloading: actor == world.player && reloadRemaining > 0),
-        dt);
+    actor.fsm.step(
+        gliding: actor.gliding,
+        alive: actor.alive,
+        grounded: actor.grounded,
+        verticalSpeed: actor.verticalSpeed,
+        speed: actor.speed,
+        aiming: aiming,
+        shooting: shooting,
+        building: actor == world.player && building,
+        reloading: actor == world.player && reloadRemaining > 0,
+        dt: dt);
     actor.pose.update(
         dt: dt,
         time: world.elapsed,
@@ -585,9 +646,14 @@ class GameController extends ChangeNotifier {
               Vec3(0, math.sin(angle) * spread, 0))
           .normalized;
       if (slot == WeaponSlot.shotgun) {
-        projectiles
-            .add(Pellet(muzzle, direction, WeaponStats.damage(slot, rarity)));
-        world.tracers.add(Tracer(muzzle, muzzle + direction * .8));
+        final projectile = projectiles.acquire();
+        if (projectile != null) {
+          projectile.position.copy(muzzle);
+          projectile.direction.copy(direction);
+          projectile.damage = WeaponStats.damage(slot, rarity);
+          projectile.traveled = 0;
+        }
+        world.trace(muzzle, muzzle + direction * .8);
         continue;
       }
       var bulletDistance = world.raycastObstacles(muzzle, direction, 70);
@@ -612,7 +678,7 @@ class GameController extends ChangeNotifier {
         }
       }
       final end = muzzle + direction * bulletDistance;
-      world.tracers.add(Tracer(muzzle, end));
+      world.trace(muzzle, end);
       effects.burst(end, const Color(0xFFFFCF7A), count: pellets == 1 ? 3 : 1);
       if (victim == null && obstruction != null) {
         damageStructure(
@@ -649,49 +715,52 @@ class GameController extends ChangeNotifier {
   }
 
   void _updateProjectiles(double dt) {
-    projectiles.removeWhere((pellet) {
-      final step = math.min(180 * dt, 36 - pellet.traveled);
-      if (step <= 0) return true;
-      var distance =
-          world.raycastObstacles(pellet.position, pellet.direction, step);
-      final obstacle =
-          _obstruction(pellet.position, pellet.direction, distance);
-      Bot? victim;
-      var critical = false;
-      for (final bot in world.bots) {
-        if (!bot.alive) continue;
-        final head = raySphere(pellet.position, pellet.direction,
-            bot.position + const Vec3(0, 1.82, 0), .3);
-        final body = raySphere(pellet.position, pellet.direction,
-            bot.position + const Vec3(0, .95, 0), .65);
-        final hit = head == null
-            ? body
-            : body == null
-                ? head
-                : math.min(head, body);
-        if (hit != null && hit < distance) {
-          victim = bot;
-          distance = hit;
-          critical = head != null && (body == null || head < body);
-        }
+    for (var index = projectiles.length - 1; index >= 0; index--) {
+      if (_advancePellet(projectiles[index], dt)) projectiles.removeAt(index);
+    }
+  }
+
+  bool _advancePellet(Pellet pellet, double dt) {
+    final step = math.min(180 * dt, 36 - pellet.traveled);
+    if (step <= 0) return true;
+    var distance =
+        world.raycastObstacles(pellet.position, pellet.direction, step);
+    final obstacle = _obstruction(pellet.position, pellet.direction, distance);
+    Bot? victim;
+    var critical = false;
+    for (final bot in world.bots) {
+      if (!bot.alive) continue;
+      final head = raySphere(pellet.position, pellet.direction,
+          bot.position + const Vec3(0, 1.82, 0), .3);
+      final body = raySphere(pellet.position, pellet.direction,
+          bot.position + const Vec3(0, .95, 0), .65);
+      final hit = head == null
+          ? body
+          : body == null
+              ? head
+              : math.min(head, body);
+      if (hit != null && hit < distance) {
+        victim = bot;
+        distance = hit;
+        critical = head != null && (body == null || head < body);
       }
-      final end = pellet.position + pellet.direction * distance;
-      world.tracers.add(Tracer(pellet.position, end));
-      pellet.position = end;
-      pellet.traveled += distance;
-      if (victim != null) {
-        final falloff = (1 - pellet.traveled / 40).clamp(.2, 1.0);
-        _hitBot(victim,
-            (pellet.damage * falloff * (critical ? 1.6 : 1)).round(), critical);
-        return true;
-      }
-      if (obstacle != null) {
-        damageStructure(obstacle, pellet.damage.toDouble());
-        effects.burst(end, const Color(0xFFE6C982), count: 2);
-        return true;
-      }
-      return distance < step || pellet.traveled >= 36;
-    });
+    }
+    final end = pellet.position + pellet.direction * distance;
+    world.trace(pellet.position, end);
+    pellet.position.copy(end);
+    pellet.traveled += distance;
+    if (victim != null) {
+      final falloff = (1 - pellet.traveled / 40).clamp(.2, 1.0);
+      _hitBot(victim, (pellet.damage * falloff * (critical ? 1.6 : 1)).round(),
+          critical);
+      return true;
+    }
+    if (obstacle != null) {
+      damageStructure(obstacle, pellet.damage.toDouble());
+      effects.burst(end, const Color(0xFFE6C982), count: 2);
+      return true;
+    }
+    return distance < step || pellet.traveled >= 36;
   }
 
   /// One finite resource deposit per prop; only the nearest facing surface is hit.
@@ -814,20 +883,18 @@ class GameController extends ChangeNotifier {
     final lootDistance = nearestLoot == null
         ? double.infinity
         : horizontalDistance(bot.position, nearestLoot.position);
-    bot.brain.update(
-        BotSignals(
-            lootAvailable: nearestLoot != null,
-            atChest: nearestLoot?.kind == LootKind.chest && lootDistance < 2.1,
-            stormThreat: horizontalDistance(bot.position, Vec3.zero) >
-                world.stormRadius - 5,
-            health: bot.health,
-            distance: distance,
-            visible: visible,
-            heardShot: bot.heardRemaining > 0,
-            recentlyHurt: bot.hurtRemaining > 0,
-            safeToHeal:
-                !visible && bot.hurtRemaining <= -1.8 && bot.healBudget > 0),
-        dt);
+    bot.brain.step(
+        lootAvailable: nearestLoot != null,
+        atChest: nearestLoot?.kind == LootKind.chest && lootDistance < 2.1,
+        stormThreat:
+            horizontalDistance(bot.position, Vec3.zero) > world.stormRadius - 5,
+        health: bot.health,
+        distance: distance,
+        visible: visible,
+        heardShot: bot.heardRemaining > 0,
+        recentlyHurt: bot.hurtRemaining > 0,
+        safeToHeal: !visible && bot.hurtRemaining <= -1.8 && bot.healBudget > 0,
+        dt: dt);
     if (bot.hurtRemaining > 0 &&
         !bot.builtCover &&
         world.obstacles.where((o) => o.built).length < 48) {
@@ -971,7 +1038,7 @@ class GameController extends ChangeNotifier {
       final end = accurate
           ? player.position + const Vec3(0, 1.1, 0)
           : player.position + const Vec3(3, 2, 0);
-      world.tracers.add(Tracer(eye, end, enemy: true));
+      world.trace(eye, end, enemy: true);
       bot.pose.shot();
       audio?.play(GameSound.rifle,
           volume: (.25 * (1 - distance / 35)).clamp(0.0, .25).toDouble());
@@ -996,8 +1063,7 @@ class GameController extends ChangeNotifier {
           continue;
         }
         bot.yaw = math.atan2(aim.x, aim.z);
-        world.tracers.add(
-            Tracer(eye, other.position + const Vec3(0, 1.1, 0), enemy: true));
+        world.trace(eye, other.position + const Vec3(0, 1.1, 0), enemy: true);
         bot.pose.shot();
         bot.shotCooldown =
             1.3 - _random.nextDouble() * .3 - bot.rarity.index * .08;

@@ -80,8 +80,9 @@ abstract final class Meshes {
     });
   }
 
-  static List<Face3> obstacle(Obstacle o, {Color? overrideColor}) =>
-      _obstacleGeometry(o, overrideColor: overrideColor)
+  static List<Face3> obstacle(Obstacle o,
+          {Color? overrideColor, bool low = false}) =>
+      _obstacleGeometry(o, overrideColor: overrideColor, low: low)
           .map((f) => Face3(f.vertices, f.color,
               uv: f.textureUV,
               material:
@@ -94,7 +95,8 @@ abstract final class Meshes {
                               : SurfaceMaterial.wood))
           .toList(growable: false);
 
-  static List<Face3> _obstacleGeometry(Obstacle o, {Color? overrideColor}) {
+  static List<Face3> _obstacleGeometry(Obstacle o,
+      {Color? overrideColor, bool low = false}) {
     final p = o.position;
     final color = overrideColor ??
         (o.metal
@@ -102,6 +104,20 @@ abstract final class Meshes {
             : o.stone
                 ? const Color(0xFFA6A18D)
                 : const Color(0xFFBF8F59));
+    if (low && o.kind == ObstacleKind.tree)
+      return [
+        ...armor(p, .7, o.size.y * .65, .7, const Color(0xff886651)),
+        ...ellipsoid(p + Vec3(0, o.size.y * .7, 0), const Vec3(2.6, 2.3, 2.3),
+            const Color(0xff6e934d),
+            sides: 5, rings: 2)
+      ];
+    if (low && o.kind == ObstacleKind.rock)
+      return ellipsoid(
+          p + Vec3(0, o.size.y * .4, 0),
+          Vec3(o.size.x * .65, o.size.y * .65, o.size.z * .6),
+          const Color(0xff9c9988),
+          sides: 5,
+          rings: 2);
     switch (o.kind) {
       case ObstacleKind.tree:
         return [

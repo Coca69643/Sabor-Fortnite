@@ -86,11 +86,10 @@ class Loot {
 }
 
 class Tracer {
-  Tracer(this.start, this.end, {this.enemy = false});
-  final Vec3 start;
-  final Vec3 end;
-  final bool enemy;
-  double remaining = 0.12;
+  Tracer.pooled();
+  final PooledVec3 start = PooledVec3(), end = PooledVec3();
+  bool enemy = false;
+  double remaining = 0;
 }
 
 /// Gameplay values shared by firing, bots and regression tests.
@@ -111,9 +110,8 @@ class KillEvent {
 
 /// Swept projectile: never tests only the destination (avoids tunnelling).
 class Pellet {
-  Pellet(this.position, this.direction, this.damage);
-  Vec3 position;
-  final Vec3 direction;
-  final int damage;
+  Pellet.pooled();
+  final PooledVec3 position = PooledVec3(), direction = PooledVec3();
+  int damage = 0;
   double traveled = 0;
 }

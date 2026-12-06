@@ -48,6 +48,7 @@ class _GameScreenState extends State<GameScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _createGame();
+    SchedulerBinding.instance.addTimingsCallback(_timings);
     unawaited(_resources.load());
     _ticker = createTicker((elapsed) {
       final dt =
@@ -63,6 +64,18 @@ class _GameScreenState extends State<GameScreen>
       }
     })
       ..start();
+  }
+
+  void _timings(List<FrameTiming> timings) {
+    if (!mounted || _game.paused) return;
+    for (var i = 0; i < timings.length; i++) {
+      final frame = timings[i];
+      final micros = frame.buildDuration.inMicroseconds >
+              frame.rasterDuration.inMicroseconds
+          ? frame.buildDuration.inMicroseconds
+          : frame.rasterDuration.inMicroseconds;
+      _game.quality.sample(micros / 1000);
+    }
   }
 
   void _createGame() {
@@ -81,6 +94,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _restart() {
     setState(() {
+      _renderer.dispose();
       _game.dispose();
       _createGame();
     });
@@ -367,6 +381,8 @@ class _GameScreenState extends State<GameScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    SchedulerBinding.instance.removeTimingsCallback(_timings);
+    _renderer.dispose();
     _ticker.dispose();
     _focus.dispose();
     _resources.dispose();

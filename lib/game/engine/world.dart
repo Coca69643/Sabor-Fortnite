@@ -1,3 +1,5 @@
+import 'fixed_pool.dart';
+import 'terrain.dart';
 import 'dart:math' as math;
 
 import '../entities/entities.dart';
@@ -152,47 +154,35 @@ class GameWorld {
     Vec3(-17, 0, -29)
   ];
   String poiAt(Vec3 p) => IslandPois.nameAt(p);
-  static const terrainCell = 6.0;
-
-  /// Barycentric height on the EXACT triangles drawn by the ground pass.
-  /// Rendering and physics cannot disagree on the surface between grid nodes.
-  static double terrainHeight(double x, double z) {
-    final x0 = (x / terrainCell).floor() * terrainCell;
-    final z0 = (z / terrainCell).floor() * terrainCell;
-    final u = (x - x0) / terrainCell, v = (z - z0) / terrainCell;
-    final a = _elevation(x0, z0), b = _elevation(x0 + terrainCell, z0);
-    final c = _elevation(x0, z0 + terrainCell),
-        d = _elevation(x0 + terrainCell, z0 + terrainCell);
-    return u + v <= 1
-        ? a + (b - a) * u + (c - a) * v
-        : d + (c - d) * (1 - u) + (b - d) * (1 - v);
-  }
-
-  static double _elevation(double x, double z) {
-    // Flat construction pads guarantee continuous roof/bridge traversal.
-    if ((x - IslandPois.village.x).abs() < 17 &&
-        (z - IslandPois.village.z).abs() < 17) {
-      return 0;
-    }
-    final lakeX = (x - IslandPois.lagoon.x) / 12,
-        lakeZ = (z - IslandPois.lagoon.z) / 17;
-    if (lakeX * lakeX + lakeZ * lakeZ < 1.15) return 0;
-    final radius = math.sqrt(x * x + z * z);
-    final blend = ((radius - 18) / 20).clamp(0.0, 1.0).toDouble();
-    return blend * (1.4 + math.sin(x * .09) * math.cos(z * .08) * 1.4);
-  }
+  static const terrainCell = Terrain.cell;
+  static double terrainHeight(double x, double z) => Terrain.height(x, z);
 
   final player = Actor(const Vec3(0, 0, -5))..shield = 50;
   final List<Obstacle> obstacles = [];
   final List<Bot> bots = [];
   final List<Loot> loot = [];
-  final List<Tracer> tracers = [];
+  final tracers = FixedPool<Tracer>(96, (_) => Tracer.pooled());
+  void trace(Vec3 start, Vec3 end, {bool enemy = false}) {
+    final tracer = tracers.acquire();
+    if (tracer == null) return;
+    tracer.start.copy(start);
+    tracer.end.copy(end);
+    tracer.enemy = enemy;
+    tracer.remaining = .12;
+  }
+
   double elapsed = 0;
   double get stormRadius => quick
       ? 48 - 40 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
       : 73 - 65 * ((elapsed - 20) / 200).clamp(0.0, 1.0).toDouble();
   double get stormCountdown => math.max(0, (quick ? 100 : 220) - elapsed);
-  int get aliveBots => bots.where((b) => b.alive).length;
+  int get aliveBots {
+    var alive = 0;
+    for (var i = 0; i < bots.length; i++) {
+      if (bots[i].alive) alive++;
+    }
+    return alive;
+  }
 
   /// Ramps rise from local -Z to +Z. Their actual triangular volume is used
   /// for bullets and their inclined plane is used for grounded movement.
@@ -260,22 +250,36 @@ class GameWorld {
     final o = obstacle;
     if (o.kind == ObstacleKind.ramp) {
       // Clip a ray against five half-spaces of a triangular prism.
-      final local = (origin - o.position).rotateY(-o.yaw);
-      final ray = direction.rotateY(-o.yaw);
-      var enter = 0.0;
-      var exit = double.infinity;
+      final cy = math.cos(o.yaw), sy = math.sin(o.yaw);
+      final x = origin.x - o.position.x, z = origin.z - o.position.z;
+      final lx = x * cy - z * sy,
+          ly = origin.y - o.position.y,
+          lz = x * sy + z * cy;
+      final dx = direction.x * cy - direction.z * sy,
+          dy = direction.y,
+          dz = direction.x * sy + direction.z * cy;
+      var enter = 0.0, exit = double.infinity;
       final slope = o.size.y / o.size.z;
-      final planes = <(Vec3, double)>[
-        (const Vec3(1, 0, 0), o.size.x / 2),
-        (const Vec3(-1, 0, 0), o.size.x / 2),
-        (const Vec3(0, -1, 0), 0),
-        (const Vec3(0, 0, 1), o.size.z / 2),
-        (Vec3(0, 1, -slope), o.size.y / 2),
-      ];
-      for (final (normal, offset) in planes) {
-        final denominator = normal.dot(ray);
-        final distance = offset - normal.dot(local);
-        if (denominator.abs() < 0.000001) {
+      for (var plane = 0; plane < 5; plane++) {
+        final denominator = plane == 0
+            ? dx
+            : plane == 1
+                ? -dx
+                : plane == 2
+                    ? -dy
+                    : plane == 3
+                        ? dz
+                        : dy - slope * dz;
+        final distance = plane == 0
+            ? o.size.x / 2 - lx
+            : plane == 1
+                ? o.size.x / 2 + lx
+                : plane == 2
+                    ? ly
+                    : plane == 3
+                        ? o.size.z / 2 - lz
+                        : o.size.y / 2 - ly + slope * lz;
+        if (denominator.abs() < 1e-6) {
           if (distance < 0) return null;
         } else {
           final t = distance / denominator;
@@ -302,13 +306,15 @@ class GameWorld {
     }
     if (direction.y < .1) {
       for (var t = .25; t < closest; t += .5) {
-        final p = origin + direction * t;
-        if (p.y <= terrainHeight(p.x, p.z)) {
+        if (origin.y + direction.y * t <=
+            terrainHeight(
+                origin.x + direction.x * t, origin.z + direction.z * t)) {
           var low = math.max(0.0, t - .5), high = t;
           for (var i = 0; i < 7; i++) {
             final mid = (low + high) / 2;
-            final q = origin + direction * mid;
-            if (q.y <= terrainHeight(q.x, q.z)) {
+            if (origin.y + direction.y * mid <=
+                terrainHeight(origin.x + direction.x * mid,
+                    origin.z + direction.z * mid)) {
               high = mid;
             } else {
               low = mid;

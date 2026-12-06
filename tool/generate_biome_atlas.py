@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Original, seamless world-space biome splat atlas for the 192m island."""
+from pathlib import Path
+import math
+import hashlib
+import json
+from PIL import Image
+root=Path(__file__).resolve().parent.parent
+names=['grass','dirt','stone']
+tiles=[Image.open(root/f'assets/textures/{n}.png').convert('RGB') for n in names]
+out=Image.new('RGB',(1024,1024)); px=out.load()
+def smooth(a,b,x):
+    t=max(0,min(1,(x-a)/(b-a))); return t*t*(3-2*t)
+for j in range(1024):
+    z=j/1024*192-96
+    for i in range(1024):
+        x=i/1024*192-96; r=math.hypot(x,z)
+        path=abs(z-12-3*math.sin((x+27)*.07))
+        dirt=(1-smooth(.7,2.6,path))*(1-smooth(42,52,abs(x+12)))
+        lake=max(abs((x-32)/13),abs((z+24)/18))
+        sand=max(smooth(64,75,r), (1-smooth(1,1.4,lake))*.9)
+        rock=smooth(.5,.9,math.sin(x*.062)*math.cos(z*.048))*(1-sand)*.7
+        p=[t.getpixel(((i*3)%128,(j*3)%128)) for t in tiles]
+        color=[]
+        variation=.96+.04*math.sin(x*.19+z*.11)*math.sin(z*.17)
+        for c in range(3):
+            grass=p[0][c]*[.63,.87,.54][c]
+            v=grass*(1-dirt)+p[1][c]*dirt
+            v=v*(1-rock)+p[2][c]*rock
+            v=v*(1-sand)+[208,195,157][c]*sand
+            color.append(round(max(0,min(255,v*variation))))
+        px[i,j]=tuple(color)
+out.save(root/'assets/textures/terrain.png',optimize=True)
+p=root/'assets/game-assets.json'; manifest=json.loads(p.read_text()); manifest['assets/textures/terrain.png']=hashlib.sha256((root/'assets/textures/terrain.png').read_bytes()).hexdigest();p.write_text(json.dumps(manifest,indent=2)+'\n')

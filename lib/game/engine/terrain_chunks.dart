@@ -1,0 +1,91 @@
+import 'dart:math' as math;
+import 'mesh_buffer.dart';
+import 'render_resources.dart';
+import 'terrain.dart';
+
+class TerrainChunk {
+  TerrainChunk(this.x, this.z)
+      : levels = List<MeshBuffer>.generate(
+            3, (lod) => _mesh(x, z, 3.0 * (1 << lod)),
+            growable: false);
+  final double x, z;
+  final List<MeshBuffer> levels;
+  double get centerX => x + 12;
+  double get centerZ => z + 12;
+  static MeshBuffer _mesh(double x, double z, double step) {
+    final cells = (24 / step).round();
+    final mesh = MeshBuffer(cells * cells * 2 + cells * 8);
+    void triangle(
+        double ax, double az, double bx, double bz, double cx, double cz,
+        {double dropA = 0, double dropB = 0, double dropC = 0}) {
+      final t = mesh.count++;
+      for (var k = 0; k < 3; k++) {
+        final xx = k == 0
+                ? ax
+                : k == 1
+                    ? bx
+                    : cx,
+            zz = k == 0
+                ? az
+                : k == 1
+                    ? bz
+                    : cz;
+        final drop = k == 0
+            ? dropA
+            : k == 1
+                ? dropB
+                : dropC;
+        final a = t * 9 + k * 3, b = t * 6 + k * 2;
+        mesh.xyz[a] = xx;
+        mesh.xyz[a + 1] = Terrain.height(xx, zz) - drop;
+        mesh.xyz[a + 2] = zz;
+        mesh.uv[b] = (xx + 96) / 192 * 1024;
+        mesh.uv[b + 1] = (zz + 96) / 192 * 1024;
+      }
+      mesh.materials[t] = SurfaceMaterial.terrain.index;
+      mesh.computeNormal(t);
+      final n = t * 3;
+      final sun = math.max(
+          0,
+          mesh.normals[n] * .4 -
+              mesh.normals[n + 1] * .85 +
+              mesh.normals[n + 2] * .3);
+      final sky = .7 + math.max(0, -mesh.normals[n + 1]) * .07;
+      final lighting = sky + sun * .23;
+      for (var k = 0; k < 3; k++) {
+        mesh.colors[t * 3 + k] = MeshBuffer.tint(0xffffffff, lighting);
+      }
+    }
+
+    for (var i = 0; i < cells; i++) {
+      for (var j = 0; j < cells; j++) {
+        final a = x + i * step, b = z + j * step;
+        triangle(a, b, a + step, b, a, b + step);
+        triangle(a + step, b + step, a, b + step, a + step, b);
+      }
+    }
+    // Overlapping skirts close mixed-LOD seams, not white wireframe edges.
+    for (var i = 0; i < cells; i++) {
+      for (var side = 0; side < 4; side++) {
+        final ax = side < 2 ? x + i * step : x + (side == 2 ? 0 : 24);
+        final az = side < 2 ? z + (side == 0 ? 0 : 24) : z + i * step;
+        final bx = ax + (side < 2 ? step : 0), bz = az + (side >= 2 ? step : 0);
+        triangle(ax, az, bx, bz, ax, az, dropC: 1.2);
+        mesh.twoSided[mesh.count - 1] = 1;
+        triangle(bx, bz, bx, bz, ax, az, dropB: 1.2, dropC: 1.2);
+        mesh.twoSided[mesh.count - 1] = 1;
+      }
+    }
+    mesh.cx = x + 12;
+    mesh.cz = z + 12;
+    mesh.cy = Terrain.height(mesh.cx, mesh.cz);
+    mesh.radius = 22;
+    return mesh;
+  }
+}
+
+class TerrainChunks {
+  final List<TerrainChunk> chunks = List<TerrainChunk>.generate(
+      64, (i) => TerrainChunk(-96 + (i % 8) * 24.0, -96 + (i ~/ 8) * 24.0),
+      growable: false);
+}

@@ -121,6 +121,8 @@ def check():
         with wave.open(str(ROOT / f'assets/audio/{name}.wav')) as wav:
             assert wav.getnchannels() == 1 and wav.getsampwidth() == 2 and wav.getframerate() == 22050
             assert wav.getnframes() > 1000
+    atlas=ROOT/'assets/textures/terrain.png'
+    assert atlas.is_file() and struct.unpack('!II',atlas.read_bytes()[16:24])==(1024,1024)
     for relative, digest in manifest.items():
         assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == digest, relative
     for shader in ['sky', 'water', 'storm']:

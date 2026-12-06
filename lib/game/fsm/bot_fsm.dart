@@ -33,29 +33,49 @@ class BotSignals {
 class BotFsm extends StateMachine<BotState> {
   BotFsm() : super(BotState.patrol, terminal: BotState.eliminated);
 
-  void update(BotSignals s, double dt) {
+  void update(BotSignals s, double dt) => step(
+      health: s.health,
+      distance: s.distance,
+      visible: s.visible,
+      heardShot: s.heardShot,
+      recentlyHurt: s.recentlyHurt,
+      lootAvailable: s.lootAvailable,
+      atChest: s.atChest,
+      stormThreat: s.stormThreat,
+      safeToHeal: s.safeToHeal,
+      dt: dt);
+  void step(
+      {required double health,
+      required double distance,
+      required bool visible,
+      bool heardShot = false,
+      bool recentlyHurt = false,
+      bool lootAvailable = false,
+      bool atChest = false,
+      bool stormThreat = false,
+      bool safeToHeal = false,
+      required double dt}) {
     BotState next;
-    if (s.health <= 0) {
+    if (health <= 0) {
       next = BotState.eliminated;
-    } else if (s.stormThreat) {
+    } else if (stormThreat) {
       next = BotState.evadeStorm;
-    } else if (s.health < 32) {
-      next = s.safeToHeal ? BotState.heal : BotState.flee;
-    } else if (s.recentlyHurt ||
-        (state == BotState.takeCover && elapsed < 1.4)) {
+    } else if (health < 32) {
+      next = safeToHeal ? BotState.heal : BotState.flee;
+    } else if (recentlyHurt || (state == BotState.takeCover && elapsed < 1.4)) {
       next = BotState.takeCover;
-    } else if (s.visible && s.distance < 32) {
+    } else if (visible && distance < 32) {
       // Alternate tactical firing/movement phases without per-frame flapping.
       next = state == BotState.strafe && elapsed < 1.8
           ? BotState.strafe
           : state == BotState.engage && elapsed > 0.8
               ? BotState.strafe
               : BotState.engage;
-    } else if (s.heardShot) {
+    } else if (heardShot) {
       next = BotState.investigate;
-    } else if (s.atChest) {
+    } else if (atChest) {
       next = BotState.openChest;
-    } else if (s.lootAvailable) {
+    } else if (lootAvailable) {
       next = BotState.seekLoot;
     } else {
       next = BotState.patrol;

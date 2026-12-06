@@ -35,9 +35,11 @@ double wrapAngle(double angle) => (angle + math.pi) % (math.pi * 2) - math.pi;
 
 /// Distance to first positive sphere intersection, or null on a miss.
 double? raySphere(Vec3 origin, Vec3 direction, Vec3 center, double radius) {
-  final offset = origin - center;
-  final b = offset.dot(direction);
-  final c = offset.dot(offset) - radius * radius;
+  final x = origin.x - center.x,
+      y = origin.y - center.y,
+      z = origin.z - center.z;
+  final b = x * direction.x + y * direction.y + z * direction.z;
+  final c = x * x + y * y + z * z - radius * radius;
   final discriminant = b * b - c;
   if (discriminant < 0) return null;
   final root = math.sqrt(discriminant);
@@ -54,23 +56,62 @@ double? rayBox(
   Vec3 size,
   double yaw,
 ) {
-  final o = (origin - center).rotateY(-yaw);
-  final d = direction.rotateY(-yaw);
-  var near = 0.0;
-  var far = double.infinity;
-  final origins = [o.x, o.y, o.z];
-  final directions = [d.x, d.y, d.z];
-  final halves = [size.x / 2, size.y / 2, size.z / 2];
+  final cy = math.cos(yaw), sy = math.sin(yaw);
+  final xx = origin.x - center.x, zz = origin.z - center.z;
+  final ox = xx * cy - zz * sy,
+      oy = origin.y - center.y,
+      oz = xx * sy + zz * cy;
+  final dx = direction.x * cy - direction.z * sy,
+      dy = direction.y,
+      dz = direction.x * sy + direction.z * cy;
+  var near = 0.0, far = double.infinity;
   for (var i = 0; i < 3; i++) {
-    if (directions[i].abs() < 0.000001) {
-      if (origins[i].abs() > halves[i]) return null;
+    final o = i == 0
+            ? ox
+            : i == 1
+                ? oy
+                : oz,
+        d = i == 0
+            ? dx
+            : i == 1
+                ? dy
+                : dz,
+        h = (i == 0
+                ? size.x
+                : i == 1
+                    ? size.y
+                    : size.z) /
+            2;
+    if (d.abs() < 1e-6) {
+      if (o.abs() > h) return null;
       continue;
     }
-    final a = (-halves[i] - origins[i]) / directions[i];
-    final b = (halves[i] - origins[i]) / directions[i];
+    final a = (-h - o) / d, b = (h - o) / d;
     near = math.max(near, math.min(a, b));
     far = math.min(far, math.max(a, b));
     if (near > far) return null;
   }
   return far < 0 ? null : near;
+}
+
+/// Only pooled simulation slots use mutable coordinates. Public immutable Vec3
+/// values remain compatible with existing level recipes and const geometry.
+class PooledVec3 extends Vec3 {
+  PooledVec3() : super(0, 0, 0);
+  double _x = 0, _y = 0, _z = 0;
+  @override
+  double get x => _x;
+  @override
+  double get y => _y;
+  @override
+  double get z => _z;
+  void set(double x, double y, double z) {
+    _x = x;
+    _y = y;
+    _z = z;
+  }
+
+  void copy(Vec3 v) {
+    set(v.x, v.y, v.z);
+  }
 }
