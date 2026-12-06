@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 import 'dart:async';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../core/profile/player_profile.dart';
 import '../engine/camera.dart';
 import '../engine/math3d.dart';
-import '../engine/mesh.dart';
+import '../animation/buffered_actor.dart';
+import '../engine/culling.dart';
+import '../engine/frame_buffers.dart';
 import '../engine/render_resources.dart';
 import '../entities/entities.dart';
 import '../fsm/player_fsm.dart';
@@ -66,56 +67,29 @@ class _LobbyCharacterState extends State<LobbyCharacter>
 
 class _CharacterPainter extends CustomPainter {
   _CharacterPainter(this.actor, this.clock, this.resources)
-      : super(repaint: Listenable.merge([clock, resources]));
-  final RenderResources resources;
+      : model = BufferedActor(actor),
+        super(repaint: Listenable.merge([clock, resources]));
   final Actor actor;
   final ValueNotifier<double> clock;
+  final RenderResources resources;
+  final BufferedActor model;
+  final CullPipeline cull = CullPipeline();
+  final FrameBuffers buffer = FrameBuffers(capacity: 2400);
+  final UploadPage upload = UploadPage();
+  final GameCamera camera =
+      GameCamera(const Vec3(0, 1.05, -3.25), 0, -.015, focalScale: .98);
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final paint = Paint()..isAntiAlias = true;
-    final center = Offset(size.width / 2, size.height * .83);
-    // A flat ochre staging pad, no halo, emissive rim or neon backdrop.
-    paint.color = const Color(0xFFCCBB95);
-    canvas.drawOval(
-        Rect.fromCenter(center: center, width: size.width * .72, height: 28),
-        paint);
-    final cam = GameCamera(const Vec3(0, 1.05, -3.25), 0, -.015);
-    final faces = Meshes.actor(actor, time: clock.value);
-    faces.sort((a, b) => cam
-        .toView(b.vertices.first)
-        .z
-        .compareTo(cam.toView(a.vertices.first).z));
-    final focal = size.height * .98;
-    for (final face in faces) {
-      final points = face.vertices.map((p) {
-        final v = cam.toView(p);
-        return Offset(size.width / 2 + v.x * focal / v.z,
-            size.height * .49 - v.y * focal / v.z);
-      }).toList();
-      final normal = (face.vertices[1] - face.vertices[0])
-              .cross(face.vertices[2] - face.vertices[0])
-              .normalized *
-          -1;
-      final color = Meshes.shade(
-          face.color,
-          .75 +
-              math.max(0, normal.dot(const Vec3(-.4, .8, -.5).normalized)) *
-                  .4);
-      paint
-        ..shader = resources.shader(face.material)
-        ..color = Colors.white
-        ..filterQuality = FilterQuality.low;
-      final vertices = ui.Vertices(ui.VertexMode.triangleFan, points,
-          textureCoordinates:
-              face.textureUV.map((uv) => uv * 128).toList(growable: false),
-          colors: List.filled(points.length, color));
-      canvas.drawVertices(vertices, BlendMode.modulate, paint);
-      vertices.dispose();
-    }
+    cull.prepare(camera, size.width, size.height);
+    model.update(actor);
+    buffer.reset();
+    buffer.project(
+        model.output, cull, size.width, size.height, size.height * .98);
+    upload.draw(buffer, canvas, resources);
   }
 
   @override
   bool shouldRepaint(covariant _CharacterPainter oldDelegate) =>
-      oldDelegate.actor != actor;
+      oldDelegate.actor != actor || oldDelegate.resources != resources;
 }

@@ -105,19 +105,19 @@ abstract final class Meshes {
                 ? const Color(0xFFA6A18D)
                 : const Color(0xFFBF8F59));
     if (low && o.kind == ObstacleKind.tree)
-      return [
+      { return [
         ...armor(p, .7, o.size.y * .65, .7, const Color(0xff886651)),
         ...ellipsoid(p + Vec3(0, o.size.y * .7, 0), const Vec3(2.6, 2.3, 2.3),
             const Color(0xff6e934d),
             sides: 5, rings: 2)
-      ];
+      ]; }
     if (low && o.kind == ObstacleKind.rock)
-      return ellipsoid(
+      { return ellipsoid(
           p + Vec3(0, o.size.y * .4, 0),
           Vec3(o.size.x * .65, o.size.y * .65, o.size.z * .6),
           const Color(0xff9c9988),
           sides: 5,
-          rings: 2);
+          rings: 2); }
     switch (o.kind) {
       case ObstacleKind.tree:
         return [
@@ -141,13 +141,13 @@ abstract final class Meshes {
               sides: 6,
               rings: 3),
           if (o.stone)
-            ...ellipsoid(
+            { ...ellipsoid(
                 p + Vec3(0, o.size.y * .88, 0),
                 Vec3(o.size.x * .5, .16, o.size.z * .45),
                 const Color(0xFF639D73),
                 sides: 5,
                 rings: 2),
-        ];
+        ]; }
       case ObstacleKind.ramp:
         final w = o.size.x / 2;
         final d = o.size.z / 2;
@@ -200,7 +200,7 @@ abstract final class Meshes {
         return [
           ...box(p, o.size, color, yaw: o.yaw),
           if (overrideColor == null)
-            for (final offset in [-0.3, 0.3])
+            { for (final offset in [-0.3, 0.3])
               ...box(
                 p +
                     Vec3(
@@ -212,7 +212,7 @@ abstract final class Meshes {
                 shade(color, 0.72),
                 yaw: o.yaw,
               ),
-        ];
+        ]; }
     }
   }
 
@@ -372,7 +372,7 @@ abstract final class Meshes {
               rings: 2),
           ...box(const Vec3(0, .33, .34), const Vec3(.12, .10, .035), accent),
           if (backpack == 1)
-            ...cone(const Vec3(-.3, .07, -.36), .12, .6, accent, sides: 5),
+            { ...cone(const Vec3(-.3, .07, -.36), .12, .6, accent, sides: 5),
           if (backpack == 1)
             ...cone(const Vec3(.3, .07, -.36), .12, .6, accent, sides: 5),
         ],
@@ -406,7 +406,7 @@ abstract final class Meshes {
                 mesh: [
                   ...box(Vec3.zero, const Vec3(.9, .025, .65),
                       Color.fromRGBO(153, 174, 179, pose.build * .7)),
-                  for (var i = 0; i < 4; i++)
+                  for (var i = 0; } i < 4; i++)
                     ...box(Vec3(-.35 + i * .23, .03, 0),
                         const Vec3(.012, .008, .6), const Color(0xBBE1D7B8)),
                 ]),

@@ -171,7 +171,7 @@ class UploadPage {
     colors.fillRange(used * 3, colors.length, 0);
     paint.shader = resources?.shader(SurfaceMaterial.values[active]);
     final vertices = ui.Vertices.raw(ui.VertexMode.triangles, xy,
-        textureCoordinates: uv, colors: colors, indices: indices);
+        textureCoordinates: uv, colors: rgba, indices: indices);
     canvas.drawVertices(vertices, ui.BlendMode.modulate, paint);
     vertices.dispose();
     drawCalls++;

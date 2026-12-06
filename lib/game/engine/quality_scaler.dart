@@ -6,11 +6,6 @@ class QualityScaler {
   int penalty = 0, samples = 0;
   double averageMs = 16.0, _window = 0;
   int _bad = 0, _good = 0;
-  double get resolution => penalty == 0
-      ? 1
-      : penalty == 1
-          ? .85
-          : .7;
   void sample(double ms) {
     if (ms <= 0 || ms > 250) return;
     averageMs += (ms - averageMs) * .06;

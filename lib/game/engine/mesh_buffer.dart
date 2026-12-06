@@ -69,7 +69,12 @@ class MeshBuffer {
         for (var k = 0; k < 3; k++) {
           final y = out.xyz[t * 9 + k * 3 + 1];
           final ao = .87 + .13 * ((y - minY) / 2).clamp(0.0, 1.0);
-          out.colors[t * 3 + k] = tint(face.color.toARGB32(), light * ao);
+          out.colors[t * 3 + k] = tint(
+              ((face.color.a * 255).round() << 24) |
+                  ((face.color.r * 255).round() << 16) |
+                  ((face.color.g * 255).round() << 8) |
+                  (face.color.b * 255).round(),
+              light * ao);
         }
       }
     }

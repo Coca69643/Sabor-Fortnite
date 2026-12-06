@@ -233,8 +233,9 @@ class WorldRenderer extends CustomPainter {
     for (var i = 0; i < terrain.chunks.length; i++) {
       final chunk = terrain.chunks[i];
       final y = GameWorld.terrainHeight(chunk.centerX, chunk.centerZ);
-      if (!culling.sphere(chunk.centerX, y, chunk.centerZ, 22, far + 16))
+      if (!culling.sphere(chunk.centerX, y, chunk.centerZ, 22, far + 16)) {
         continue;
+      }
       final dx = chunk.centerX - camera.position.x,
           dz = chunk.centerZ - camera.position.z;
       final distance = math.sqrt(dx * dx + dz * dz);
@@ -259,8 +260,9 @@ class WorldRenderer extends CustomPainter {
       final o = world.obstacles[i], entry = _static[o];
       if (entry == null) continue;
       final mesh = entry.mesh;
-      if (!culling.sphere(mesh.cx, mesh.cy, mesh.cz, mesh.radius, far))
+      if (!culling.sphere(mesh.cx, mesh.cy, mesh.cz, mesh.radius, far)) {
         continue;
+      }
       final d = culling.depth(mesh.cx, mesh.cy, mesh.cz);
       final shake = game.structureShake(o);
       _job(d > 32 && level > 0 ? entry.low : mesh, d,
@@ -268,8 +270,9 @@ class WorldRenderer extends CustomPainter {
           dz: math.cos(world.elapsed * 70) * shake * .08);
     }
     if (culling.sphere(
-        _scenery.cx, _scenery.cy, _scenery.cz, _scenery.radius, far))
+        _scenery.cx, _scenery.cy, _scenery.cz, _scenery.radius, far)) {
       _job(_scenery, culling.depth(_scenery.cx, _scenery.cy, _scenery.cz));
+    }
     for (var i = 0; i < 8; i++) {
       final actor = i == 0 ? world.player : world.bots[i - 1];
       if (!actor.alive && actor.dissolve >= 1) continue;
@@ -299,8 +302,9 @@ class WorldRenderer extends CustomPainter {
       // Cached preview is rewritten only when input/grid selection changes by
       // the simulation; no procedural mesh construction inside paint.
       final preview = game.previewMesh;
-      if (preview != null)
+      if (preview != null) {
         _job(preview, culling.depth(preview.cx, preview.cy, preview.cz));
+      }
     }
     _drawJobs(canvas, size, focal);
     // Energy is translucent and intentionally drawn before feedback/HUD.
