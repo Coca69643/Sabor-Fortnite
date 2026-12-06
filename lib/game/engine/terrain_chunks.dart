@@ -44,15 +44,20 @@ class TerrainChunk {
       }
       mesh.materials[t] = SurfaceMaterial.terrain.index;
       mesh.computeNormal(t);
-      final n = t * 3;
-      final sun = math.max(
-          0,
-          mesh.normals[n] * .4 -
-              mesh.normals[n + 1] * .85 +
-              mesh.normals[n + 2] * .3);
-      final sky = .7 + math.max(0, -mesh.normals[n + 1]) * .07;
-      final lighting = sky + sun * .23;
+      // Shared finite-difference vertex normals: adjacent cells/LODs use the
+      // same baked light at the same world point, never flat per-quad tint.
       for (var k = 0; k < 3; k++) {
+        final vertex = t * 9 + k * 3,
+            xx = mesh.xyz[vertex],
+            zz = mesh.xyz[vertex + 2];
+        final nx =
+            (Terrain.height(xx + 3, zz) - Terrain.height(xx - 3, zz)) / 6;
+        final nz =
+            (Terrain.height(xx, zz + 3) - Terrain.height(xx, zz - 3)) / 6;
+        final length = math.sqrt(nx * nx + 1 + nz * nz);
+        final sun = math.max(0, (nx * .4 + .85 + nz * .3) / length);
+        final sky = .7 + .07 / length;
+        final lighting = sky + sun * .23;
         mesh.colors[t * 3 + k] = MeshBuffer.tint(0xffffffff, lighting);
       }
     }
