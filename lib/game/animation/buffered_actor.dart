@@ -149,7 +149,7 @@ class BufferedActor {
     _bone(16, 0, .2, -.3, 0, 0, 0);
     // Support hand reaches across to the fore-end; main hand owns the weapon.
     _bone(4, -.4, .4, 0, actor.gliding ? -2.6 : -1.05 - pose.combat * .15, -.55,
-        actor.gliding ? -.3 : -.48);
+        actor.gliding ? -.3 : .48);
     _bone(5, 0, -.33, 0, -.82 - pose.reload * .7, .25, 0);
     _bone(6, 0, -.32, .02, 0, 0, 0);
     _bone(
@@ -163,7 +163,7 @@ class BufferedActor {
                 pose.combat * .3 -
                 (actor.extracting ? pose.recoil * 1.8 : 0),
         .1,
-        actor.gliding ? .3 : .18);
+        actor.gliding ? .3 : -.18);
     _bone(8, 0, -.33, 0, -.9 - pose.reload, .05, 0);
     _bone(9, 0, -.32, .02, 0, 0, 0);
     _bone(10, -.2, 0, 0, stride, 0, 0);
