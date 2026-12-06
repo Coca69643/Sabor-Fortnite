@@ -1,10 +1,13 @@
 import 'dart:math' as math;
+import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../core/profile/player_profile.dart';
 import '../engine/camera.dart';
 import '../engine/math3d.dart';
 import '../engine/mesh.dart';
+import '../engine/render_resources.dart';
 import '../entities/entities.dart';
 import '../fsm/player_fsm.dart';
 
@@ -21,9 +24,11 @@ class _LobbyCharacterState extends State<LobbyCharacter>
   late final Actor _actor;
   final _clock = ValueNotifier<double>(0);
   double _last = 0;
+  final _resources = RenderResources();
   @override
   void initState() {
     super.initState();
+    unawaited(_resources.load());
     _actor = Actor(Vec3.zero, yaw: math.pi + .35)
       ..appearance = widget.appearance;
     _ticker = createTicker((elapsed) {
@@ -48,17 +53,21 @@ class _LobbyCharacterState extends State<LobbyCharacter>
       child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onPanUpdate: (e) => _actor.yaw += e.delta.dx * .012,
-          child: CustomPaint(painter: _CharacterPainter(_actor, _clock))));
+          child: CustomPaint(
+              painter: _CharacterPainter(_actor, _clock, _resources))));
   @override
   void dispose() {
     _ticker.dispose();
     _clock.dispose();
+    _resources.dispose();
     super.dispose();
   }
 }
 
 class _CharacterPainter extends CustomPainter {
-  _CharacterPainter(this.actor, this.clock) : super(repaint: clock);
+  _CharacterPainter(this.actor, this.clock, this.resources)
+      : super(repaint: Listenable.merge([clock, resources]));
+  final RenderResources resources;
   final Actor actor;
   final ValueNotifier<double> clock;
   @override
@@ -88,12 +97,21 @@ class _CharacterPainter extends CustomPainter {
               .cross(face.vertices[2] - face.vertices[0])
               .normalized *
           -1;
-      paint.color = Meshes.shade(
+      final color = Meshes.shade(
           face.color,
           .75 +
               math.max(0, normal.dot(const Vec3(-.4, .8, -.5).normalized)) *
                   .4);
-      canvas.drawPath(Path()..addPolygon(points, true), paint);
+      paint
+        ..shader = resources.shader(face.material)
+        ..color = Colors.white
+        ..filterQuality = FilterQuality.low;
+      final vertices = ui.Vertices(ui.VertexMode.triangleFan, points,
+          textureCoordinates:
+              face.textureUV.map((uv) => uv * 128).toList(growable: false),
+          colors: List.filled(points.length, color));
+      canvas.drawVertices(vertices, BlendMode.modulate, paint);
+      vertices.dispose();
     }
   }
 

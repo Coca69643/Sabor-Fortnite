@@ -287,14 +287,16 @@ abstract final class Meshes {
     }
 
     RigNode arm(double side) {
-      final angle = -.65 -
-          pose.combat * .45 -
-          pose.build * .3 +
-          (side < 0 ? swing : -swing) * .55;
+      final angle = actor.gliding
+          ? -2.7
+          : -.65 -
+              pose.combat * .45 -
+              pose.build * .3 +
+              (side < 0 ? swing : -swing) * .55;
       return RigNode(
           offset: Vec3(side * .49, .52, 0),
           rotation: Vec3(angle - (actor.extracting ? pose.recoil * 1.9 : 0), 0,
-              side * -.12),
+              actor.gliding ? side * .2 : side * -.12),
           mesh: [
             ...ellipsoid(Vec3.zero, const Vec3(.22, .20, .23), skin,
                 sides: 6, rings: 2),
@@ -403,7 +405,7 @@ abstract final class Meshes {
         children: [torso]);
     var faces = root.bake();
     if (actor.gliding) {
-      faces.addAll(glider(actor));
+      faces = [...faces, ...glider(actor)];
     }
     if (actor.grounded && faces.isNotEmpty) {
       var lowest = double.infinity;

@@ -708,6 +708,13 @@ class GameController extends ChangeNotifier {
       }
     }
     if (target == null) return;
+    if (target.built) {
+      // Building then extracting must never mint more resources than it costs.
+      damageStructure(target, 35);
+      effects.burst(origin + forward * nearest, const Color(0xFFC6B291),
+          count: 5, force: 1.5);
+      return;
+    }
     final resource = target.kind == ObstacleKind.tree
         ? MaterialKind.wood
         : target.kind == ObstacleKind.rock || target.stone

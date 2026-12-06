@@ -1,132 +1,123 @@
 # TIMBERFALL — combate tático diurno
 
-**Android 1.4.0+4.** Ilha ensolarada, combate em terceira pessoa e construção em
-madeira, pedra e ferragem. Direção visual fosca: céu azul, horizonte quente,
-gramado natural, terra ocre, lona e madeira. Sem halos, cristais neon ou fundos
-pretos/roxos de interface. Nome escolhido para esta reformulação; não constitui
+**Android 1.5.0+5.** Terceira pessoa, ilha ensolarada e construção em madeira,
+pedra e ferragem. Esta versão adiciona texturas UV reais, efeitos GLSL e novas
+mecânicas; não é apenas uma troca de cores. TIMBERFALL é nome de trabalho, sem
 liberação jurídica de marca.
 
-> Escopo **100% Android**. `ios/` permanece intacto e nenhum comando de build,
-> compile ou teste iOS faz parte desta etapa.
+> Escopo **100% Android**. `ios/` preservado; nenhum build/compile/test iOS.
 
-## APK e instalação por cima da 1.3.0
+## Mudanças da 1.5
 
-- applicationId mantido: **`com.sabor.royale`**.
-- `versionName = "1.4.0"`, `versionCode = 4` (anterior: 3).
-- Release continua com **`signingConfig = signingConfigs.debug`**.
-- O arquivo de chave e o certificado da 1.3.0 foram preservados, não regenerados.
-- O CI valida ID/versões e fingerprint do APK, e compara o certificado com o
-  artefato anterior da 1.3.0 quando disponível. Divergência interrompe a publicação.
-- Perfil/XP/itens/configurações mantêm suas chaves internas de persistência e a
-  ponte de migração. A troca do nome exibido não apaga dados.
+- Sete PNGs originais de 128×128: grama, terra, madeira, pedra, metal, tecido e
+  pele. Geometria rasterizada com **Canvas.drawVertices + ImageShader + UVs**,
+  incluindo UVs preservados nas articulações e interpolados no near clipping.
+- Três **FragmentProgram GLSL nativos Flutter**: céu atmosférico com nuvens
+  animadas, água com ondas/reflexo especular e campo energético da tempestade.
+  Água/tempestade reconstroem posições por raios da câmera, não são imagens
+  estáticas. Recursos carregados uma vez fora de `paint`; fallback seguro.
+- Capacete/viseira, peito segmentado, mochila, braços/cotovelos/palmas/dedos,
+  pernas/joelhos/botas articulados. Extrator, rifle e escopeta com modelos
+  diferentes, anexados à mão e animados por pivôs.
+- Partida começa a 42 m com planador dirigível pelo joystick, até pousar em
+  terreno/telhado. Extração, armas e construção bloqueadas durante a descida.
+- Rifle automático com bloom progressivo/recuperação, menor dispersão em ADS.
+  Escopeta lança **seis projéteis simultâneos em cone**, com segmentos varridos
+  antitunneling, alcance/falloff e dano alto de perto. **Recarga por cartucho**;
+  tiro interrompe recarga se houver munição. Trocar de slot cancela recarga.
+- Kit de vida/proteção exige **2,5 s**, com barra. Movimento, dano ou troca de
+  slot interrompem sem gastar o kit. Consumo/recompensa só na conclusão.
+- Parede/rampa/piso com snap de 4 m e rotação de 90°, HP por material,
+  destrutíveis tanto por tiros como pelo extrator. Rampas alteram Y de verdade.
+  Depósitos finitos; impacto faz o alvo vibrar e solta partículas curtas.
+- Sete bots com FSM: buscar loot, abrir baú (0,8 s), combater, strafe, cobertura,
+  defesa de parede, cura e evacuação prioritária da zona. Melhores armas/raridades
+  modificam combate. Navegação local, não navmesh.
+- Onze WAVs PCM originais curtos, incluindo rifle, escopeta grave, metal do
+  extrator, confirmação de acerto, baú e construção. **audioplayers** com pools
+  de baixa latência, volume/mute e fallback em caso de falha de plugin/dispositivo.
+- Hitmarker X, dano flutuante azul/branco/dourado, direção do dano e kill feed.
+  Persistência real via shared_preferences preservada: XP/nível/CR, skins e
+  ajustes. Pós-partida com colocação, eliminações, dano, XP e CR; prêmio único.
 
-Instale o APK novo como atualização do **APK 1.3.0 publicado nesta branch**.
-Não é necessário desinstalar nem configurar keystore/secrets externos.
-Instalação física/retomada em aparelho ainda precisam de validação. Um APK
-assinado por terceiros com outra chave não é compatível, independentemente do nome.
+## Instalação por cima da 1.4
 
-A identidade de assinatura é **pública de desenvolvimento**. Qualquer pessoa pode
-usá-la; NÃO é segura para uma loja ou distribuição confiável. Detalhes históricos
-em [android/dev-signing/README.md](android/dev-signing/README.md). A incompatibilidade
-do antigo APK 0.2.0, feito com chave efêmera, não foi e não pode ser contornada.
+- Mesmo **`com.sabor.royale`** e `signingConfig = signingConfigs.debug`.
+- `versionName = "1.5.0"`, `versionCode = 5` (anterior: 4).
+- Keystore fixo de desenvolvimento preservado, sem regeneração. CI verifica o
+  fingerprint pinado e compara com o APK 1.4 anterior quando disponível.
+- Chaves internas de perfil/migração inalteradas. Não precisa desinstalar uma
+  versão anterior assinada pela mesma chave; instalação física não foi testada.
+- A chave é **pública de desenvolvimento**, insegura para produção/loja. Ver
+  [android/dev-signing/README.md](android/dev-signing/README.md). O APK histórico
+  0.2 com assinatura efêmera diferente continua incompatível.
 
 ## Validar e compilar
 
-Flutter 3.27.4 / Dart 3.6.2, JDK 17 e Android SDK:
+Flutter 3.27.4 / Dart 3.6.2, JDK17 e Android SDK:
 
 ```sh
+python3 tool/generate_icons.py --check
+python3 tool/generate_game_assets.py --check
 flutter pub get
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 flutter build apk --release
 ```
 
-Saída: **`build/app/outputs/flutter-apk/app-release.apk`**.
-O CI publica o ZIP **`timberfall-v1.4.0-android`**:
-- `timberfall-v1.4.0-android.apk` e `SHA256SUMS.txt`;
-- `SIGNING.txt`, `APK-METADATA.txt` e `UPGRADE-COMPATIBILITY.txt`;
-- aviso de assinatura de desenvolvimento.
+Saída obrigatória: **`build/app/outputs/flutter-apk/app-release.apk`**.
+CI Android executa os comandos reais e publica o ZIP **`timberfall-v1.5.0-android`**
+com APK, SHA256SUMS, SIGNING, APK-METADATA e UPGRADE-COMPATIBILITY. Baixe em
+Actions → run aprovado → Artifacts; extraia o APK. Retenção de 14 dias.
+O SDK não está instalado no sandbox de edição; compilação acontece no runner.
+O lockfile resolvido pelo Flutter é publicado como artefato separado.
 
-Baixe em Actions → run aprovado → Artifacts; extraia o APK. Retenção 14 dias.
-O SDK Flutter/Android não está instalado no sandbox de edição: análise/testes e
-build reais são executados no CI Android. O caminho acima é confirmado no runner.
-O lockfile resolvido pelo Flutter é publicado separadamente.
-
-## Correção do solo e renderização
-
-1. Céu e montanhas distantes.
-2. **Todo terreno e água como base absoluta**, nunca misturados ao sort dos atores.
-3. Entidades completas ordenadas da mais distante à mais próxima da câmera.
-4. Feedback de combate discreto e HUD.
-
-`RenderLayers.paintPasses` torna essa ordem explícita/testável. Faces internas
-continuam ordenadas dentro de cada objeto, mas uma face gigante do terreno não
-pode mais cobrir pés, pernas ou paredes. Física e desenho usam **os mesmos
-triângulos de solo e interpolação baricêntrica**. O mesh de um ator apoiado tem
-seu menor vértice alinhado à altura física de seus pés, inclusive em poses.
-Testes incluem ordem de passes, planos de terreno e comparação de pixels das
-duas panturrilhas em solo plano e encosta.
-
-Iluminação por luminosidade de face e névoa atmosférica suave. Sem sombras
-dinâmicas/projetadas multicamada, feixes luminosos ou partículas ambientais
-contínuas. Partículas curtas permanecem apenas para feedback de ação/impacto.
-
-## Câmera, movimento e HUD
-
-- Over-the-shoulder: corpo inteiro no terço esquerdo-inferior na composição
-  padrão, inclusive ADS moderado. Centro livre para `+`.
-- Tronco/arma acompanham a mira; quadril/pernas têm orientação própria,
-  interpolada por caminho angular mais curto na direção real do joystick.
-- Joystick e botões **somente com ícones**, mantendo rótulos de acessibilidade.
-- Quatro slots compactos na base; munição pequena ao lado. Sem caixas de
-  munição/raridade ou três contadores enormes no meio da tela.
-- Recursos e seletor de peça aparecem discretamente no modo construção.
-- Pausa: mapa touch, volume e sensibilidade, sem instruções de teclado.
-
-Mova no joystick esquerdo; arraste a área livre para mirar. Corrida e ADS são
-toggles. Segure tiro/extração/construção. Cura é imediata quando útil. Baús/drops
-ativam por proximidade; no modo construção selecione Parede/Rampa/Piso e material.
-Back do Android pausa. sensorLandscape + immersiveSticky preservados.
-
-## Ilha e sistemas mantidos
-
-- Vila Solar com casas e rampas até telhados transitáveis; Bosque Antigo com
-  árvores e rochas musgosas; **Torre do Vigia em madeira**, sem cristais;
-  Lagoa Cristalina com água e ponte/rampas.
-- Sete bots, Solo/Arena Rápida, busca de loot, defesa de parede, combate entre
-  bots, cura finita, tempestade representada por vento/poeira fosca.
-- Rifle, escopeta de oito pellets com falloff, raridade alterando dano/cadência,
-  volumes de cabeça/corpo, hitmarker e feed de mortes.
-- EXTR com depósitos finitos, três recursos, Parede/Rampa/Piso e custo de 20/peça.
-- shared_preferences: XP/nível/CR, itens e ajustes; pós-partida com colocação,
-  dano efetivo, XP animado e recompensa única por partida.
-- Rig e geometria inteiramente procedurais. Sem GLB/OBJ externos.
-
-## Ícone Android
-
-Marca geométrica original: escudo/tabuado branco cruzado por machado dourado em
-azul-céu sólido, com respiro para máscaras adaptativas. Sem blur, gradiente ou glow.
-Fonte: `assets/branding/timberfall-icon-1024.png`; mipmaps e foreground/background
-adaptativos para mdpi até xxxhdpi. Regeneração Android-only:
+Regenerar assets locais (Pillow apenas como ferramenta de desenvolvimento):
 
 ```sh
 python3 -m venv /tmp/timberfall-art
 /tmp/timberfall-art/bin/pip install Pillow
+/tmp/timberfall-art/bin/python tool/generate_game_assets.py
 /tmp/timberfall-art/bin/python tool/generate_icons.py
-python3 tool/generate_icons.py --check
 ```
+
+PNG/WAV determinísticos, sem downloads em runtime. O manifesto
+`assets/game-assets.json` permite validar integridade com biblioteca padrão Python.
+
+## Ordem visual e controles
+
+Céu → **todo solo/trilhas/água** → entidades inteiras far-to-near → feedback → HUD.
+`RenderLayers.paintPasses` mantém esse contrato, inclusive com texturas. Terreno
+usa os mesmos triângulos e interpolação baricêntrica da colisão. Testes cobrem
+panturrilhas visíveis no plano/encosta e pés apoiados sem afundar.
+
+Corpo inteiro no terço esquerdo-inferior na câmera padrão, centro de mira livre.
+Tronco mira com a câmera; pernas seguem suavemente o movimento independente.
+Joystick esquerdo move/dirige planador; arraste área livre para mirar; segure tiro
+ou extração. Corrida/ADS são toggles. Quatro slots compactos; cura inicia no
+slot 4 se útil. Construção tem seletor de peça/material. Botões touch só com
+ícones e rótulos de acessibilidade. Pausa tem mapa touch, volume/sensibilidade,
+sem instruções de teclado. Android sensorLandscape + immersiveSticky.
+
+Vila Solar/telhados, Bosque Antigo, Torre do Vigia de madeira e Lagoa Cristalina
+com ponte permanecem. Solo e Arena Rápida; sem multiplayer nem GLB/OBJ externos.
+Ícone original branco/dourado em azul #329BDF, preservado nesta atualização.
 
 ## Limites conhecidos
 
-Renderização Canvas/CPU sem z-buffer: a ordem estrita resolve o **solo desenhado
-por cima de entidades**, mas interseções entre objetos grandes e transparentes
-ainda podem apresentar oclusão aproximada. Câmera evita atravessar obstáculos;
-colada à cobertura pode aproximar o enquadramento. IA usa navegação local, não
-navmesh. Água não tem natação/refração física. Sem multiplayer.
+Projeção, clipping, animação e ordenação ainda são CPU. Rasterização texturizada
+e fragment effects usam GPU, mas **não é engine 3D com z-buffer/skinning GPU**.
+UVs interpolam afim por triângulo (não perspective-correct); superfícies próximas
+podem distorcer. Objetos intersectantes/transparências têm ordenação aproximada.
+A separação do terreno é intencional para jamais apagar pernas/construções.
+Água não tem natação/refração física; nuvens são efeito procedural, não volumetria.
 
-**60 FPS não foi aferido em aparelho.** Antes de publicar: medir CPU/raster em
-Android de entrada, validar instalação de atualização e persistência real,
-multitoque, áudio, notch, retomada e aquecimento. Adotar assinatura privada para
-produção e revisar marca, acessibilidade e privacidade.
+**60 FPS não foi aferido em aparelho.** Há cache de malhas estáticas, shaders
+persistentes, batching consecutivo por material, culling por qualidade/distância
+e limites de partículas/projéteis/construções. Antes de distribuir: medir CPU/raster,
+aquecimento e áudio em Android de entrada, validar atualização sem desinstalar,
+persistência após encerrar/reabrir, multitoque, notch e retomada. Assinatura
+privada e revisão jurídica/acessibilidade/privacidade são necessárias para produção.
 
 Detalhes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
