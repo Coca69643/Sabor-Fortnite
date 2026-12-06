@@ -54,7 +54,9 @@ class AudioManager {
     if (_disposed ||
         !enabled ||
         masterVolume <= 0 ||
-        (_voices[sound] ?? 0) >= 3) return;
+        (_voices[sound] ?? 0) >= 3) {
+      return;
+    }
     final pool = _pools[sound];
     if (pool == null) return;
     _voices[sound] = (_voices[sound] ?? 0) + 1;

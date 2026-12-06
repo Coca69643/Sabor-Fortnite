@@ -320,7 +320,7 @@ class WorldRenderer extends CustomPainter {
     void flush() {
       if (positions.isEmpty || active == null) return;
       _paint
-        ..shader = resources?.shader(active!)
+        ..shader = resources?.shader(active)
         ..color = Colors.white
         ..filterQuality = FilterQuality.low;
       final vertices = ui.Vertices(ui.VertexMode.triangles, positions,

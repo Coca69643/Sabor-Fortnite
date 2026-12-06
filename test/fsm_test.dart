@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' show Color;
 import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
@@ -88,9 +89,10 @@ void main() {
     expect(point.x, closeTo(7, .001));
     expect(point.z, closeTo(0, .001));
   });
-  test('synthesized audio has RIFF/WAVE header and valid PCM length', () {
+  test('bundled generated audio has RIFF/WAVE headers and valid PCM length',
+      () {
     for (final sound in GameSound.values) {
-      final wav = synthesizeWav(sound, math.Random(0));
+      final wav = File('assets/audio/${sound.name}.wav').readAsBytesSync();
       expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
       expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
       expect(wav.length, greaterThan(1000));

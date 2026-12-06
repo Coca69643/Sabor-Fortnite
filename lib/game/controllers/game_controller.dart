@@ -508,7 +508,9 @@ class GameController extends ChangeNotifier {
     if (world.player.gliding ||
         healRemaining > 0 ||
         _shotCooldown > 0 ||
-        reloadRemaining > 0) return;
+        reloadRemaining > 0) {
+      return;
+    }
     if (slot == WeaponSlot.heal) {
       useMedkit();
       _shotCooldown = .5;
@@ -612,9 +614,10 @@ class GameController extends ChangeNotifier {
       final end = muzzle + direction * bulletDistance;
       world.tracers.add(Tracer(muzzle, end));
       effects.burst(end, const Color(0xFFFFCF7A), count: pellets == 1 ? 3 : 1);
-      if (victim == null && obstruction != null)
+      if (victim == null && obstruction != null) {
         damageStructure(
             obstruction, WeaponStats.damage(slot, rarity).toDouble());
+      }
       if (victim != null) {
         final falloff = pellets == 1
             ? 1.0
@@ -786,8 +789,10 @@ class GameController extends ChangeNotifier {
     var lootScore = 45.0;
     for (final item in world.loot) {
       if (item.collected ||
-          horizontalDistance(item.position, Vec3.zero) > world.stormRadius - 3)
+          horizontalDistance(item.position, Vec3.zero) >
+              world.stormRadius - 3) {
         continue;
+      }
       final distance = horizontalDistance(bot.position, item.position);
       final score = distance * (item.kind == LootKind.chest ? .65 : 1);
       if (distance < 45 && score < lootScore) {
@@ -850,8 +855,9 @@ class GameController extends ChangeNotifier {
                 audio?.play(GameSound.chest, volume: .18);
               }
               bot.lootCollected++;
-              if (nearestLoot.rarity.index > bot.rarity.index)
+              if (nearestLoot.rarity.index > bot.rarity.index) {
                 bot.rarity = nearestLoot.rarity;
+              }
               bot.weapon = bot.rarity.index >= 2 && bot.id.isEven
                   ? WeaponSlot.shotgun
                   : WeaponSlot.rifle;
