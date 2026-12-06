@@ -243,8 +243,8 @@ class WorldRenderer extends CustomPainter {
       final lod = distance < 30
           ? 0
           : distance < 52
-              ? math.max(0, level - 1)
-              : level;
+              ? math.min(1, level)
+              : math.min(2, level + 1);
       final mesh = chunk.levels[lod];
       visibleChunks++;
       lodTriangles += mesh.count;

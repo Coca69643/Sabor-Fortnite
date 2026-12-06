@@ -73,7 +73,7 @@ void main() {
     // Diagnostic host microbenchmark, never an Android FPS assertion.
     // ignore: avoid_print
     print(
-        'numeric projection microbenchmark: ${watch.elapsedMicroseconds / 600} us/frame, ${b.count} visible triangles (CI host, not Android).');
+        '::notice title=Host numeric projection microbenchmark:: ${watch.elapsedMicroseconds / 600} us/frame, ${b.count} visible triangles (CI host, not Android).');
   });
   test('near-plane clipping interpolates bounded UVs without growing buffers',
       () {

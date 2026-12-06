@@ -105,7 +105,7 @@ def check():
     pubspec = (ROOT / 'pubspec.yaml').read_text()
     for folder in ['assets/textures/', 'assets/audio/', 'assets/game-assets.json']:
         assert folder in pubspec, f'Asset not registered: {folder}'
-    for name in TEXTURES:
+    for name in TEXTURES + ['terrain']:
         path = ROOT / f'assets/textures/{name}.png'
         data = path.read_bytes()
         assert data[:8] == b'\x89PNG\r\n\x1a\n'
@@ -116,7 +116,8 @@ def check():
             assert zlib.crc32(block) & 0xffffffff == struct.unpack('!I', data[offset + 8 + length:offset + 12 + length])[0]
             offset += length + 12
         assert offset == len(data)
-        assert struct.unpack('!II', data[16:24]) == (128, 128)
+        size=1024 if name=='terrain' else 128
+        assert struct.unpack('!II', data[16:24]) == (size, size)
     for name in SOUNDS:
         with wave.open(str(ROOT / f'assets/audio/{name}.wav')) as wav:
             assert wav.getnchannels() == 1 and wav.getsampwidth() == 2 and wav.getframerate() == 22050
@@ -129,10 +130,12 @@ def check():
         relative = f'shaders/{shader}.frag'
         assert relative in pubspec and (ROOT / relative).is_file()
         assert 'flutter/runtime_effect.glsl' in (ROOT / relative).read_text()
-    print(f'Validated {len(TEXTURES)} PNG textures, {len(SOUNDS)} PCM WAVs, checksums and 3 GLSL shader registrations.')
+    print(f'Validated {len(TEXTURES)} detail PNGs + 1 biome atlas, {len(SOUNDS)} PCM WAVs, checksums and 3 GLSL shader registrations.')
 
 
 if __name__ == '__main__':
     if '--check' not in sys.argv:
         generate()
+        import runpy
+        runpy.run_path(str(ROOT/'tool/generate_biome_atlas.py'))
     check()

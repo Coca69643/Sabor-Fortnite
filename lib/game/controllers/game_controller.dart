@@ -75,6 +75,7 @@ class GameController extends ChangeNotifier {
   double _accumulator = 0;
   int simulationSteps = 0, droppedSteps = 0;
   double _previewX = double.infinity, _previewZ = 0, _previewYaw = 0;
+  int _previewHeight = 0;
   BuildKind? _previewKind;
   MaterialKind? _previewMaterial;
   void _preparePreview() {
@@ -82,15 +83,24 @@ class GameController extends ChangeNotifier {
       previewMesh = null;
       return;
     }
-    final p = buildPreview;
-    if (p.position.x != _previewX ||
-        p.position.z != _previewZ ||
-        p.yaw != _previewYaw ||
+    final actor = world.player;
+    final x =
+        ((actor.position.x + math.sin(actor.yaw) * 5.5) / 4).round() * 4.0;
+    final z =
+        ((actor.position.z + math.cos(actor.yaw) * 5.5) / 4).round() * 4.0;
+    final yaw = (actor.yaw / (math.pi / 2)).round() * (math.pi / 2);
+    final height = (actor.position.y * 2).round();
+    if (x != _previewX ||
+        z != _previewZ ||
+        yaw != _previewYaw ||
+        height != _previewHeight ||
         buildKind != _previewKind ||
         material != _previewMaterial) {
-      _previewX = p.position.x;
-      _previewZ = p.position.z;
-      _previewYaw = p.yaw;
+      final p = buildPreview;
+      _previewX = x;
+      _previewZ = z;
+      _previewYaw = yaw;
+      _previewHeight = height;
       _previewKind = buildKind;
       _previewMaterial = material;
       previewMesh = MeshBuffer.compile(
@@ -304,8 +314,8 @@ class GameController extends ChangeNotifier {
   bool get validBuild {
     final p = buildPreview.position;
     if (p.x.abs() > 75 || p.z.abs() > 75) return false;
+    final preview = buildPreview;
     for (final o in world.obstacles) {
-      final preview = buildPreview;
       final local = (p - o.position).rotateY(-o.yaw);
       if (p.y < o.position.y + o.size.y - .02 &&
           p.y + preview.size.y > o.position.y + .02 &&

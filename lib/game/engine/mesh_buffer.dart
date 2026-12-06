@@ -58,6 +58,12 @@ class MeshBuffer {
         }
         out.computeNormal(t);
         final n = t * 3;
+        if (out.normals[n] == 0 &&
+            out.normals[n + 1] == 0 &&
+            out.normals[n + 2] == 0) {
+          out.count--;
+          continue;
+        }
         // Mesh winding uses inward normals; negate for sun/sky illumination.
         final light = .69 +
             math.max(
