@@ -151,9 +151,9 @@ class GameHud extends StatelessWidget {
                               active: game.aiming,
                               onDown: game.toggleAim)),
                       Positioned(
-                          left: w / 2 - 94,
+                          left: w / 2 - 120,
                           bottom: 12,
-                          width: 188,
+                          width: 240,
                           child: Row(children: [
                             for (final slot in WeaponSlot.values)
                               Expanded(
@@ -300,7 +300,13 @@ class _InventorySlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
       button: true,
-      label: const ['Picareta', 'Rifle', 'Escopeta', 'Cura'][slot.index],
+      label: const [
+        'Extrator',
+        'Rifle',
+        'Escopeta',
+        'Sniper 3x',
+        'Cura'
+      ][slot.index],
       selected: game.slot == slot,
       child: GestureDetector(
           onTap: () => game.selectSlot(slot),
@@ -320,11 +326,19 @@ class _InventorySlot extends StatelessWidget {
                           Icons.hardware,
                           Icons.bolt,
                           Icons.flash_on,
+                          Icons.gps_fixed,
                           Icons.health_and_safety
                         ][slot.index],
                         size: 19,
                         color: GameColors.ink),
-                    Text(const ['EXTR', 'RIFLE', 'ESCOP', 'CURA'][slot.index],
+                    Text(
+                        const [
+                          'EXTR',
+                          'RIFLE',
+                          'ESCOP',
+                          '3×',
+                          'CURA'
+                        ][slot.index],
                         style: const TextStyle(
                             fontSize: 8,
                             color: GameColors.ink,

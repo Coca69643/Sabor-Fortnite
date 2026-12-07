@@ -12,12 +12,14 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var gpu: TimberGpuPlugin? = null
     private var pool: SoundPool? = null
     private val sounds = mutableMapOf<String, Int>()
     private val pendingFiles = mutableMapOf<Int, File>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        gpu = TimberGpuPlugin(this, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zerivolt/platform")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -94,10 +96,11 @@ class MainActivity : FlutterActivity() {
         if (hasFocus) immersive()
     }
 
-    override fun onPause() { pool?.autoPause(); super.onPause() }
+    override fun onPause() { gpu?.pause(true); pool?.autoPause(); super.onPause() }
+    override fun onResume() { super.onResume(); gpu?.pause(false) }
     private fun releaseSounds() {
         pool?.release(); pool = null; sounds.clear()
         pendingFiles.values.forEach { it.delete() }; pendingFiles.clear()
     }
-    override fun onDestroy() { releaseSounds(); super.onDestroy() }
+    override fun onDestroy() { gpu?.dispose(); gpu = null; releaseSounds(); super.onDestroy() }
 }

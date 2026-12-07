@@ -10,8 +10,7 @@ import '../audio/audio_manager.dart';
 import 'settings_panel.dart';
 import 'mobile_touch_guide.dart';
 import '../controllers/game_controller.dart';
-import '../engine/renderer.dart';
-import '../engine/render_resources.dart';
+import 'gpu_scene.dart';
 import '../entities/entities.dart';
 import 'hud.dart';
 import 'combat_feedback.dart';
@@ -33,8 +32,6 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late GameController _game;
-  late WorldRenderer _renderer;
-  final RenderResources _resources = RenderResources();
   late final Ticker _ticker;
   Duration? _last;
   bool _rewarded = false;
@@ -49,7 +46,6 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     _createGame();
     SchedulerBinding.instance.addTimingsCallback(_timings);
-    unawaited(_resources.load());
     _ticker = createTicker((elapsed) {
       final dt =
           _last == null ? 0.0 : (elapsed - _last!).inMicroseconds / 1000000;
@@ -86,7 +82,6 @@ class _GameScreenState extends State<GameScreen>
         mode: widget.profile.mode);
     _rewarded = false;
     _reward = null;
-    _renderer = WorldRenderer(_game, resources: _resources);
     _last = null;
     _keys.clear();
     _lookPointer = null;
@@ -94,7 +89,6 @@ class _GameScreenState extends State<GameScreen>
 
   void _restart() {
     setState(() {
-      _renderer.dispose();
       _game.dispose();
       _createGame();
     });
@@ -190,8 +184,7 @@ class _GameScreenState extends State<GameScreen>
             body: Stack(
               children: [
                 Positioned.fill(
-                  child:
-                      RepaintBoundary(child: CustomPaint(painter: _renderer)),
+                  child: GpuScene(key: ObjectKey(_game), game: _game),
                 ),
                 Positioned.fill(
                   child: Listener(
@@ -382,10 +375,8 @@ class _GameScreenState extends State<GameScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     SchedulerBinding.instance.removeTimingsCallback(_timings);
-    _renderer.dispose();
     _ticker.dispose();
     _focus.dispose();
-    _resources.dispose();
     _game.dispose();
     super.dispose();
   }

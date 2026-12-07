@@ -92,6 +92,24 @@ class IslandPois {
           kind: ObstacleKind.wall,
           metal: false));
     }
+    obstacles.addAll([
+      Obstacle(
+          position: tower + const Vec3(0, 6.5, 0),
+          size: const Vec3(8.4, .25, 4.8),
+          kind: ObstacleKind.floor),
+      Obstacle(
+          position: tower + const Vec3(0, 8.7, 0),
+          size: const Vec3(8.6, .2, 5),
+          kind: ObstacleKind.floor),
+      Obstacle(
+          position: tower + const Vec3(0, 0, -10),
+          size: const Vec3(3, 6.75, 16),
+          kind: ObstacleKind.ramp),
+      Obstacle(
+          position: tower + const Vec3(3, 6.75, 0),
+          size: const Vec3(2, 2.15, 4.8),
+          kind: ObstacleKind.ramp),
+    ]);
     loot.add(Loot(tower + const Vec3(-1.3, 0, 0), LootKind.chest,
         rarity: WeaponRarity.epic));
     loot.add(Loot(tower + const Vec3(1.3, 0, 0), LootKind.chest,

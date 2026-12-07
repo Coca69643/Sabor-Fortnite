@@ -10,7 +10,7 @@ enum LootKind { health, shield, ammo, wood, stone, weapon, chest }
 
 enum WeaponRarity { common, rare, epic, legendary }
 
-enum WeaponSlot { pickaxe, rifle, shotgun, heal }
+enum WeaponSlot { pickaxe, rifle, shotgun, sniper, heal }
 
 enum MatchPhase { playing, victory, eliminated }
 
@@ -95,9 +95,19 @@ class Tracer {
 /// Gameplay values shared by firing, bots and regression tests.
 class WeaponStats {
   static double cooldown(WeaponSlot slot, WeaponRarity rarity) =>
-      (slot == WeaponSlot.shotgun ? .88 : .14) * (1 - rarity.index * .075);
+      (slot == WeaponSlot.sniper
+          ? 1.35
+          : slot == WeaponSlot.shotgun
+              ? .88
+              : .14) *
+      (1 - rarity.index * .075);
   static int damage(WeaponSlot slot, WeaponRarity rarity) =>
-      ((slot == WeaponSlot.shotgun ? 23 : 28) * (1 + rarity.index * .15))
+      ((slot == WeaponSlot.sniper
+                  ? 90
+                  : slot == WeaponSlot.shotgun
+                      ? 23
+                      : 28) *
+              (1 + rarity.index * .15))
           .round();
   static int pellets(WeaponSlot slot) => slot == WeaponSlot.shotgun ? 6 : 1;
 }
@@ -114,4 +124,11 @@ class Pellet {
   final PooledVec3 position = PooledVec3(), direction = PooledVec3();
   int damage = 0;
   double traveled = 0;
+}
+
+/// Render-only debris. Removed from collision immediately, falls for a bounded
+/// lifetime using the same GLB as the original structure. Never yields loot.
+class FallingStructure {
+  Obstacle? source;
+  double y = 0, velocity = 0, remaining = 0;
 }

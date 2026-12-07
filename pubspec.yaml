@@ -1,7 +1,7 @@
 name: sabor_royale
 description: TIMBERFALL — combate tático diurno e construção em madeira e pedra.
 publish_to: none
-version: 2.0.0+6
+version: 2.1.0+7
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -22,6 +22,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/models/
     - assets/textures/
     - assets/audio/
     - assets/game-assets.json

@@ -10,6 +10,7 @@ import '../audio/audio_manager.dart';
 import '../engine/camera.dart';
 import '../engine/math3d.dart';
 import '../engine/world.dart';
+import '../engine/island_pois.dart';
 import '../entities/entities.dart';
 import '../fsm/player_fsm.dart';
 import '../fsm/bot_fsm.dart';
@@ -50,10 +51,16 @@ class GameController extends ChangeNotifier {
   MaterialKind material = MaterialKind.wood;
   WeaponSlot slot = WeaponSlot.rifle;
   WeaponRarity rarity = WeaponRarity.common;
-  int _rifleAmmo = 30, _shotgunAmmo = 8;
-  int get magazine => slot == WeaponSlot.shotgun ? _shotgunAmmo : _rifleAmmo;
+  int _rifleAmmo = 30, _shotgunAmmo = 8, _sniperAmmo = 5;
+  int get magazine => slot == WeaponSlot.sniper
+      ? _sniperAmmo
+      : slot == WeaponSlot.shotgun
+          ? _shotgunAmmo
+          : _rifleAmmo;
   set magazine(int value) {
-    if (slot == WeaponSlot.shotgun) {
+    if (slot == WeaponSlot.sniper) {
+      _sniperAmmo = value;
+    } else if (slot == WeaponSlot.shotgun) {
       _shotgunAmmo = value;
     } else {
       _rifleAmmo = value;
@@ -71,43 +78,17 @@ class GameController extends ChangeNotifier {
   final List<KillEvent> killFeed = [];
   final projectiles = FixedPool<Pellet>(48, (_) => Pellet.pooled());
   final quality = QualityScaler();
-  MeshBuffer? previewMesh;
   double _accumulator = 0;
   int simulationSteps = 0, droppedSteps = 0;
-  double _previewX = double.infinity, _previewZ = 0, _previewYaw = 0;
-  int _previewHeight = 0;
-  BuildKind? _previewKind;
-  MaterialKind? _previewMaterial;
-  void _preparePreview() {
-    if (!building) {
-      previewMesh = null;
-      return;
-    }
-    final actor = world.player;
-    final x =
-        ((actor.position.x + math.sin(actor.yaw) * 5.5) / 4).round() * 4.0;
-    final z =
-        ((actor.position.z + math.cos(actor.yaw) * 5.5) / 4).round() * 4.0;
-    final yaw = (actor.yaw / (math.pi / 2)).round() * (math.pi / 2);
-    final height = (actor.position.y * 2).round();
-    if (x != _previewX ||
-        z != _previewZ ||
-        yaw != _previewYaw ||
-        height != _previewHeight ||
-        buildKind != _previewKind ||
-        material != _previewMaterial) {
-      final p = buildPreview;
-      _previewX = x;
-      _previewZ = z;
-      _previewYaw = yaw;
-      _previewHeight = height;
-      _previewKind = buildKind;
-      _previewMaterial = material;
-      previewMesh = MeshBuffer.compile(
-          Meshes.obstacle(p, overrideColor: const Color(0x8875bfff)));
-    }
-  }
-
+  // Legacy test renderer only: the native gameplay path never requests meshes.
+  MeshBuffer? get previewMesh => building
+      ? MeshBuffer.compile(
+          Meshes.obstacle(buildPreview, overrideColor: const Color(0x8875bfff)))
+      : null;
+  final fallingStructures =
+      FixedPool<FallingStructure>(48, (_) => FallingStructure());
+  final List<Obstacle> _supportScratch = [];
+  double _traversalCooldown = 0;
   final Map<Obstacle, double> _structureHP = {}, _shakeUntil = {};
   double structureShake(Obstacle o) =>
       math.max(0, ((_shakeUntil[o] ?? 0) - world.elapsed) / .25);
@@ -130,8 +111,105 @@ class GameController extends ChangeNotifier {
       _structureHP.remove(o);
       _shakeUntil.remove(o);
       effects.burst(o.center, const Color(0xFFC6B291), count: 10, force: 2);
+      collapseUnsupported();
     } else {
       _structureHP[o] = hp;
+    }
+  }
+
+  /// Seed support from terrain/static geometry, propagate upwards only. This
+  /// prevents cycles of floating pieces supporting one another after base loss.
+  void collapseUnsupported() {
+    _supportScratch.clear();
+    for (final o in world.obstacles) {
+      if (!o.built ||
+          o.position.y <=
+              world.terrainHeight(o.position.x, o.position.z) + .25) {
+        _supportScratch.add(o);
+      }
+    }
+    for (var pass = 0; pass < 48; pass++) {
+      var changed = false;
+      for (final o in world.obstacles) {
+        if (!o.built || _supportScratch.contains(o)) continue;
+        for (var i = 0; i < _supportScratch.length; i++) {
+          final base = _supportScratch[i];
+          if (base.kind == ObstacleKind.tree) continue;
+          final delta = (o.position - base.position).rotateY(-base.yaw);
+          final top = base.position.y + base.size.y;
+          if ((o.position.y - top).abs() < .3 &&
+              delta.x.abs() < (o.size.x + base.size.x) * .5 - .05 &&
+              delta.z.abs() < (o.size.z + base.size.z) * .5 - .05) {
+            _supportScratch.add(o);
+            changed = true;
+            break;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+    for (var i = world.obstacles.length - 1; i >= 0; i--) {
+      final o = world.obstacles[i];
+      if (!o.built || _supportScratch.contains(o)) continue;
+      world.obstacles.removeAt(i);
+      _structureHP.remove(o);
+      _shakeUntil.remove(o);
+      final falling = fallingStructures.acquire();
+      if (falling != null) {
+        falling.source = o;
+        falling.y = o.position.y;
+        falling.velocity = 0;
+        falling.remaining = 1.5;
+      }
+    }
+  }
+
+  void _updateFalling(double dt) {
+    for (var i = fallingStructures.length - 1; i >= 0; i--) {
+      final f = fallingStructures[i];
+      final o = f.source!;
+      f.remaining -= dt;
+      f.velocity -= 19 * dt;
+      f.y += f.velocity * dt;
+      if (f.remaining <= 0 ||
+          f.y <= world.terrainHeight(o.position.x, o.position.z)) {
+        effects.burst(
+            Vec3(o.position.x, f.y, o.position.z), const Color(0xffbda77e),
+            count: 4);
+        f.source = null;
+        fallingStructures.removeAt(i);
+      }
+    }
+  }
+
+  static const jumpPads = [Vec3(-12, 0, 4), Vec3(12, 0, -6)];
+  void _traversal() {
+    final p = world.player;
+    if (_traversalCooldown > 0) return;
+    for (final pad in jumpPads) {
+      if (p.grounded &&
+          horizontalDistance(p.position, pad) < 1.2 &&
+          (p.position.y - world.terrainHeight(pad.x, pad.z)).abs() < .6) {
+        p.verticalSpeed = 24;
+        p.grounded = false;
+        p.gliding = true;
+        _traversalCooldown = 2;
+        announce('Plataforma: escolha um novo pouso');
+        audio?.play(GameSound.jump);
+        return;
+      }
+    }
+    final tower = IslandPois.tower;
+    final roof = world.terrainHeight(tower.x, tower.z) + 8.9;
+    if (horizontalDistance(p.position, tower) < 1.35 &&
+        (p.position.y - roof).abs() < 1.3) {
+      p.position = Vec3(-8, world.terrainHeight(-8, 0) + 42, 0);
+      p.verticalSpeed = 0;
+      p.gliding = true;
+      p.grounded = false;
+      cameraRig.reset();
+      _traversalCooldown = 3;
+      announce('Fenda: de volta ao céu');
     }
   }
 
@@ -157,13 +235,18 @@ class GameController extends ChangeNotifier {
       _stormAlarm = 0;
   String message = 'Explore as ruínas. Domine a tempestade.';
   final math.Random _random = math.Random(81);
-  GameCamera get camera => cameraRig.get(world, pitch, aiming);
+  double get adsZoom => slot == WeaponSlot.sniper ? 3 * .94 / 1.04 : 1;
+  GameCamera get camera => cameraRig.get(world, pitch, aiming, zoom: adsZoom);
   int get materials => switch (material) {
         MaterialKind.wood => wood,
         MaterialKind.stone => stone,
         MaterialKind.metal => metal
       };
-  int get capacity => slot == WeaponSlot.shotgun ? 8 : 30;
+  int get capacity => slot == WeaponSlot.sniper
+      ? 5
+      : slot == WeaponSlot.shotgun
+          ? 8
+          : 30;
   bool get outsideStorm =>
       horizontalDistance(world.player.position, Vec3.zero) > world.stormRadius;
   bool get canBuild =>
@@ -223,6 +306,7 @@ class GameController extends ChangeNotifier {
       reloadRemaining = 0;
       _reloadSlot = null;
       _cancelHeal();
+      aiming = false;
     }
     slot = value;
     world.player.weapon = value;
@@ -379,7 +463,6 @@ class GameController extends ChangeNotifier {
       _accumulator %= 1 / 60;
     }
     if (steps > 0) {
-      _preparePreview();
       notifyListeners();
     }
   }
@@ -407,6 +490,8 @@ class GameController extends ChangeNotifier {
       t.remaining -= dt;
       if (t.remaining <= 0) world.tracers.removeAt(i);
     }
+    _updateFalling(dt);
+    _traversalCooldown = math.max(0, _traversalCooldown - dt);
     final player = world.player;
     final previous = player.position;
     final length = movement.distance;
@@ -426,6 +511,7 @@ class GameController extends ChangeNotifier {
         dt > 0 ? horizontalDistance(previous, player.position) / dt : 0;
     _orientLegs(player, player.position - previous, dt);
     _gravity(player, dt);
+    _traversal();
     _footstep -= dt;
     if (player.speed > 1 && player.grounded && _footstep <= 0) {
       _footstep = sprint ? .22 : .34;
@@ -461,7 +547,8 @@ class GameController extends ChangeNotifier {
         }
       }
     }
-    cameraRig.update(world, pitch, aiming, sprint && player.speed > 7.6, dt);
+    cameraRig.update(world, pitch, aiming, sprint && player.speed > 7.6, dt,
+        zoom: adsZoom);
     if (firing) {
       if (building) {
         build();
@@ -544,7 +631,10 @@ class GameController extends ChangeNotifier {
   void _gravity(Actor actor, double dt) {
     final floor = world.floorAt(actor.position, actor.position.y);
     if (actor.gliding) {
-      actor.verticalSpeed = -4.8;
+      // Preserve upward momentum from jump pads before opening the canopy.
+      actor.verticalSpeed = actor.verticalSpeed > 0
+          ? math.max(-4.8, actor.verticalSpeed - 19 * dt)
+          : -4.8;
       final y = actor.position.y + actor.verticalSpeed * dt;
       actor.position =
           Vec3(actor.position.x, math.max(floor, y), actor.position.z);
@@ -645,11 +735,13 @@ class GameController extends ChangeNotifier {
       // Evenly distributed concentric cone; center pellet follows the reticle.
       final angle =
           pellets == 1 ? _random.nextDouble() * math.pi * 2 : pellet * 2.399963;
-      final spread = pellets == 1
-          ? (bloom - .006) *
-              (aiming ? .45 : 1) *
-              math.sqrt(_random.nextDouble())
-          : .085 * math.sqrt(pellet / (pellets - 1));
+      final spread = slot == WeaponSlot.sniper
+          ? (aiming ? 0.0 : .022)
+          : pellets == 1
+              ? (bloom - .006) *
+                  (aiming ? .45 : 1) *
+                  math.sqrt(_random.nextDouble())
+              : .085 * math.sqrt(pellet / (pellets - 1));
       final right = const Vec3(1, 0, 0).rotateY(world.player.yaw);
       final direction = (centerDirection +
               right * (math.cos(angle) * spread) +
@@ -666,7 +758,8 @@ class GameController extends ChangeNotifier {
         world.trace(muzzle, muzzle + direction * .8);
         continue;
       }
-      var bulletDistance = world.raycastObstacles(muzzle, direction, 70);
+      var bulletDistance = world.raycastObstacles(
+          muzzle, direction, slot == WeaponSlot.sniper ? 150 : 70);
       final obstruction = _obstruction(muzzle, direction, bulletDistance);
       Bot? victim;
       bool critical = false;

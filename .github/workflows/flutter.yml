@@ -36,6 +36,9 @@ jobs:
           keytool -list -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey
           keytool -exportcert -keystore android/dev-signing/debug.keystore -storepass android -alias androiddebugkey -file /tmp/zerivolt-dev.der
           test "$(sha256sum /tmp/zerivolt-dev.der | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
+      - run: python3 -m pip install -r tool/model-requirements.txt
+      - run: python3 tool/generate_models.py --check
+      - run: ls -lh assets/models/*.glb
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: bash tool/ci_run.sh flutter analyze
@@ -56,7 +59,7 @@ jobs:
             OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/timberfall-v1.5.0-android.apk)
             NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
-              echo 'v1.5.0 and v2.0.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'v1.5.0 and v2.1.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
             else
               echo 'ERROR: previous v1.5 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
               exit 1
@@ -69,7 +72,7 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: timberfall-v2.0.0-android
+          name: timberfall-v2.1.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
