@@ -76,11 +76,11 @@ void main() {
     final b = ByteData.sublistView(bytes), g = glbJson('island_world');
     final base = 28 + b.getUint32(12, Endian.little);
     var checked = 0;
-    for (final n in g['nodes']) {
+    for (final n in g['nodes'] as List<dynamic>) {
       if (!(n['name'] as String).endsWith('lod0')) continue;
       final a = g['accessors']
           [g['meshes'][n['mesh']]['primitives'][0]['attributes']['POSITION']];
-      final offset =
+      final int offset =
           base + (g['bufferViews'][a['bufferView']]['byteOffset'] as int);
       for (var i = 0; i < a['count']; i++) {
         final x = b.getFloat32(offset + i * 12, Endian.little);
@@ -196,8 +196,8 @@ void main() {
     final base = 28 +
         b.getUint32(12, Endian.little) +
         (g['bufferViews'][a['bufferView']]['byteOffset'] as int);
-    final coords = Float32List(a['count'] * 3),
-        output = Float32List(a['count'] * 3);
+    final coords = Float32List((a['count'] as int) * 3),
+        output = Float32List((a['count'] as int) * 3);
     for (var i = 0; i < coords.length; i++) {
       coords[i] = b.getFloat32(base + i * 4, Endian.little);
     }

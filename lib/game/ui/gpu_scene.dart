@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -150,9 +149,10 @@ class GpuScenePacket {
 /// Android-only native EGL texture. At most one method-channel packet is in
 /// flight; pause/dispose halt both tickers and native work. No CPU 3D fallback.
 class GpuScene extends StatefulWidget {
-  const GpuScene({super.key, this.game, this.lobbyYaw = 0});
+  const GpuScene({super.key, this.game, this.lobbyYaw = 0, this.onReady});
   final GameController? game;
   final double lobbyYaw;
+  final VoidCallback? onReady;
   @override
   State<GpuScene> createState() => _GpuSceneState();
 }
@@ -177,7 +177,9 @@ class _GpuSceneState extends State<GpuScene>
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       final t = elapsed.inMicroseconds / 1e6;
-      if (t - _last < 1 / 30 || _busy || _suspended || _texture == null) return;
+      if (t - _last < 1 / 30 || _busy || _suspended || _texture == null) {
+        return;
+      }
       _last = t;
       unawaited(_send());
     })
@@ -200,8 +202,10 @@ class _GpuSceneState extends State<GpuScene>
         return;
       }
       setState(() => _texture = id);
-      if (_suspended)
+      widget.onReady?.call();
+      if (_suspended) {
         await _channel.invokeMethod<void>('pause', {'id': id, 'paused': true});
+      }
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? e.code);
     } catch (e) {
@@ -271,8 +275,9 @@ class _GpuSceneState extends State<GpuScene>
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     _lobbyClock.stop();
-    if (_texture != null)
+    if (_texture != null) {
       unawaited(_channel.invokeMethod<void>('dispose', _texture));
+    }
     super.dispose();
   }
 }

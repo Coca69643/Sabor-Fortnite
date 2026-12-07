@@ -124,7 +124,7 @@ class GameController extends ChangeNotifier {
     for (final o in world.obstacles) {
       if (!o.built ||
           o.position.y <=
-              world.terrainHeight(o.position.x, o.position.z) + .25) {
+              GameWorld.terrainHeight(o.position.x, o.position.z) + .25) {
         _supportScratch.add(o);
       }
     }
@@ -172,7 +172,7 @@ class GameController extends ChangeNotifier {
       f.velocity -= 19 * dt;
       f.y += f.velocity * dt;
       if (f.remaining <= 0 ||
-          f.y <= world.terrainHeight(o.position.x, o.position.z)) {
+          f.y <= GameWorld.terrainHeight(o.position.x, o.position.z)) {
         effects.burst(
             Vec3(o.position.x, f.y, o.position.z), const Color(0xffbda77e),
             count: 4);
@@ -189,7 +189,7 @@ class GameController extends ChangeNotifier {
     for (final pad in jumpPads) {
       if (p.grounded &&
           horizontalDistance(p.position, pad) < 1.2 &&
-          (p.position.y - world.terrainHeight(pad.x, pad.z)).abs() < .6) {
+          (p.position.y - GameWorld.terrainHeight(pad.x, pad.z)).abs() < .6) {
         p.verticalSpeed = 24;
         p.grounded = false;
         p.gliding = true;
@@ -200,10 +200,10 @@ class GameController extends ChangeNotifier {
       }
     }
     final tower = IslandPois.tower;
-    final roof = world.terrainHeight(tower.x, tower.z) + 8.9;
+    final roof = GameWorld.terrainHeight(tower.x, tower.z) + 8.9;
     if (horizontalDistance(p.position, tower) < 1.35 &&
         (p.position.y - roof).abs() < 1.3) {
-      p.position = Vec3(-8, world.terrainHeight(-8, 0) + 42, 0);
+      p.position = Vec3(-8, GameWorld.terrainHeight(-8, 0) + 42, 0);
       p.verticalSpeed = 0;
       p.gliding = true;
       p.grounded = false;

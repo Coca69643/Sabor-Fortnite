@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -34,6 +33,7 @@ class _GameScreenState extends State<GameScreen>
   late GameController _game;
   late final Ticker _ticker;
   Duration? _last;
+  bool _gpuReady = false;
   bool _rewarded = false;
   MatchReward? _reward;
   final Set<LogicalKeyboardKey> _keys = {};
@@ -50,7 +50,7 @@ class _GameScreenState extends State<GameScreen>
       final dt =
           _last == null ? 0.0 : (elapsed - _last!).inMicroseconds / 1000000;
       _last = elapsed;
-      _game.update(dt);
+      if (_gpuReady) _game.update(dt);
       if (!_rewarded && _game.phase != MatchPhase.playing) {
         _rewarded = true;
         _reward = widget.profile.reward(
@@ -80,6 +80,7 @@ class _GameScreenState extends State<GameScreen>
         appearance: widget.profile.appearance,
         audio: widget.audio,
         mode: widget.profile.mode);
+    _gpuReady = false;
     _rewarded = false;
     _reward = null;
     _last = null;
@@ -184,7 +185,10 @@ class _GameScreenState extends State<GameScreen>
             body: Stack(
               children: [
                 Positioned.fill(
-                  child: GpuScene(key: ObjectKey(_game), game: _game),
+                  child: GpuScene(
+                      key: ObjectKey(_game),
+                      game: _game,
+                      onReady: () => _gpuReady = true),
                 ),
                 Positioned.fill(
                   child: Listener(

@@ -19,6 +19,15 @@ import static android.opengl.GLES20.*;
  * Shader + bounded transform/state arrays are deliberately simple for GLES2.
  */
 final class TimberRenderer {
+    // EGL_DEFAULT_DISPLAY is shared by lobby/game threads. Never terminate a
+    // display while another scene is creating/using a context on it.
+    private static int displayUsers;
+    private static synchronized EGLDisplay acquireDisplay(){
+        EGLDisplay d=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        if(displayUsers==0){int[] v=new int[2];check(EGL14.eglInitialize(d,v,0,v,1),"EGL initialize");}
+        displayUsers++;return d;
+    }
+    private static synchronized void releaseDisplay(EGLDisplay d){if(--displayUsers==0)EGL14.eglTerminate(d);}
     private final Context context;
     private final SurfaceTexture texture;
     private final boolean lobby, benchmark;
@@ -39,20 +48,20 @@ final class TimberRenderer {
     private final int[] ids = new int[2];
     private final float[] terrainCenters = new float[64 * 3];
     private final int[][] terrainMeshes = new int[64][3];
+    private static final int LootChest = 6;
     private int[] subtree; // Shared character parent indices.
     private int weaponSocket = -1;
     private final String[] weaponNames = {"Extractor", "Rifle", "Shotgun", "Sniper", "Medkit"};
-    private long frames, lastLog, totalDrawNs, lastResize;
-    private int drawCalls, triangles;
+    private volatile long frames;
+    private long lastLog, totalDrawNs, lastResize;
+    private volatile int drawCalls, triangles;
     private float eyeX, eyeY, eyeZ, time;
 
     TimberRenderer(Context context, SurfaceTexture texture, boolean lobby, boolean benchmark) {
         this.context = context; this.texture = texture; this.lobby = lobby; this.benchmark = benchmark;
     }
     void initialize(int w, int h) throws Exception {
-        display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
-        int[] versions = new int[2];
-        check(EGL14.eglInitialize(display, versions, 0, versions, 1), "EGL initialize");
+        display = acquireDisplay();
         EGLConfig[] configs = new EGLConfig[1]; int[] count = new int[1];
         int[] attrs = {EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
                 EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_RED_SIZE,8,
@@ -125,7 +134,9 @@ final class TimberRenderer {
         glViewport(0,0,width,height); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
         glUseProgram(program);glUniform1i(uTex,0);
         eyeX=state[3];eyeY=state[4];eyeZ=state[5];
-        float yaw=state[6],pitch=state[7],cp=(float)Math.cos(pitch);
+        float yaw=state[6],pitch=state[7];
+        if(benchmark){eyeX=0;eyeY=7;eyeZ=-12;yaw=0;pitch=-.45f;}
+        float cp=(float)Math.cos(pitch);
         float fov=(float)Math.toDegrees(2*Math.atan(.5/Math.max(.3f,state[8])));
         // Identical horizontal handedness to Dart camera; +Z is forward.
         Matrix.perspectiveM(projection,0,fov,width/(float)height,.20f,260f);
@@ -137,7 +148,7 @@ final class TimberRenderer {
         glUniform3f(uEye,eyeX,eyeY,eyeZ);glUniform1f(uFog,lobby?0:quality==2?65:quality==1?95:125);
         drawCalls=0;triangles=0;
         if(benchmark){
-            Matrix.setIdentityM(model,0);Matrix.translateM(model,0,0,eyeY-2,eyeZ+10);Matrix.rotateM(model,0,time*8,0,1,0);
+            Matrix.setIdentityM(model,0);Matrix.translateM(model,0,0,0,0);Matrix.rotateM(model,0,time*8,0,1,0);
             drawNode(bench,0,model,false);
         } else {
             if(!lobby) drawWorld();
@@ -205,7 +216,7 @@ final class TimberRenderer {
         for(int i=0;i<(int)state[11];i++,offset+=6){
             float x=state[offset],y=state[offset+1],z=state[offset+2];
             if(!visible(x,y+.6f,z,1))continue;
-            boolean chest=state[offset+3]==7;
+            boolean chest=state[offset+3]==LootChest;
             transform(model,x,y+.08f+(chest?0:(float)Math.sin(time*2)*.08f),z,chest?0:time*.4f,chest?1:.45f,chest?1:.55f,chest?1:.45f);
             drawNamed(props,"Chest",model,false,1,1,1);
         }
@@ -364,7 +375,15 @@ final class TimberRenderer {
         final Mesh[] meshes;final Node[] nodes;final Map<String,Integer> names=new HashMap<>();int texture;
         Model(int meshes,int nodes){this.meshes=new Mesh[meshes];this.nodes=new Node[nodes];}
         int findNode(String name){Integer i=names.get(name);check(i!=null,"Missing model node "+name);return i;}
-        void dispose(){int[] ids=new int[2];for(Mesh m:meshes){ids[0]=m.vbo;ids[1]=m.ibo;glDeleteBuffers(2,ids,0);}if(texture!=0){ids[0]=texture;glDeleteTextures(1,ids,0);}}
+    void dispose(){int[] ids=new int[2];for(Mesh m:meshes){ids[0]=m.vbo;ids[1]=m.ibo;glDeleteBuffers(2,ids,0);}if(texture!=0){ids[0]=texture;glDeleteTextures(1,ids,0);}}
+    }
+        Map<String,Object> stats(){
+        Map<String,Object> stats=new HashMap<>();
+        stats.put("frames",frames);stats.put("triangles",triangles);stats.put("drawCalls",drawCalls);
+        stats.put("width",width);stats.put("height",height);stats.put("quality",quality);
+        stats.put("lobby",lobby);stats.put("benchmark",benchmark);
+        stats.put("cpuSubmissionMeanMs",frames>0?totalDrawNs/1e6/frames:0);
+        return stats;
     }
     void dispose(){
         if(display==EGL14.EGL_NO_DISPLAY)return;
@@ -376,7 +395,7 @@ final class TimberRenderer {
         EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);
         if(eglSurface!=EGL14.EGL_NO_SURFACE)EGL14.eglDestroySurface(display,eglSurface);
         if(eglContext!=EGL14.EGL_NO_CONTEXT)EGL14.eglDestroyContext(display,eglContext);
-        EGL14.eglTerminate(display);EGL14.eglReleaseThread();if(surface!=null)surface.release();
+        releaseDisplay(display);EGL14.eglReleaseThread();if(surface!=null)surface.release();
         display=EGL14.EGL_NO_DISPLAY;
     }
     private static float smooth(double a,double b,double x){double t=Math.max(0,Math.min(1,(x-a)/(b-a)));return(float)(t*t*(3-2*t));}

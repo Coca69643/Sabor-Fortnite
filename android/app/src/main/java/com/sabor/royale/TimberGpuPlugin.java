@@ -51,6 +51,15 @@ public final class TimberGpuPlugin {
                 });
                 return;
             }
+            if (call.method.equals("stats")) {
+                java.util.ArrayList<Map<String,Object>> list = new java.util.ArrayList<>();
+                for (Session session : sessions.values()) {
+                    Map<String,Object> status = session.renderer.stats();
+                    status.put("id", session.entry.id());status.put("error", session.error);
+                    list.add(status);
+                }
+                result.success(list); return;
+            }
             long id;
             if (call.method.equals("dispose")) {
                 id = ((Number) call.arguments).longValue();

@@ -1,0 +1,83 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:sabor_royale/main.dart' as app;
+import 'package:sabor_royale/core/profile/player_profile.dart';
+import 'package:sabor_royale/game/ui/gpu_scene.dart';
+import 'package:sabor_royale/game/engine/math3d.dart';
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  const native = MethodChannel('timberfall/gpu');
+  Future<void> wait(WidgetTester tester, int seconds) async {
+    for (var i = 0; i < seconds * 10; i++) {
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<Map<dynamic, dynamic>> stats() async {
+    final list = await native.invokeListMethod<dynamic>('stats');
+    expect(list, hasLength(1),
+        reason: 'Previous lobby/game EGL session must be released');
+    final result = list!.single as Map<dynamic, dynamic>;
+    expect(result['error'], isNull);
+    expect(result['frames'], greaterThan(1));
+    expect(result['triangles'], greaterThan(100));
+    return result;
+  }
+
+  testWidgets(
+      'native GLES: lobby, repeated 42m drops, presets, pause/resume, disposal',
+      (tester) async {
+    await app.main();
+    await wait(tester, 4);
+    final reports = <Object>[];
+    reports.add(await stats());
+    for (var run = 0; run < 2; run++) {
+      await tester.tap(find.text('PRONTO!'));
+      await wait(tester, 3);
+      final scene = tester.widget<GpuScene>(find.byType(GpuScene));
+      final game = scene.game!;
+      // Keep this a rendering/drop test, not a bot survival lottery.
+      for (final bot in game.world.bots) {
+        bot.position = const Vec3(70, 0, 70);
+        bot.shotCooldown = 100;
+      }
+      await wait(tester, 11);
+      expect(game.world.player.gliding, isFalse);
+      expect(game.world.player.position.y.isFinite, isTrue);
+      final report = await stats();
+      expect(report['lobby'], false);
+      reports.add(report);
+      game.settings.quality =
+          run == 0 ? GraphicsQuality.low : GraphicsQuality.high;
+      game.quality.penalty = 0;
+      await wait(tester, 2);
+      reports.add(await stats());
+      await tester.tap(find.byIcon(Icons.pause));
+      await wait(tester, 1);
+      await tester.ensureVisible(find.text('CONTINUAR'));
+      await tester.tap(find.text('CONTINUAR'));
+      await wait(tester, 1);
+      reports.add(await stats());
+      await tester.tap(find.byIcon(Icons.pause));
+      await tester.pump();
+      await tester.ensureVisible(find.text('SAIR DA PARTIDA'));
+      await tester.tap(find.text('SAIR DA PARTIDA'));
+      await wait(tester, 3);
+      reports.add(await stats());
+    }
+    // Emulator evidence only, never presented as performance on the user's phone.
+    binding.reportData = {
+      'nativeGlesSmoke': reports,
+      'scope':
+          'Android emulator GLES smoke, not physical-device FPS/crash verification'
+    };
+    // ignore: avoid_print
+    print('NATIVE-GLES-SMOKE ${jsonEncode(binding.reportData)}');
+  });
+}

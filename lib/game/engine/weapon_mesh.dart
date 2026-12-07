@@ -37,6 +37,10 @@ class WeaponMeshes {
         }
         part(const Vec3(0, -.19, .59), const Vec3(.24, .15, .24), wood);
         part(const Vec3(0, -.24, .04), const Vec3(.12, .2, .13), wood);
+      case WeaponSlot.sniper:
+        part(const Vec3(0, -.06, .1), const Vec3(.17, .19, .7), steel);
+        part(const Vec3(0, .0, .8), const Vec3(.06, .06, .9), steel);
+        part(const Vec3(0, .18, .2), const Vec3(.12, .12, .4), steel);
       case WeaponSlot.heal:
         part(const Vec3(0, -.1, .15), const Vec3(.4, .3, .42),
             const Color(0xFF8BA176));
