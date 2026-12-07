@@ -598,10 +598,11 @@ final class TimberRenderer {
     boolean distant = !player && (dx * dx + dz * dz > 1600 || quality == 2);
     if (!player && dx * dx + dz * dz > (quality == 2 ? 2500 : 6400)) return;
     transform(root, x, y, z, yaw, 1, 1, 1);
-    int appearance = (int) state[o + 15],
-      skin = Math.floorMod(appearance, 4),
-      backpack = Math.floorMod(appearance / 4, 4),
-      finish = Math.floorMod(appearance / 16, 3);
+    // Math.floorMod requires Android API 24; keep native path API 21-safe.
+    int appearance = Math.max(0, (int) state[o + 15]),
+      skin = appearance % 4,
+      backpack = (appearance / 4) % 4,
+      finish = (appearance / 16) % 3;
     float gait = state[o + 6],
       stride = state[o + 5],
       crouch = state[o + 7],
