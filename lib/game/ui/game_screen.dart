@@ -31,6 +31,7 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late GameController _game;
+  late CombatFeedback _feedback;
   late final Ticker _ticker;
   Duration? _last;
   bool _gpuReady = false;
@@ -80,6 +81,7 @@ class _GameScreenState extends State<GameScreen>
         appearance: widget.profile.appearance,
         audio: widget.audio,
         mode: widget.profile.mode);
+    _feedback = CombatFeedback(_game);
     _gpuReady = false;
     _rewarded = false;
     _reward = null;
@@ -90,6 +92,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _restart() {
     setState(() {
+      _feedback.dispose();
       _game.dispose();
       _createGame();
     });
@@ -210,8 +213,8 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
                 Positioned.fill(
-                    child: IgnorePointer(
-                        child: CustomPaint(painter: CombatFeedback(_game)))),
+                    child:
+                        IgnorePointer(child: CustomPaint(painter: _feedback))),
                 Center(
                     child: IgnorePointer(
                         child: ListenableBuilder(
@@ -380,6 +383,7 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.removeObserver(this);
     SchedulerBinding.instance.removeTimingsCallback(_timings);
     _ticker.dispose();
+    _feedback.dispose();
     _focus.dispose();
     _game.dispose();
     super.dispose();

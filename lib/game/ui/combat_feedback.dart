@@ -59,6 +59,12 @@ class CombatFeedback extends CustomPainter {
         paint);
   }
 
+  void dispose() {
+    for (final digit in _digits) {
+      digit.dispose();
+    }
+  }
+
   @override
   bool shouldRepaint(covariant CombatFeedback oldDelegate) =>
       oldDelegate.game != game;

@@ -14,7 +14,7 @@ import '../engine/math3d.dart';
 class GpuScenePacket {
   static const capacity = 16384, header = 24, actorStride = 16;
   final Float32List values = Float32List(capacity);
-  late final ByteData bytes = ByteData.view(values.buffer);
+  late final Uint8List bytes = Uint8List.view(values.buffer);
   int length = header;
   final Actor _lobby = Actor(Vec3.zero);
 
@@ -244,6 +244,9 @@ class _GpuSceneState extends State<GpuScene>
     } on PlatformException catch (e) {
       widget.game?.setPaused(true);
       if (mounted) setState(() => _error = e.message ?? e.code);
+    } catch (e) {
+      widget.game?.setPaused(true);
+      if (mounted) setState(() => _error = e.toString());
     } finally {
       _busy = false;
     }

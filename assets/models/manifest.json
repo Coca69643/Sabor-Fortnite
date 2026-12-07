@@ -15,9 +15,9 @@
     "sha256": "919991728666bb45e7b32cf721d0c031122c13e8dd69031f3b4466561b81788f"
   },
   "weapons_and_builds.glb": {
-    "bytes": 105088,
-    "triangles_all_LODs": 960,
-    "sha256": "463ecff217fa05015d319a6fcdce8fdeef1bca054b08df28c9c981f7ee9b304c"
+    "bytes": 106316,
+    "triangles_all_LODs": 972,
+    "sha256": "e3e639fddafc62ecc96b56445195f31ebe7612dbc3a5228f6023cecac7fd120a"
   },
   "benchmark_5000.glb": {
     "bytes": 511160,

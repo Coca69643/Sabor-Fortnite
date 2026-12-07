@@ -19,13 +19,16 @@ void main() {
     }
   }
 
+  int previousId = -1, previousFrames = -1;
   Future<Map<dynamic, dynamic>> stats(WidgetTester tester) async {
     List<dynamic>? list;
     for (var attempt = 0; attempt < 300; attempt++) {
       list = await native.invokeListMethod<dynamic>('stats');
       if (list != null && list.length == 1) {
         final state = list.single as Map<dynamic, dynamic>;
-        if (state['error'] != null || (state['frames'] as num) > 1) break;
+        if (state['error'] != null ||
+            (state['frames'] as num) >
+                (state['id'] == previousId ? previousFrames + 1 : 1)) break;
       }
       await tester.pump();
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -36,7 +39,10 @@ void main() {
         reason: 'Previous lobby/game EGL session must be released');
     final result = list!.single as Map<dynamic, dynamic>;
     expect(result['error'], isNull);
-    expect(result['frames'], greaterThan(1));
+    expect(result['frames'],
+        greaterThan(result['id'] == previousId ? previousFrames + 1 : 1));
+    previousId = (result['id'] as num).toInt();
+    previousFrames = (result['frames'] as num).toInt();
     expect(result['triangles'], greaterThan(100));
     expect(result['nonSkySamples'], greaterThan(0),
         reason: 'GPU framebuffer must not be just clear color');

@@ -557,7 +557,8 @@ def weapons():
             geo.box((0, -0.06, 0.6), (0.64, 0.12, 0.14))
         elif name in ["Rifle", "Shotgun", "Sniper"]:
             geo.box((0, 0, -0.2), (0.13, 0.15, 0.23))
-            geo.box((0, -0.02, 0), (0.15, 0.15, 0.3))
+            # Continuous receiver overlaps stock, barrel and foregrip.
+            geo.box((0, -0.02, 0.1), (0.15, 0.15, 0.5))
             geo.capsule(
                 (0, 0.06, 0.25), (0, 0.06, 0.92 if name == "Sniper" else 0.65), 0.025
             )
@@ -568,6 +569,7 @@ def weapons():
             if name == "Shotgun":
                 geo.capsule((0.05, 0.06, 0.25), (0.05, 0.06, 0.65), 0.025)
             if name == "Sniper":
+                geo.box((0, 0.12, 0.1), (0.05, 0.06, 0.2))
                 geo.capsule((0, 0.21, -0.02), (0, 0.21, 0.3), 0.055)
         elif name == "Grenade":
             geo.sphere((0, 0.04, 0), (0.10, 0.13, 0.10), 8, 5)

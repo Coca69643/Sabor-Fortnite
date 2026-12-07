@@ -103,8 +103,8 @@ class IslandPois {
           size: const Vec3(8.6, .2, 5),
           kind: ObstacleKind.floor),
       Obstacle(
-          position: Vec3(0, -Terrain.height(0, 10), 10),
-          size: Vec3(3, Terrain.height(0, 22) + 6.75, 24),
+          position: Vec3(4, -Terrain.height(4, 10), 10),
+          size: Vec3(2.5, Terrain.height(0, 22) + 6.75, 24),
           kind: ObstacleKind.ramp),
       Obstacle(
           position:

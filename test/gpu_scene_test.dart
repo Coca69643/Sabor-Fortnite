@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:sabor_royale/game/controllers/game_controller.dart';
 import 'package:sabor_royale/game/engine/math3d.dart';
 import 'package:sabor_royale/game/engine/terrain.dart';
@@ -28,6 +29,18 @@ void tick(GameController game, int frames) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('scene bytes share storage and survive StandardMethodCodec roundtrip',
+      () {
+    final packet = GpuScenePacket()..write(null, 0, 0);
+    const codec = StandardMethodCodec();
+    final message = codec
+        .encodeMethodCall(MethodCall('frame', {'id': 1, 'data': packet.bytes}));
+    final decoded = codec.decodeMethodCall(message);
+    final args = decoded.arguments as Map<dynamic, dynamic>;
+    expect(args['data'], isA<Uint8List>());
+    expect((args['data'] as Uint8List).length, 65536);
+    expect(identical(packet.bytes.buffer, packet.values.buffer), true);
+  });
   test('GLBs have named GPU assets, hierarchy and articulated animation tracks',
       () {
     for (final name in [
@@ -163,7 +176,7 @@ void main() {
     final game = GameController(aerialDrop: false);
     addTearDown(game.dispose);
     final ramp = game.world.obstacles.firstWhere((o) =>
-        o.kind == ObstacleKind.ramp && o.position.x == 0 && o.position.z == 10);
+        o.kind == ObstacleKind.ramp && o.position.x == 4 && o.position.z == 10);
     final deck = game.world.obstacles.firstWhere((o) =>
         o.kind == ObstacleKind.floor &&
         o.position.x == 0 &&
