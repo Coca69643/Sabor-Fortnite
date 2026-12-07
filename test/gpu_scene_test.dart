@@ -39,7 +39,9 @@ void main() {
     final args = decoded.arguments as Map<dynamic, dynamic>;
     expect(args['data'], isA<Uint8List>());
     expect((args['data'] as Uint8List).length, 65536);
-    expect(identical(packet.bytes.buffer, packet.values.buffer), true);
+    packet.values[1] = 123.5;
+    expect(
+        ByteData.sublistView(packet.bytes).getFloat32(4, Endian.little), 123.5);
   });
   test('GLBs have named GPU assets, hierarchy and articulated animation tracks',
       () {
