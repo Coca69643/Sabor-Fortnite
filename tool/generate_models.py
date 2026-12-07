@@ -415,7 +415,7 @@ def character():
         g.node(label + "_shin", geo, dark, lower)
         knees.append(lower)
         geo = Geo()
-        geo.sphere((0, -0.37, 0.055), (0.105, 0.09, 0.19))
+        geo.sphere((0, -0.42, 0.055), (0.105, 0.09, 0.19))
         g.node(label + "_boot", geo, dark, lower)
     # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
     # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.

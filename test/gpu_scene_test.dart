@@ -84,6 +84,29 @@ void main() {
           'Floor'
         ]));
   });
+  test('GPU rig boot soles coincide with actor physical ground', () {
+    final rig = glbJson('character_rig'),
+        nodes = glbJson('character_rig')['nodes'] as List<dynamic>;
+    for (final side in ['left', 'right']) {
+      final bootIndex =
+          nodes.indexWhere((dynamic n) => n['name'] == '${side}_boot');
+      final boot = nodes[bootIndex] as Map<String, dynamic>;
+      final position = rig['meshes'][boot['mesh']]['primitives'][0]
+          ['attributes']['POSITION'];
+      var y = (rig['accessors'][position]['min'][1] as num).toDouble();
+      var index = bootIndex;
+      for (var depth = 0; depth < 10; depth++) {
+        final node = nodes[index] as Map<String, dynamic>;
+        if (node.containsKey('translation'))
+          y += (node['translation'][1] as num).toDouble();
+        final parent = nodes.indexWhere((dynamic n) =>
+            (n['children'] as List<dynamic>?)?.contains(index) ?? false);
+        if (parent < 0) break;
+        index = parent;
+      }
+      expect(y, closeTo(0, 1e-7));
+    }
+  });
   test('both forearms stay below rifle receiver in shared chest coordinates',
       () {
     final rig = glbJson('character_rig');

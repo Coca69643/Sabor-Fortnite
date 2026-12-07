@@ -8,7 +8,8 @@ plugins {
 android {
     namespace = "com.sabor.royale"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // Highest NDK required by the resolved Android plugins on Flutter 3.27.4.
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8

@@ -28,7 +28,9 @@ void main() {
         final state = list.single as Map<dynamic, dynamic>;
         if (state['error'] != null ||
             (state['frames'] as num) >
-                (state['id'] == previousId ? previousFrames + 1 : 1)) break;
+                (state['id'] == previousId ? previousFrames + 1 : 1)) {
+          break;
+        }
       }
       await tester.pump();
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -105,5 +107,9 @@ void main() {
     };
     // ignore: avoid_print
     print('NATIVE-GLES-SMOKE ${jsonEncode(binding.reportData)}');
+    // Dispose lobby/audio before the test binding stops accepting frame work.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await wait(tester, 2);
+    expect(await native.invokeListMethod<dynamic>('stats'), isEmpty);
   });
 }

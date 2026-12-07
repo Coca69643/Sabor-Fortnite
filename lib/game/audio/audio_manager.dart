@@ -68,9 +68,12 @@ class AudioManager {
         return;
       }
       _stops.add(stop);
-      if (_stops.length > 32) _stops.removeAt(0);
       await Future<void>.delayed(const Duration(milliseconds: 600));
       _stops.remove(stop);
+      // SoundPool/lowLatency does NOT send onPlayerComplete to AudioPool.
+      // Explicitly return the voice; otherwise each shot leaks an AudioPlayer
+      // and its FramePositionUpdater despite the audible WAV having ended.
+      await stop();
     } on MissingPluginException {
       return;
     } on PlatformException {

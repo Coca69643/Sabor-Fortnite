@@ -45,6 +45,10 @@ sugerida. Nenhum plugin/arquivo iOS foi modificado.
 - Codec/MethodChannel copia até 64 KiB, aloca Map/Future e wrappers NIO por pacote.
   Vec3/câmera/simulação/Flutter/áudio ainda alocam. **Não é zero-allocation** e
   identidade do buffer não prova ausência de GC/stutter no app inteiro.
+- Áudio lowLatency agora chama explicitamente o stop após o WAV: AudioPool não
+  recebe onPlayerComplete de SoundPool. Antes, remover só o handle deixava
+  AudioPlayers/updaters crescendo por disparo. Corrigido por inspeção de código;
+  não é evidência de que essa fosse a causa do crash original no telefone.
 - EGL dedicado por cena; display compartilhado com contagem de referências para
   não destruir contexto da partida ao fechar lobby. Máximo duas cenas transitórias.
   Dispose libera VBOs/IBOs/texturas/programa/EGL/Surface/SurfaceTexture/thread.

@@ -10,6 +10,10 @@ permissions:
 concurrency:
   group: flutter-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    # Explicit bash enables -o pipefail: tee must not mask analyze/build errors.
+    shell: bash
 env:
   # Match the native scaffold and Dart language baseline for the first APK.
   FLUTTER_VERSION: '3.27.4'
