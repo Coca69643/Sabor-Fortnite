@@ -158,6 +158,29 @@ void main() {
     expect(p.position.x, -8);
     expect(p.position.y, greaterThan(40));
   });
+  test('tower approach and upper ramps meet collision decks at identical Y',
+      () {
+    final game = GameController(aerialDrop: false);
+    addTearDown(game.dispose);
+    final ramp = game.world.obstacles.firstWhere((o) =>
+        o.kind == ObstacleKind.ramp && o.position.x == 0 && o.position.z == 10);
+    final deck = game.world.obstacles.firstWhere((o) =>
+        o.kind == ObstacleKind.floor &&
+        o.position.x == 0 &&
+        o.position.z == 22);
+    final upper = game.world.obstacles.firstWhere((o) =>
+        o.kind == ObstacleKind.ramp && o.position.x == 3 && o.position.z == 22);
+    final roof = game.world.obstacles.lastWhere((o) =>
+        o.kind == ObstacleKind.floor &&
+        o.position.x == 0 &&
+        o.position.z == 22);
+    expect(ramp.position.y, closeTo(0, 1e-8));
+    expect(ramp.position.y + ramp.size.y,
+        closeTo(deck.position.y + deck.size.y, 1e-8));
+    expect(upper.position.y, closeTo(deck.position.y + deck.size.y, 1e-8));
+    expect(upper.position.y + upper.size.y,
+        closeTo(roof.position.y + roof.size.y, 1e-8));
+  });
   test(
       'destroyed base collapses unsupported upper structure without loot minting',
       () {

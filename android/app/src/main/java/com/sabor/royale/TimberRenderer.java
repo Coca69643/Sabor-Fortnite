@@ -1049,6 +1049,7 @@ final class TimberRenderer {
 
   Map<String, Object> stats() {
     Map<String, Object> stats = new HashMap<>();
+    stats.put("hasState", hasState);
     stats.put("frames", frames);
     stats.put("triangles", triangles);
     stats.put("drawCalls", drawCalls);

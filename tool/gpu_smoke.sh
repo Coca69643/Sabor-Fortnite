@@ -9,6 +9,13 @@ if [ "$status" -eq 0 ]; then
   status=${PIPESTATUS[0]}
 fi
 adb logcat -d > artifacts/ANDROID-LOGCAT.txt
+python3 - <<'PYCODE'
+from pathlib import Path
+lines=Path('artifacts/ANDROID-LOGCAT.txt').read_text(errors='replace').splitlines()
+selected='\n'.join(x for x in lines if 'TIMBERFALL-GPU' in x or 'FATAL EXCEPTION' in x)[-5000:]
+selected=selected.replace('%','%25').replace('\n','%0A').replace('\r','%0D')
+print('::notice title=Native GLES log::'+selected)
+PYCODE
 adb shell dumpsys meminfo com.sabor.royale > artifacts/ANDROID-MEMINFO.txt
 adb exec-out screencap -p > artifacts/ANDROID-SMOKE.png
 exit "$status"

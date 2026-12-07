@@ -60,7 +60,7 @@ sugerida. Nenhum plugin/arquivo iOS foi modificado.
 | Médio | 1280×720 | ~60 Hz | 85 / 115 m |
 | Baixo | 960×540 | ~30 Hz | 60 / 85 m |
 
-Aspecto preservado, sem supersampling além do tamanho lógico solicitado. Frustum,
+Aspecto preservado, sem supersampling além do tamanho físico solicitado (DPR incluído). Frustum,
 LOD de terreno/árvores e redução de detalhes de atores complementam framebuffer.
 Redimensionamento no máximo uma vez por segundo. Descida mantém silhueta da ilha.
 `QualityScaler` usa **Flutter FrameTiming**, não tempo GPU nativo: não é um
@@ -88,7 +88,8 @@ legado continua só como teste de buffer; não sustenta alegação de desempenho
 4. CI Android emulator: `gpu_smoke.sh` executa GLES real via SwiftShader no
    emulador, atravessa duas descidas de 42 m, pausa/retorno/lobby/dispose/presets;
    execução separada renderiza os 5.000 triângulos. Upload de stdout, logcat,
-   meminfo e screenshot. Aprovação só significa que esse cenário passou nesse
+   meminfo e screenshot. Readback de 25 pixels só em debug/benchmark para verificar
+   saída não-vazia; release normal não faz readback. Aprovação só significa que esse cenário passou nesse
    emulador; **não reproduz SoC, driver, memória ou temperatura do telefone**.
 5. Testes host verificam slots/sniper 3×, física/GLB, rig, pools/estado limitado,
    jump pad, fenda, colapso estrutural, persistência e regressões anteriores.

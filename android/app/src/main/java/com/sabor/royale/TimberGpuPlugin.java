@@ -70,6 +70,7 @@ public final class TimberGpuPlugin {
           Map<String, Object> status = session.renderer.stats();
           status.put("id", session.entry.id());
           status.put("error", session.error);
+          status.put("paused", session.paused);
           list.add(status);
         }
         result.success(list);

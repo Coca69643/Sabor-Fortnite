@@ -19,8 +19,19 @@ void main() {
     }
   }
 
-  Future<Map<dynamic, dynamic>> stats() async {
-    final list = await native.invokeListMethod<dynamic>('stats');
+  Future<Map<dynamic, dynamic>> stats(WidgetTester tester) async {
+    List<dynamic>? list;
+    for (var attempt = 0; attempt < 300; attempt++) {
+      list = await native.invokeListMethod<dynamic>('stats');
+      if (list != null && list.length == 1) {
+        final state = list.single as Map<dynamic, dynamic>;
+        if (state['error'] != null || (state['frames'] as num) > 1) break;
+      }
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    // ignore: avoid_print
+    print('GPU-READINESS ${jsonEncode(list)}');
     expect(list, hasLength(1),
         reason: 'Previous lobby/game EGL session must be released');
     final result = list!.single as Map<dynamic, dynamic>;
@@ -38,7 +49,7 @@ void main() {
     await app.main();
     await wait(tester, 4);
     final reports = <Object>[];
-    reports.add(await stats());
+    reports.add(await stats(tester));
     for (var run = 0; run < 2; run++) {
       await tester.tap(find.text('PRONTO!'));
       await wait(tester, 3);
@@ -52,26 +63,26 @@ void main() {
       await wait(tester, 11);
       expect(game.world.player.gliding, isFalse);
       expect(game.world.player.position.y.isFinite, isTrue);
-      final report = await stats();
+      final report = await stats(tester);
       expect(report['lobby'], false);
       reports.add(report);
       game.settings.quality =
           run == 0 ? GraphicsQuality.low : GraphicsQuality.high;
       game.quality.penalty = 0;
       await wait(tester, 2);
-      reports.add(await stats());
+      reports.add(await stats(tester));
       await tester.tap(find.byIcon(Icons.pause));
       await wait(tester, 1);
       await tester.ensureVisible(find.text('CONTINUAR'));
       await tester.tap(find.text('CONTINUAR'));
       await wait(tester, 1);
-      reports.add(await stats());
+      reports.add(await stats(tester));
       await tester.tap(find.byIcon(Icons.pause));
       await tester.pump();
       await tester.ensureVisible(find.text('SAIR DA PARTIDA'));
       await tester.tap(find.text('SAIR DA PARTIDA'));
       await wait(tester, 3);
-      reports.add(await stats());
+      reports.add(await stats(tester));
     }
     // Emulator evidence only, never presented as performance on the user's phone.
     binding.reportData = {
