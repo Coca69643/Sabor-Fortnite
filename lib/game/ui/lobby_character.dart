@@ -17,5 +17,5 @@ class _LobbyCharacterState extends State<LobbyCharacter> {
       child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onPanUpdate: (e) => setState(() => _yaw += e.delta.dx * .012),
-          child: GpuScene(lobbyYaw: _yaw)));
+          child: GpuScene(lobbyYaw: _yaw, appearance: widget.appearance)));
 }

@@ -7,8 +7,39 @@ import '../engine/math3d.dart';
 class CombatFeedback extends CustomPainter {
   CombatFeedback(this.game) : super(repaint: game);
   final GameController game;
+  // Screen-space combat feedback, not a second CPU world renderer. Ten glyph
+  // layouts are reused; never project model vertices or allocate digit strings.
+  final _digits = List<TextPainter>.generate(
+      10,
+      (i) => TextPainter(
+          text: TextSpan(
+              text: '$i',
+              style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xffffdf80),
+                  shadows: [Shadow(blurRadius: 2, color: Colors.black54)])),
+          textDirection: TextDirection.ltr)
+        ..layout());
   @override
   void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < game.effects.numbers.length; i++) {
+      final number = game.effects.numbers[i];
+      var amount = number.amount.clamp(0, 999);
+      var x = size.width * .5 + 28 + (i % 3) * 35;
+      final y =
+          size.height * .5 - 30 - (1 - number.life / .85) * 38 - (i ~/ 3) * 17;
+      var started = false;
+      for (final divisor in const [100, 10, 1]) {
+        final digit = amount ~/ divisor;
+        if (digit > 0 || divisor == 1 || started) {
+          started = true;
+          _digits[digit].paint(canvas, Offset(x, y));
+          x += 10;
+        }
+        amount %= divisor;
+      }
+    }
     if (game.directionalHit <= 0) return;
     final angle =
         wrapAngle(game.damageDirection - game.world.player.yaw) - math.pi / 2;

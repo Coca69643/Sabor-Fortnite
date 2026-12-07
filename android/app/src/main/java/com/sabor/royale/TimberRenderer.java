@@ -1,5 +1,7 @@
 package com.sabor.royale;
 
+import static android.opengl.GLES20.*;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -8,419 +10,1132 @@ import android.opengl.*;
 import android.util.Log;
 import android.view.Surface;
 import io.flutter.FlutterInjector;
-import org.json.*;
 import java.io.*;
 import java.nio.*;
 import java.util.*;
-import static android.opengl.GLES20.*;
+import org.json.*;
 
 /** GPU vertex transforms, homogeneous near clipping, depth-tested opaque matte
  * scene. The GLBs are immutable VBO/IBOs uploaded once per context, not per frame.
  * Shader + bounded transform/state arrays are deliberately simple for GLES2.
  */
 final class TimberRenderer {
-    // EGL_DEFAULT_DISPLAY is shared by lobby/game threads. Never terminate a
-    // display while another scene is creating/using a context on it.
-    private static int displayUsers;
-    private static synchronized EGLDisplay acquireDisplay(){
-        EGLDisplay d=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
-        if(displayUsers==0){int[] v=new int[2];check(EGL14.eglInitialize(d,v,0,v,1),"EGL initialize");}
-        displayUsers++;return d;
-    }
-    private static synchronized void releaseDisplay(EGLDisplay d){if(--displayUsers==0)EGL14.eglTerminate(d);}
-    private final Context context;
-    private final SurfaceTexture texture;
-    private final boolean lobby, benchmark;
-    private Surface surface;
-    private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
-    private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
-    private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
-    private int program, uMvp, uModel, uColor, uTex, uUseTex, uEye, uFog;
-    private int width, height, quality = 1, requestsW, requestsH;
-    private final float[] state = new float[16384];
-    private boolean hasState;
-    private Model island, character, props, weapons, bench;
-    private final float[] projection = new float[16], view = new float[16], vp = new float[16];
-    private final float[] model = new float[16], mvp = new float[16], temp = new float[16];
-    private final float[] root = new float[16], local = new float[16];
-    private final float[][] nodeWorld = new float[128][16];
-    private final float[] planes = new float[24];
-    private final int[] ids = new int[2];
-    private final float[] terrainCenters = new float[64 * 3];
-    private final int[][] terrainMeshes = new int[64][3];
-    private static final int LootChest = 6;
-    private int[] subtree; // Shared character parent indices.
-    private int weaponSocket = -1;
-    private final String[] weaponNames = {"Extractor", "Rifle", "Shotgun", "Sniper", "Medkit"};
-    private volatile long frames;
-    private long lastLog, totalDrawNs, lastResize;
-    private volatile int drawCalls, triangles, nonSkySamples;
-    private final ByteBuffer pixel=ByteBuffer.allocateDirect(4);
-    private volatile long pixelChecksum;
-    private float eyeX, eyeY, eyeZ, time;
 
-    TimberRenderer(Context context, SurfaceTexture texture, boolean lobby, boolean benchmark) {
-        this.context = context; this.texture = texture; this.lobby = lobby; this.benchmark = benchmark;
-    }
-    void initialize(int w, int h) throws Exception {
-        display = acquireDisplay();
-        EGLConfig[] configs = new EGLConfig[1]; int[] count = new int[1];
-        int[] attrs = {EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_RED_SIZE,8,
-                EGL14.EGL_GREEN_SIZE,8,EGL14.EGL_BLUE_SIZE,8,EGL14.EGL_ALPHA_SIZE,8,
-                EGL14.EGL_DEPTH_SIZE,24,EGL14.EGL_NONE};
-        EGL14.eglChooseConfig(display, attrs,0,configs,0,1,count,0);
-        if (count[0] == 0) { attrs[13] = 16; EGL14.eglChooseConfig(display, attrs,0,configs,0,1,count,0); }
-        check(count[0] > 0, "EGL depth config");
-        eglContext = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT,
-                new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION,2,EGL14.EGL_NONE},0);
-        check(eglContext != EGL14.EGL_NO_CONTEXT, "EGL GLES2 context");
-        resize(w,h,true);
-        surface = new Surface(texture);
-        eglSurface = EGL14.eglCreateWindowSurface(display,configs[0],surface,new int[]{EGL14.EGL_NONE},0);
-        check(eglSurface != EGL14.EGL_NO_SURFACE, "EGL texture surface");
-        check(EGL14.eglMakeCurrent(display,eglSurface,eglSurface,eglContext), "EGL make current");
-        EGL14.eglSwapInterval(display,0);
-        program = createProgram();
-        uMvp=glGetUniformLocation(program,"uMvp");uModel=glGetUniformLocation(program,"uModel");
-        uColor=glGetUniformLocation(program,"uColor");uTex=glGetUniformLocation(program,"uTex");
-        uUseTex=glGetUniformLocation(program,"uUseTex");uEye=glGetUniformLocation(program,"uEye");uFog=glGetUniformLocation(program,"uFog");
-        glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);glFrontFace(GL_CCW);
-        glClearColor(.58f,.71f,.71f,1);
-        if (benchmark) bench=load("benchmark_5000.glb");
-        else {
-            character=load("character_rig.glb"); weapons=load("weapons_and_builds.glb");
-            subtree = new int[character.nodes.length]; Arrays.fill(subtree,-1);
-            for(int i=0;i<character.nodes.length;i++) for(int child:character.nodes[i].children) subtree[child]=i;
-            check(character.nodes.length<=nodeWorld.length,"Rig capacity exceeded");
-            weaponSocket=character.findNode("weapon_socket");
-            if (!lobby) {
-                island=load("island_world.glb"); props=load("environment_props.glb");
-                for(int z=0;z<8;z++) for(int x=0;x<8;x++) {
-                    int n=z*8+x;terrainCenters[n*3]=-84+x*24;terrainCenters[n*3+2]=-84+z*24;
-                    for(int lod=0;lod<3;lod++) terrainMeshes[n][lod]=island.findNode("terrain_"+x+"_"+z+"_lod"+lod);
-                }
-            }
-        }
-        lastLog=System.nanoTime();
-        Log.i("TIMBERFALL-GPU", "Native GLES renderer ready; vendor="+glGetString(GL_VENDOR)+" renderer="+glGetString(GL_RENDERER)+" version="+glGetString(GL_VERSION)+" benchmark="+benchmark);
-        check(glGetError()==GL_NO_ERROR,"GL asset upload error");
-    }
-    private static void check(boolean ok,String message) { if(!ok) throw new IllegalStateException(message); }
-    private void resize(int w,int h,boolean force) {
-        requestsW=Math.max(1,w);requestsH=Math.max(1,h);
-        long now=System.nanoTime();
-        if (!force && now-lastResize<1000000000L) return;
-        float aspect=requestsW/(float)requestsH;
-        int maxWidth=quality==0?1600:quality==1?1280:960;
-        int maxHeight=quality==0?900:quality==1?720:540;
-        int nw=Math.min(maxWidth,Math.max(16,requestsW)),nh=Math.round(nw/aspect);
-        if(nh>maxHeight){nh=maxHeight;nw=Math.round(nh*aspect);}
-        nw=Math.max(16,nw);nh=Math.max(16,nh);
-        if(nw!=width||nh!=height){width=nw;height=nh;texture.setDefaultBufferSize(width,height);}
-        lastResize=now;
-    }
-    void update(byte[] packet,int w,int h) {
-        ByteBuffer.wrap(packet).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(state);
-        check(state[0]==2107,"Scene protocol mismatch");
-        for (int i=0;i<state.length;i++) check(!Float.isNaN(state[i])&&!Float.isInfinite(state[i]),"Non-finite scene state");
-        int ac=(int)state[9],oc=(int)state[10],lc=(int)state[11],pc=(int)state[12],tc=(int)state[13];
-        check(ac>=1&&ac<=9&&oc>=0&&oc<=384&&lc>=0&&lc<=96&&pc>=0&&pc<=64&&tc>=0&&tc<=96,"Scene capacity exceeded");
-        quality=Math.max(0,Math.min(2,(int)state[2]));resize(w,h,false);hasState=true;
-    }
-    int frameIntervalMs(){return quality==2?33:16;}
-    void draw() {
-        if(!hasState) return;
-        if(state[15]>0) return; // Retain last texture while paused.
-        long start=System.nanoTime(); time=state[1];
-        glViewport(0,0,width,height); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        glUseProgram(program);glUniform1i(uTex,0);
-        eyeX=state[3];eyeY=state[4];eyeZ=state[5];
-        float yaw=state[6],pitch=state[7];
-        if(benchmark){eyeX=0;eyeY=7;eyeZ=-12;yaw=0;pitch=-.45f;}
-        float cp=(float)Math.cos(pitch);
-        float fov=(float)Math.toDegrees(2*Math.atan(.5/Math.max(.3f,state[8])));
-        // Identical horizontal handedness to Dart camera; +Z is forward.
-        Matrix.perspectiveM(projection,0,fov,width/(float)height,.20f,260f);
-        Matrix.setLookAtM(view,0,eyeX,eyeY,eyeZ,eyeX+(float)Math.sin(yaw)*cp,eyeY+(float)Math.sin(pitch),eyeZ+(float)Math.cos(yaw)*cp,0,1,0);
-        // Dart view right is +X at yaw=0; standard lookAt uses -X for +Z.
-        // Mirror clip X and reverse winding together, preserving world geometry.
-        projection[0] = -projection[0]; glFrontFace(GL_CW);
-        Matrix.multiplyMM(vp,0,projection,0,view,0);extractPlanes();
-        glUniform3f(uEye,eyeX,eyeY,eyeZ);glUniform1f(uFog,lobby?0:quality==2?65:quality==1?95:125);
-        drawCalls=0;triangles=0;
-        if(benchmark){
-            Matrix.setIdentityM(model,0);Matrix.translateM(model,0,0,0,0);Matrix.rotateM(model,0,time*8,0,1,0);
-            drawNode(bench,0,model,false);
-        } else {
-            if(!lobby) drawWorld();
-            int offset=24;
-            for(int i=0;i<(int)state[9];i++,offset+=16) drawActor(offset,i==0);
-            if(!lobby) drawObjects(offset);
-        }
-        if(frames==0||frames%120==0){
-            // Sparse readback for diagnostics only, never used to render. Proves
-            // triangles affected pixels instead of trusting submission counters.
-            long checksum=0;int changed=0;
-            for(int py=1;py<=5;py++)for(int px=1;px<=5;px++){
-                pixel.position(0);glReadPixels(width*px/6,height*py/6,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-                int r=pixel.get(0)&255,g=pixel.get(1)&255,b=pixel.get(2)&255;
-                checksum=checksum*31+r*65536+g*256+b;
-                if(Math.abs(r-148)+Math.abs(g-181)+Math.abs(b-181)>12)changed++;
-            }
-            nonSkySamples=changed;pixelChecksum=checksum;
-        }
-        if(!EGL14.eglSwapBuffers(display,eglSurface)) throw new IllegalStateException("EGL swap failed: "+EGL14.eglGetError());
-        frames++;totalDrawNs+=System.nanoTime()-start;
-        if(frames<5||frames%120==0) check(glGetError()==GL_NO_ERROR,"GL draw error");
-        long now=System.nanoTime();
-        if(now-lastLog>=5000000000L){
-            Log.i("TIMBERFALL-GPU","frames="+frames+" triangles="+triangles+" draws="+drawCalls+" size="+width+"x"+height+" submitMs="+(totalDrawNs/1e6/frames)+" (CPU submission; NOT GPU frame time) benchmark="+benchmark);
-            lastLog=now;
-        }
-    }
-    private void drawWorld() {
-        Matrix.setIdentityM(model,0);
-        for(int n=0;n<64;n++) {
-            float dx=terrainCenters[n*3]-eyeX,dz=terrainCenters[n*3+2]-eyeZ;
-            float dist=(float)Math.sqrt(dx*dx+dz*dz);
-            // While gliding retain the whole silhouette. Distance LOD, then GPU clipping.
-            if(dist>(eyeY>15?190:quality==2?85:quality==1?115:155))continue;
-            if(!visible(terrainCenters[n*3],0,terrainCenters[n*3+2],23))continue;
-            int lod=dist<(quality==0?65:quality==1?45:30)?0:dist<90?1:2;
-            drawNode(island,terrainMeshes[n][lod],model,false);
-        }
-        // Opaque water uses a depth-tested shader, never a white full-screen quad.
-        transform(model,0,-.42f,0,0,440,.06f,440);
-        drawNamed(weapons,"Floor",model,false,.19f,.40f,.43f);
-        transform(model,32,.38f,-24,0,22,.04f,26);
-        drawNamed(weapons,"Floor",model,false,.23f,.48f,.49f);
-        // Small tower deck is collision-backed; rift sits on its reachable roof.
-        transform(model,0,terrainHeight(0,22),22,0,1,1,1);
-        drawNamed(props,"Watchtower",model,false,1,1,1);
-        transform(model,0,terrainHeight(0,22)+8.9f,22,0,1,1,1);
-        drawNamed(props,"Rift",model,true,1,1,1);
-        for(int i=0;i<2;i++) {
-            float x=i==0?-12:12,z=i==0?4:-6;
-            transform(model,x,terrainHeight(x,z),z,0,1,1,1);drawNamed(props,"JumpPad",model,false,1,1,1);
-        }
-    }
-    private void drawObjects(int offset) {
-        int obstacles=(int)state[10];float maxDist=quality==0?110:quality==1?85:60;
-        for(int i=0;i<obstacles;i++,offset+=12){
-            float x=state[offset],y=state[offset+1],z=state[offset+2];
-            float sx=state[offset+3],sy=state[offset+4],sz=state[offset+5],yaw=state[offset+6];int kind=(int)state[offset+7];
-            float dx=x-eyeX,dz=z-eyeZ,r=Math.max(sy,Math.max(sx,sz));
-            if(dx*dx+dz*dz>maxDist*maxDist||!visible(x,y+sy*.5f,z,r))continue;
-            float shake=(float)Math.sin(time*95)*state[offset+11]*.13f;
-            boolean preview=state[offset+8]==2;
-            if(kind==3){ // Organic tree template scales to collider dimensions.
-                transform(model,x+shake,y,z,yaw,sx/4.2f,sy/7.4f,sz/4.2f);
-                drawNamed(props,dx*dx+dz*dz>1600||quality==2?"TreeLow":"Tree",model,true,1,1,1);
-            }else if(kind==4){
-                transform(model,x+shake,y,z,yaw,sx/2.8f,sy/1.7f,sz/2.4f);drawNamed(props,"Rock",model,false,1,1,1);
-            }else{
-                transform(model,x+shake,y,z,yaw,sx,sy,sz);
-                float red=preview?(state[16]>0?.45f:.85f):state[offset+10]>0?.48f:state[offset+9]>0?.70f:1;
-                float green=preview?.65f:state[offset+10]>0?.55f:state[offset+9]>0?.72f:1;
-                float blue=preview?.75f:state[offset+10]>0?.57f:state[offset+9]>0?.69f:1;
-                drawNamed(weapons,kind==2?"Ramp":kind==5?"Floor":"Wall",model,false,red,green,blue);
-            }
-        }
-        for(int i=0;i<(int)state[11];i++,offset+=6){
-            float x=state[offset],y=state[offset+1],z=state[offset+2];
-            if(!visible(x,y+.6f,z,1))continue;
-            boolean chest=state[offset+3]==LootChest;
-            transform(model,x,y+.08f+(chest?0:(float)Math.sin(time*2)*.08f),z,chest?0:time*.4f,chest?1:.45f,chest?1:.55f,chest?1:.45f);
-            drawNamed(props,"Chest",model,false,1,1,1);
-        }
-        // Pooled particle transforms; same immutable box VBO shared by every particle.
-        for(int i=0;i<(int)state[12];i++,offset+=6){
-            float size=state[offset+3]*2;
-            transform(model,state[offset],state[offset+1],state[offset+2],time,size,size,size);
-            drawNamed(weapons,"Wall",model,false,1.15f,1.05f,.7f);
-        }
-        for(int i=0;i<(int)state[13];i++,offset+=6){
-            float x=state[offset],y=state[offset+1],z=state[offset+2];
-            float dx=state[offset+3]-x,dy=state[offset+4]-y,dz=state[offset+5]-z;
-            float len=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);if(len<.001f)continue;
-            Matrix.setIdentityM(model,0);Matrix.translateM(model,0,x+dx*.5f,y+dy*.5f,z+dz*.5f);
-            Matrix.rotateM(model,0,(float)Math.toDegrees(Math.atan2(dx,dz)),0,1,0);
-            Matrix.rotateM(model,0,-(float)Math.toDegrees(Math.asin(dy/len)),1,0,0);
-            Matrix.scaleM(model,0,.018f,.018f,len);drawNamed(weapons,"Wall",model,false,1.8f,1.55f,.65f);
-        }
-    }
-    private void drawActor(int o,boolean player) {
-        float x=state[o],y=state[o+1],z=state[o+2],yaw=state[o+3],legsYaw=state[o+4];
-        if(!player&&!visible(x,y+1,z,3))return;
-        float dx=x-eyeX,dz=z-eyeZ;boolean distant=!player&&(dx*dx+dz*dz>1600||quality==2);
-        if(!player&&dx*dx+dz*dz>(quality==2?2500:6400))return;
-        transform(root,x,y,z,yaw,1,1,1);
-        float gait=state[o+6],stride=state[o+5],crouch=state[o+7],recoil=state[o+8];
-        boolean gliding=state[o+9]>0,grounded=state[o+14]>0;
-        for(int i=0;i<character.nodes.length;i++){
-            Node n=character.nodes[i];int parent=subtree[i];
-            Matrix.setIdentityM(local,0);Matrix.translateM(local,0,n.tx,n.ty,n.tz);
-            String name=n.name;
-            if(name.equals("pelvis"))Matrix.translateM(local,0,0,-crouch*.25f,0);
-            if(name.equals("chest")){Matrix.translateM(local,0,0,state[o+12],-recoil*.045f);Matrix.rotateM(local,0,recoil*3,1,0,0);}
-            if(name.equals("left_thigh")||name.equals("right_thigh")){
-                Matrix.rotateM(local,0,(float)Math.toDegrees(legsYaw-yaw),0,1,0);
-                float angle=grounded?(float)Math.sin(gait+(name.startsWith("left")?0:Math.PI))*stride*.65f:gliding?.22f:-.4f;
-                Matrix.rotateM(local,0,(float)Math.toDegrees(angle),1,0,0);
-            }
-            if(name.equals("left_knee")||name.equals("right_knee")){
-                float angle=grounded?Math.max(0,(float)Math.sin(gait+(name.startsWith("left")?Math.PI:0)))*stride*.8f:.45f;
-                Matrix.rotateM(local,0,(float)Math.toDegrees(angle),1,0,0);
-            }
-            Matrix.multiplyMM(nodeWorld[i],0,parent<0?root:nodeWorld[parent],0,local,0);
-            if(n.mesh<0)continue;
-            if(!gliding&&(name.equals("canopy")))continue;
-            if(distant&&(name.contains("fore")||name.contains("upper")||name.contains("backpack")||name.equals("canopy")))continue;
-            // Canopy is a cloth sheet; all opaque body meshes retain backface culling.
-            if(name.equals("canopy"))glDisable(GL_CULL_FACE);
-            drawMesh(character.meshes[n.mesh],nodeWorld[i],1,1,1);
-            if(name.equals("canopy"))glEnable(GL_CULL_FACE);
-        }
-        if(!gliding&&weaponSocket>=0){
-            // Exact shared chest-space grip. No detached cartridge or floating barrel.
-            int weapon=Math.max(0,Math.min(4,(int)state[o+11]));
-            drawNamed(weapons,weaponNames[weapon],nodeWorld[weaponSocket],false,1,1,1);
-        }
-    }
-    private void drawNamed(Model m,String name,float[] transform,boolean recursive,float r,float g,float b){
-        Integer i=m.names.get(name);if(i!=null)drawNodeTint(m,i,transform,recursive,r,g,b);
-    }
-    private void drawNode(Model m,int i,float[] transform,boolean recursive){drawNodeTint(m,i,transform,recursive,1,1,1);}
-    private void drawNodeTint(Model m,int i,float[] transform,boolean recursive,float r,float g,float b){
-        Node n=m.nodes[i];if(n.mesh>=0)drawMesh(m.meshes[n.mesh],transform,r,g,b);
-        if(recursive)for(int child:n.children)drawNodeTint(m,child,transform,true,r,g,b);
-    }
-    private void drawMesh(Mesh mesh,float[] matrix,float r,float g,float b){
-        Matrix.multiplyMM(mvp,0,vp,0,matrix,0);
-        glUniformMatrix4fv(uMvp,1,false,mvp,0);glUniformMatrix4fv(uModel,1,false,matrix,0);
-        glUniform4f(uColor,mesh.color[0]*r,mesh.color[1]*g,mesh.color[2]*b,1);
-        glUniform1f(uUseTex,mesh.texture!=0?1:0);glBindTexture(GL_TEXTURE_2D,mesh.texture);
-        glBindBuffer(GL_ARRAY_BUFFER,mesh.vbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,mesh.ibo);
-        glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);glEnableVertexAttribArray(2);
-        glVertexAttribPointer(0,3,GL_FLOAT,false,32,0);glVertexAttribPointer(1,3,GL_FLOAT,false,32,12);glVertexAttribPointer(2,2,GL_FLOAT,false,32,24);
-        glDrawElements(GL_TRIANGLES,mesh.indices,GL_UNSIGNED_SHORT,0);drawCalls++;triangles+=mesh.indices/3;
-    }
-    private static void transform(float[] out,float x,float y,float z,float yaw,float sx,float sy,float sz){
-        Matrix.setIdentityM(out,0);Matrix.translateM(out,0,x,y,z);Matrix.rotateM(out,0,(float)Math.toDegrees(yaw),0,1,0);Matrix.scaleM(out,0,sx,sy,sz);
-    }
-    private void extractPlanes(){
-        for(int i=0;i<6;i++){
-            int row=i/2,sign=(i%2==0?1:-1);int p=i*4;
-            for(int j=0;j<4;j++)planes[p+j]=vp[j*4+3]+sign*vp[j*4+row];
-            float len=(float)Math.sqrt(planes[p]*planes[p]+planes[p+1]*planes[p+1]+planes[p+2]*planes[p+2]);
-            for(int j=0;j<4;j++)planes[p+j]/=len;
-        }
-    }
-    private boolean visible(float x,float y,float z,float r){
-        for(int p=0;p<24;p+=4)if(planes[p]*x+planes[p+1]*y+planes[p+2]*z+planes[p+3]<-r)return false;
-        return true;
-    }
-    private int createProgram(){
-        String vertex="uniform mat4 uMvp,uModel; attribute vec3 aPosition,aNormal; attribute vec2 aUv; varying vec3 vNormal,vWorld; varying vec2 vUv; void main(){ vec4 w=uModel*vec4(aPosition,1.0);vWorld=w.xyz;vNormal=normalize(mat3(uModel)*aNormal);vUv=aUv;gl_Position=uMvp*vec4(aPosition,1.0);}";
-        String fragment="precision mediump float; uniform vec4 uColor; uniform sampler2D uTex; uniform float uUseTex,uFog; uniform vec3 uEye; varying vec3 vNormal,vWorld; varying vec2 vUv; void main(){vec3 tex=mix(vec3(1.0),texture2D(uTex,vUv).rgb,uUseTex);float sun=max(dot(normalize(vNormal),normalize(vec3(-0.4,0.85,-0.35))),0.0);vec3 c=uColor.rgb*tex*(0.64+0.36*sun);float fog=uFog>0.0?smoothstep(uFog*.65,uFog*1.6,length(vWorld-uEye)):0.0;gl_FragColor=vec4(mix(c,vec3(0.58,0.71,0.71),fog),1.0);}";
-        int vs=shader(GL_VERTEX_SHADER,vertex),fs=shader(GL_FRAGMENT_SHADER,fragment),p=glCreateProgram();
-        glAttachShader(p,vs);glAttachShader(p,fs);glBindAttribLocation(p,0,"aPosition");glBindAttribLocation(p,1,"aNormal");glBindAttribLocation(p,2,"aUv");glLinkProgram(p);
-        int[] ok=new int[1];glGetProgramiv(p,GL_LINK_STATUS,ok,0);check(ok[0]!=0,"GPU link: "+glGetProgramInfoLog(p));glDeleteShader(vs);glDeleteShader(fs);return p;
-    }
-    private static int shader(int type,String text){int s=glCreateShader(type);glShaderSource(s,text);glCompileShader(s);int[] ok=new int[1];glGetShaderiv(s,GL_COMPILE_STATUS,ok,0);check(ok[0]!=0,"GPU shader: "+glGetShaderInfoLog(s));return s;}
+  // EGL_DEFAULT_DISPLAY is shared by lobby/game threads. Never terminate a
+  // display while another scene is creating/using a context on it.
+  private static int displayUsers;
 
-    private Model load(String filename) throws Exception {
-        String key=FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/models/"+filename);
-        byte[] data;
-        try(InputStream in=context.getAssets().open(key);ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] block=new byte[8192];int n;while((n=in.read(block))!=-1)out.write(block,0,n);data=out.toByteArray();
+  private static synchronized EGLDisplay acquireDisplay() {
+    EGLDisplay d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+    if (displayUsers == 0) {
+      int[] v = new int[2];
+      check(EGL14.eglInitialize(d, v, 0, v, 1), "EGL initialize");
+    }
+    displayUsers++;
+    return d;
+  }
+
+  private static synchronized void releaseDisplay(EGLDisplay d) {
+    if (--displayUsers == 0) EGL14.eglTerminate(d);
+  }
+
+  private final Context context;
+  private final SurfaceTexture texture;
+  private final boolean lobby, benchmark;
+  private final boolean diagnostics;
+  private static final float[][] skinColors = {
+    { .54f, .60f, .40f },
+    { .72f, .46f, .32f },
+    { .45f, .58f, .63f },
+    { .82f, .68f, .35f },
+  };
+  private static final float[][] weaponColors = {
+    { .72f, .61f, .38f },
+    { .48f, .55f, .55f },
+    { .60f, .42f, .31f },
+  };
+  private Surface surface;
+  private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
+  private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
+  private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
+  private int program, uMvp, uModel, uColor, uTex, uUseTex, uEye, uFog;
+  private int width,
+    height,
+    quality = 1,
+    requestsW,
+    requestsH;
+  private final float[] state = new float[16384];
+  private boolean hasState;
+  private Model island, character, props, weapons, bench;
+  private final float[] projection = new float[16],
+    view = new float[16],
+    vp = new float[16];
+  private final float[] model = new float[16],
+    mvp = new float[16],
+    temp = new float[16];
+  private final float[] root = new float[16],
+    local = new float[16];
+  private final float[][] nodeWorld = new float[128][16];
+  private final float[] planes = new float[24];
+  private final int[] ids = new int[2];
+  private final float[] terrainCenters = new float[64 * 3];
+  private final int[][] terrainMeshes = new int[64][3];
+  private static final int LootChest = 6;
+  private int[] subtree; // Shared character parent indices.
+  private int weaponSocket = -1;
+  private final String[] weaponNames = {
+    "Extractor",
+    "Rifle",
+    "Shotgun",
+    "Sniper",
+    "Medkit",
+  };
+  private volatile long frames;
+  private long lastLog, totalDrawNs, lastResize;
+  private volatile int drawCalls, triangles, nonSkySamples;
+  private final ByteBuffer pixel = ByteBuffer.allocateDirect(4);
+  private volatile long pixelChecksum;
+  private float eyeX, eyeY, eyeZ, time;
+
+  TimberRenderer(
+    Context context,
+    SurfaceTexture texture,
+    boolean lobby,
+    boolean benchmark
+  ) {
+    this.context = context;
+    this.texture = texture;
+    this.lobby = lobby;
+    this.benchmark = benchmark;
+    diagnostics =
+      benchmark ||
+      (context.getApplicationInfo().flags &
+        android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) !=
+        0;
+  }
+
+  void initialize(int w, int h) throws Exception {
+    display = acquireDisplay();
+    EGLConfig[] configs = new EGLConfig[1];
+    int[] count = new int[1];
+    int[] attrs = {
+      EGL14.EGL_RENDERABLE_TYPE,
+      EGL14.EGL_OPENGL_ES2_BIT,
+      EGL14.EGL_SURFACE_TYPE,
+      EGL14.EGL_WINDOW_BIT,
+      EGL14.EGL_RED_SIZE,
+      8,
+      EGL14.EGL_GREEN_SIZE,
+      8,
+      EGL14.EGL_BLUE_SIZE,
+      8,
+      EGL14.EGL_ALPHA_SIZE,
+      8,
+      EGL14.EGL_DEPTH_SIZE,
+      24,
+      EGL14.EGL_NONE,
+    };
+    EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0);
+    if (count[0] == 0) {
+      attrs[13] = 16;
+      EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0);
+    }
+    check(count[0] > 0, "EGL depth config");
+    eglContext = EGL14.eglCreateContext(
+      display,
+      configs[0],
+      EGL14.EGL_NO_CONTEXT,
+      new int[] { EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE },
+      0
+    );
+    check(eglContext != EGL14.EGL_NO_CONTEXT, "EGL GLES2 context");
+    resize(w, h, true);
+    surface = new Surface(texture);
+    eglSurface = EGL14.eglCreateWindowSurface(
+      display,
+      configs[0],
+      surface,
+      new int[] { EGL14.EGL_NONE },
+      0
+    );
+    check(eglSurface != EGL14.EGL_NO_SURFACE, "EGL texture surface");
+    check(
+      EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext),
+      "EGL make current"
+    );
+    EGL14.eglSwapInterval(display, 0);
+    program = createProgram();
+    uMvp = glGetUniformLocation(program, "uMvp");
+    uModel = glGetUniformLocation(program, "uModel");
+    uColor = glGetUniformLocation(program, "uColor");
+    uTex = glGetUniformLocation(program, "uTex");
+    uUseTex = glGetUniformLocation(program, "uUseTex");
+    uEye = glGetUniformLocation(program, "uEye");
+    uFog = glGetUniformLocation(program, "uFog");
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glFrontFace(GL_CCW);
+    glClearColor(.58f, .71f, .71f, 1);
+    if (benchmark) bench = load("benchmark_5000.glb");
+    else {
+      character = load("character_rig.glb");
+      weapons = load("weapons_and_builds.glb");
+      subtree = new int[character.nodes.length];
+      Arrays.fill(subtree, -1);
+      for (
+        int i = 0;
+        i < character.nodes.length;
+        i++
+      ) for (int child : character.nodes[i].children) subtree[child] = i;
+      check(
+        character.nodes.length <= nodeWorld.length,
+        "Rig capacity exceeded"
+      );
+      weaponSocket = character.findNode("weapon_socket");
+      if (!lobby) {
+        island = load("island_world.glb");
+        props = load("environment_props.glb");
+        for (int z = 0; z < 8; z++) for (int x = 0; x < 8; x++) {
+          int n = z * 8 + x;
+          terrainCenters[n * 3] = -84 + x * 24;
+          terrainCenters[n * 3 + 2] = -84 + z * 24;
+          for (int lod = 0; lod < 3; lod++) terrainMeshes[n][lod] =
+            island.findNode("terrain_" + x + "_" + z + "_lod" + lod);
         }
-        ByteBuffer bin=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
-        check(bin.getInt(0)==0x46546c67&&bin.getInt(4)==2&&bin.getInt(8)==data.length,"Invalid GLB "+filename);
-        int jsonLength=bin.getInt(12);check(bin.getInt(16)==0x4e4f534a,"GLB JSON chunk");
-        JSONObject json=new JSONObject(new String(data,20,jsonLength,"UTF-8"));
-        int binaryBase=20+jsonLength+8;check(bin.getInt(20+jsonLength+4)==0x004e4942,"GLB binary chunk");
-        JSONArray meshes=json.getJSONArray("meshes"),nodes=json.getJSONArray("nodes"),materials=json.getJSONArray("materials");
-        int textureId=0;
-        if(json.has("images")){
-            JSONObject image=json.getJSONArray("images").getJSONObject(0),v=json.getJSONArray("bufferViews").getJSONObject(image.getInt("bufferView"));
-            Bitmap bitmap=BitmapFactory.decodeByteArray(data,binaryBase+v.optInt("byteOffset",0),v.getInt("byteLength"));check(bitmap!=null,"GLB texture decode");
-            glGenTextures(1,ids,0);textureId=ids[0];glBindTexture(GL_TEXTURE_2D,textureId);
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-            GLUtils.texImage2D(GL_TEXTURE_2D,0,bitmap,0);glGenerateMipmap(GL_TEXTURE_2D);bitmap.recycle();
-        }
-        Model m=new Model(meshes.length(),nodes.length());m.texture=textureId;
-        for(int i=0;i<meshes.length();i++){
-            JSONArray prim=meshes.getJSONObject(i).getJSONArray("primitives");check(prim.length()==1,"One primitive per generated mesh");JSONObject p=prim.getJSONObject(0),a=p.getJSONObject("attributes");
-            Access positions=access(json,a.getInt("POSITION"),binaryBase),normals=access(json,a.getInt("NORMAL"),binaryBase),uv=access(json,a.getInt("TEXCOORD_0"),binaryBase),ix=access(json,p.getInt("indices"),binaryBase);
-            check(positions.count<=65535&&ix.component==5123,"Uint16 model capacity");
-            FloatBuffer verts=ByteBuffer.allocateDirect(positions.count*32).order(ByteOrder.nativeOrder()).asFloatBuffer();
-            for(int v=0;v<positions.count;v++){
-                for(int k=0;k<3;k++)verts.put(bin.getFloat(positions.offset+v*12+k*4));
-                for(int k=0;k<3;k++)verts.put(bin.getFloat(normals.offset+v*12+k*4));
-                for(int k=0;k<2;k++)verts.put(bin.getFloat(uv.offset+v*8+k*4));
-            }
-            verts.position(0);ByteBuffer indices=ByteBuffer.allocateDirect(ix.count*2).order(ByteOrder.nativeOrder());
-            for(int v=0;v<ix.count;v++)indices.putShort(bin.getShort(ix.offset+v*2));indices.position(0);
-            glGenBuffers(2,ids,0);Mesh mesh=new Mesh();mesh.vbo=ids[0];mesh.ibo=ids[1];mesh.indices=ix.count;
-            glBindBuffer(GL_ARRAY_BUFFER,mesh.vbo);glBufferData(GL_ARRAY_BUFFER,positions.count*32,verts,GL_STATIC_DRAW);
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,mesh.ibo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,ix.count*2,indices,GL_STATIC_DRAW);
-            JSONObject mat=materials.getJSONObject(p.getInt("material")).getJSONObject("pbrMetallicRoughness");JSONArray color=mat.getJSONArray("baseColorFactor");
-            for(int c=0;c<4;c++)mesh.color[c]=(float)color.getDouble(c);mesh.texture=mat.has("baseColorTexture")?textureId:0;m.meshes[i]=mesh;
-        }
-        for(int i=0;i<nodes.length();i++){
-            JSONObject n=nodes.getJSONObject(i);Node node=new Node();node.name=n.getString("name");node.mesh=n.optInt("mesh",-1);
-            if(n.has("translation")){JSONArray t=n.getJSONArray("translation");node.tx=(float)t.getDouble(0);node.ty=(float)t.getDouble(1);node.tz=(float)t.getDouble(2);}
-            JSONArray ch=n.optJSONArray("children");node.children=new int[ch==null?0:ch.length()];for(int k=0;k<node.children.length;k++)node.children[k]=ch.getInt(k);
-            m.nodes[i]=node;m.names.put(node.name,i);
-        }
-        return m;
+      }
     }
-    private static Access access(JSONObject json,int index,int base) throws JSONException {
-        JSONObject a=json.getJSONArray("accessors").getJSONObject(index),v=json.getJSONArray("bufferViews").getJSONObject(a.getInt("bufferView"));Access x=new Access();
-        x.offset=base+v.optInt("byteOffset",0)+a.optInt("byteOffset",0);x.count=a.getInt("count");x.component=a.getInt("componentType");return x;
+    lastLog = System.nanoTime();
+    Log.i(
+      "TIMBERFALL-GPU",
+      "Native GLES renderer ready; vendor=" +
+        glGetString(GL_VENDOR) +
+        " renderer=" +
+        glGetString(GL_RENDERER) +
+        " version=" +
+        glGetString(GL_VERSION) +
+        " benchmark=" +
+        benchmark
+    );
+    check(glGetError() == GL_NO_ERROR, "GL asset upload error");
+  }
+
+  private static void check(boolean ok, String message) {
+    if (!ok) throw new IllegalStateException(message);
+  }
+
+  private void resize(int w, int h, boolean force) {
+    requestsW = Math.max(1, w);
+    requestsH = Math.max(1, h);
+    long now = System.nanoTime();
+    if (!force && now - lastResize < 1000000000L) return;
+    float aspect = requestsW / (float) requestsH;
+    int maxWidth = quality == 0 ? 1600 : quality == 1 ? 1280 : 960;
+    int maxHeight = quality == 0 ? 900 : quality == 1 ? 720 : 540;
+    int nw = Math.min(maxWidth, Math.max(16, requestsW)),
+      nh = Math.round(nw / aspect);
+    if (nh > maxHeight) {
+      nh = maxHeight;
+      nw = Math.round(nh * aspect);
     }
-    private static class Access{int offset,count,component;}
-    private static class Mesh{int vbo,ibo,indices,texture;final float[] color=new float[4];}
-    private static class Node{String name;int mesh;float tx,ty,tz;int[] children;}
-    private static class Model{
-        final Mesh[] meshes;final Node[] nodes;final Map<String,Integer> names=new HashMap<>();int texture;
-        Model(int meshes,int nodes){this.meshes=new Mesh[meshes];this.nodes=new Node[nodes];}
-        int findNode(String name){Integer i=names.get(name);check(i!=null,"Missing model node "+name);return i;}
-    void dispose(){int[] ids=new int[2];for(Mesh m:meshes){ids[0]=m.vbo;ids[1]=m.ibo;glDeleteBuffers(2,ids,0);}if(texture!=0){ids[0]=texture;glDeleteTextures(1,ids,0);}}
+    nw = Math.max(16, nw);
+    nh = Math.max(16, nh);
+    if (nw != width || nh != height) {
+      width = nw;
+      height = nh;
+      texture.setDefaultBufferSize(width, height);
     }
-        Map<String,Object> stats(){
-        Map<String,Object> stats=new HashMap<>();
-        stats.put("frames",frames);stats.put("triangles",triangles);stats.put("drawCalls",drawCalls);
-        stats.put("width",width);stats.put("height",height);stats.put("quality",quality);
-        stats.put("nonSkySamples",nonSkySamples);stats.put("pixelChecksum",pixelChecksum);
-        stats.put("lobby",lobby);stats.put("benchmark",benchmark);
-        stats.put("cpuSubmissionMeanMs",frames>0?totalDrawNs/1e6/frames:0);
-        return stats;
+    lastResize = now;
+  }
+
+  void update(byte[] packet, int w, int h) {
+    ByteBuffer.wrap(packet)
+      .order(ByteOrder.LITTLE_ENDIAN)
+      .asFloatBuffer()
+      .get(state);
+    check(state[0] == 2107, "Scene protocol mismatch");
+    for (int i = 0; i < state.length; i++) check(
+      !Float.isNaN(state[i]) && !Float.isInfinite(state[i]),
+      "Non-finite scene state"
+    );
+    int ac = (int) state[9],
+      oc = (int) state[10],
+      lc = (int) state[11],
+      pc = (int) state[12],
+      tc = (int) state[13];
+    check(
+      ac >= 1 &&
+        ac <= 9 &&
+        oc >= 0 &&
+        oc <= 384 &&
+        lc >= 0 &&
+        lc <= 96 &&
+        pc >= 0 &&
+        pc <= 64 &&
+        tc >= 0 &&
+        tc <= 96,
+      "Scene capacity exceeded"
+    );
+    quality = Math.max(0, Math.min(2, (int) state[2]));
+    resize(w, h, false);
+    hasState = true;
+  }
+
+  int frameIntervalMs() {
+    return quality == 2 ? 33 : 16;
+  }
+
+  void draw() {
+    if (!hasState) return;
+    if (state[15] > 0) return; // Retain last texture while paused.
+    long start = System.nanoTime();
+    time = state[1];
+    glViewport(0, 0, width, height);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glUseProgram(program);
+    glUniform1i(uTex, 0);
+    eyeX = state[3];
+    eyeY = state[4];
+    eyeZ = state[5];
+    float yaw = state[6],
+      pitch = state[7];
+    if (benchmark) {
+      eyeX = 0;
+      eyeY = 7;
+      eyeZ = -12;
+      yaw = 0;
+      pitch = -.45f;
     }
-    void dispose(){
-        if(display==EGL14.EGL_NO_DISPLAY)return;
-        if(eglContext!=EGL14.EGL_NO_CONTEXT&&eglSurface!=EGL14.EGL_NO_SURFACE){
-            EGL14.eglMakeCurrent(display,eglSurface,eglSurface,eglContext);
-            if(island!=null)island.dispose();if(character!=null)character.dispose();if(props!=null)props.dispose();if(weapons!=null)weapons.dispose();if(bench!=null)bench.dispose();
-            if(program!=0)glDeleteProgram(program);
-        }
-        EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);
-        if(eglSurface!=EGL14.EGL_NO_SURFACE)EGL14.eglDestroySurface(display,eglSurface);
-        if(eglContext!=EGL14.EGL_NO_CONTEXT)EGL14.eglDestroyContext(display,eglContext);
-        releaseDisplay(display);EGL14.eglReleaseThread();if(surface!=null)surface.release();
-        display=EGL14.EGL_NO_DISPLAY;
+    float cp = (float) Math.cos(pitch);
+    float fov = (float) Math.toDegrees(
+      2 * Math.atan(.5 / Math.max(.3f, state[8]))
+    );
+    // Identical horizontal handedness to Dart camera; +Z is forward.
+    Matrix.perspectiveM(projection, 0, fov, width / (float) height, .20f, 260f);
+    Matrix.setLookAtM(
+      view,
+      0,
+      eyeX,
+      eyeY,
+      eyeZ,
+      eyeX + (float) Math.sin(yaw) * cp,
+      eyeY + (float) Math.sin(pitch),
+      eyeZ + (float) Math.cos(yaw) * cp,
+      0,
+      1,
+      0
+    );
+    // Dart view right is +X at yaw=0; standard lookAt uses -X for +Z.
+    // Mirror clip X and reverse winding together, preserving world geometry.
+    projection[0] = -projection[0];
+    glFrontFace(GL_CW);
+    Matrix.multiplyMM(vp, 0, projection, 0, view, 0);
+    extractPlanes();
+    glUniform3f(uEye, eyeX, eyeY, eyeZ);
+    glUniform1f(uFog, lobby ? 0 : quality == 2 ? 65 : quality == 1 ? 95 : 125);
+    drawCalls = 0;
+    triangles = 0;
+    if (benchmark) {
+      Matrix.setIdentityM(model, 0);
+      Matrix.translateM(model, 0, 0, 0, 0);
+      Matrix.rotateM(model, 0, time * 8, 0, 1, 0);
+      drawNode(bench, 0, model, false);
+    } else {
+      if (!lobby) drawWorld();
+      int offset = 24;
+      for (int i = 0; i < (int) state[9]; i++, offset += 16) drawActor(
+        offset,
+        i == 0
+      );
+      if (!lobby) drawObjects(offset);
     }
-    private static float smooth(double a,double b,double x){double t=Math.max(0,Math.min(1,(x-a)/(b-a)));return(float)(t*t*(3-2*t));}
-    private static float elevation(double x,double z){
-        double r=Math.hypot(x,z),h=3.5+3.2*Math.sin(x*.045)*Math.cos(z*.049)+1.8*Math.sin(x*.081+z*.035);
-        h+=5*smooth(26,44,x)*(1-smooth(8,32,z));double river=z+7+7*Math.sin(x*.045);h-=3.5*Math.exp(-river*river/55);h*=smooth(10,22,r);
-        double v=smooth(17,24,Math.max(Math.abs(x+27),Math.abs(z-12)));h=h*v+4*(1-v);h*=smooth(1,1.45,Math.max(Math.abs((x-32)/13),Math.abs((z+24)/18)));
-        double c=smooth(65,85,r);return(float)(h*(1-c)-3.5*c);
+    if (diagnostics && (frames == 0 || frames % 120 == 0)) {
+      // Sparse readback for diagnostics only, never used to render. Proves
+      // triangles affected pixels instead of trusting submission counters.
+      long checksum = 0;
+      int changed = 0;
+      for (int py = 1; py <= 5; py++) for (int px = 1; px <= 5; px++) {
+        pixel.position(0);
+        glReadPixels(
+          (width * px) / 6,
+          (height * py) / 6,
+          1,
+          1,
+          GL_RGBA,
+          GL_UNSIGNED_BYTE,
+          pixel
+        );
+        int r = pixel.get(0) & 255,
+          g = pixel.get(1) & 255,
+          b = pixel.get(2) & 255;
+        checksum = checksum * 31 + r * 65536 + g * 256 + b;
+        if (
+          Math.abs(r - 148) + Math.abs(g - 181) + Math.abs(b - 181) > 12
+        ) changed++;
+      }
+      nonSkySamples = changed;
+      pixelChecksum = checksum;
     }
-    private static float terrainHeight(float x,float z){float x0=(float)Math.floor(x/3)*3,z0=(float)Math.floor(z/3)*3,u=(x-x0)/3,v=(z-z0)/3;
-        float a=elevation(x0,z0),b=elevation(x0+3,z0),c=elevation(x0,z0+3),d=elevation(x0+3,z0+3);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
+    if (
+      !EGL14.eglSwapBuffers(display, eglSurface)
+    ) throw new IllegalStateException(
+      "EGL swap failed: " + EGL14.eglGetError()
+    );
+    frames++;
+    totalDrawNs += System.nanoTime() - start;
+    if (frames < 5 || frames % 120 == 0) check(
+      glGetError() == GL_NO_ERROR,
+      "GL draw error"
+    );
+    long now = System.nanoTime();
+    if (now - lastLog >= 5000000000L) {
+      Log.i(
+        "TIMBERFALL-GPU",
+        "frames=" +
+          frames +
+          " triangles=" +
+          triangles +
+          " draws=" +
+          drawCalls +
+          " size=" +
+          width +
+          "x" +
+          height +
+          " submitMs=" +
+          totalDrawNs / 1e6 / frames +
+          " (CPU submission; NOT GPU frame time) benchmark=" +
+          benchmark
+      );
+      lastLog = now;
     }
+  }
+
+  private void drawWorld() {
+    Matrix.setIdentityM(model, 0);
+    for (int n = 0; n < 64; n++) {
+      float dx = terrainCenters[n * 3] - eyeX,
+        dz = terrainCenters[n * 3 + 2] - eyeZ;
+      float dist = (float) Math.sqrt(dx * dx + dz * dz);
+      // While gliding retain the whole silhouette. Distance LOD, then GPU clipping.
+      if (
+        dist > (eyeY > 15 ? 190 : quality == 2 ? 85 : quality == 1 ? 115 : 155)
+      ) continue;
+      if (
+        !visible(terrainCenters[n * 3], 0, terrainCenters[n * 3 + 2], 23)
+      ) continue;
+      int lod =
+        dist < (quality == 0 ? 65 : quality == 1 ? 45 : 30)
+          ? 0
+          : dist < 90
+            ? 1
+            : 2;
+      drawNode(island, terrainMeshes[n][lod], model, false);
+    }
+    // Opaque water uses a depth-tested shader, never a white full-screen quad.
+    transform(model, 0, -.42f, 0, 0, 440, .06f, 440);
+    drawNamed(weapons, "Floor", model, false, .19f, .40f, .43f);
+    transform(model, 32, .38f, -24, 0, 22, .04f, 26);
+    drawNamed(weapons, "Floor", model, false, .23f, .48f, .49f);
+    // Small tower deck is collision-backed; rift sits on its reachable roof.
+    transform(model, 0, terrainHeight(0, 22), 22, 0, 1, 1, 1);
+    drawNamed(props, "Watchtower", model, false, 1, 1, 1);
+    transform(model, 0, terrainHeight(0, 22) + 8.9f, 22, 0, 1, 1, 1);
+    drawNamed(props, "Rift", model, true, 1, 1, 1);
+    for (int i = 0; i < 2; i++) {
+      float x = i == 0 ? -12 : 12,
+        z = i == 0 ? 4 : -6;
+      transform(model, x, terrainHeight(x, z), z, 0, 1, 1, 1);
+      drawNamed(props, "JumpPad", model, false, 1, 1, 1);
+    }
+  }
+
+  private void drawObjects(int offset) {
+    int obstacles = (int) state[10];
+    float maxDist = quality == 0 ? 110 : quality == 1 ? 85 : 60;
+    for (int i = 0; i < obstacles; i++, offset += 12) {
+      float x = state[offset],
+        y = state[offset + 1],
+        z = state[offset + 2];
+      float sx = state[offset + 3],
+        sy = state[offset + 4],
+        sz = state[offset + 5],
+        yaw = state[offset + 6];
+      int kind = (int) state[offset + 7];
+      float dx = x - eyeX,
+        dz = z - eyeZ,
+        r = Math.max(sy, Math.max(sx, sz));
+      if (
+        dx * dx + dz * dz > maxDist * maxDist || !visible(x, y + sy * .5f, z, r)
+      ) continue;
+      float shake = (float) Math.sin(time * 95) * state[offset + 11] * .13f;
+      boolean preview = state[offset + 8] == 2;
+      if (kind == 3) {
+        // Organic tree template scales to collider dimensions.
+        transform(model, x + shake, y, z, yaw, sx / 4.2f, sy / 7.4f, sz / 4.2f);
+        drawNamed(
+          props,
+          dx * dx + dz * dz > 1600 || quality == 2 ? "TreeLow" : "Tree",
+          model,
+          true,
+          1,
+          1,
+          1
+        );
+      } else if (kind == 4) {
+        transform(model, x + shake, y, z, yaw, sx / 2.8f, sy / 1.7f, sz / 2.4f);
+        drawNamed(props, "Rock", model, false, 1, 1, 1);
+      } else {
+        transform(model, x + shake, y, z, yaw, sx, sy, sz);
+        float red = preview
+          ? state[16] > 0
+            ? .45f
+            : .85f
+          : state[offset + 10] > 0
+            ? .48f
+            : state[offset + 9] > 0
+              ? .70f
+              : 1;
+        float green = preview
+          ? .65f
+          : state[offset + 10] > 0
+            ? .55f
+            : state[offset + 9] > 0
+              ? .72f
+              : 1;
+        float blue = preview
+          ? .75f
+          : state[offset + 10] > 0
+            ? .57f
+            : state[offset + 9] > 0
+              ? .69f
+              : 1;
+        drawNamed(
+          weapons,
+          kind == 2 ? "Ramp" : kind == 5 ? "Floor" : "Wall",
+          model,
+          false,
+          red,
+          green,
+          blue
+        );
+      }
+    }
+    for (int i = 0; i < (int) state[11]; i++, offset += 6) {
+      float x = state[offset],
+        y = state[offset + 1],
+        z = state[offset + 2];
+      if (!visible(x, y + .6f, z, 1)) continue;
+      boolean chest = state[offset + 3] == LootChest;
+      transform(
+        model,
+        x,
+        y + .08f + (chest ? 0 : (float) Math.sin(time * 2) * .08f),
+        z,
+        chest ? 0 : time * .4f,
+        chest ? 1 : .45f,
+        chest ? 1 : .55f,
+        chest ? 1 : .45f
+      );
+      drawNamed(props, "Chest", model, false, 1, 1, 1);
+    }
+    // Pooled particle transforms; same immutable box VBO shared by every particle.
+    for (int i = 0; i < (int) state[12]; i++, offset += 6) {
+      float size = state[offset + 3] * 2;
+      transform(
+        model,
+        state[offset],
+        state[offset + 1],
+        state[offset + 2],
+        time,
+        size,
+        size,
+        size
+      );
+      drawNamed(weapons, "Wall", model, false, 1.15f, 1.05f, .7f);
+    }
+    for (int i = 0; i < (int) state[13]; i++, offset += 6) {
+      float x = state[offset],
+        y = state[offset + 1],
+        z = state[offset + 2];
+      float dx = state[offset + 3] - x,
+        dy = state[offset + 4] - y,
+        dz = state[offset + 5] - z;
+      float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (len < .001f) continue;
+      Matrix.setIdentityM(model, 0);
+      Matrix.translateM(model, 0, x + dx * .5f, y + dy * .5f, z + dz * .5f);
+      Matrix.rotateM(
+        model,
+        0,
+        (float) Math.toDegrees(Math.atan2(dx, dz)),
+        0,
+        1,
+        0
+      );
+      Matrix.rotateM(
+        model,
+        0,
+        -((float) Math.toDegrees(Math.asin(dy / len))),
+        1,
+        0,
+        0
+      );
+      Matrix.scaleM(model, 0, .018f, .018f, len);
+      drawNamed(weapons, "Wall", model, false, 1.8f, 1.55f, .65f);
+    }
+  }
+
+  private void drawActor(int o, boolean player) {
+    float x = state[o],
+      y = state[o + 1],
+      z = state[o + 2],
+      yaw = state[o + 3],
+      legsYaw = state[o + 4];
+    if (!player && !visible(x, y + 1, z, 3)) return;
+    float dx = x - eyeX,
+      dz = z - eyeZ;
+    boolean distant = !player && (dx * dx + dz * dz > 1600 || quality == 2);
+    if (!player && dx * dx + dz * dz > (quality == 2 ? 2500 : 6400)) return;
+    transform(root, x, y, z, yaw, 1, 1, 1);
+    int appearance = (int) state[o + 15],
+      skin = Math.floorMod(appearance, 4),
+      backpack = Math.floorMod(appearance / 4, 4),
+      finish = Math.floorMod(appearance / 16, 3);
+    float gait = state[o + 6],
+      stride = state[o + 5],
+      crouch = state[o + 7],
+      recoil = state[o + 8];
+    boolean gliding = state[o + 9] > 0,
+      grounded = state[o + 14] > 0;
+    for (int i = 0; i < character.nodes.length; i++) {
+      Node n = character.nodes[i];
+      int parent = subtree[i];
+      Matrix.setIdentityM(local, 0);
+      Matrix.translateM(local, 0, n.tx, n.ty, n.tz);
+      String name = n.name;
+      if (name.equals("pelvis")) Matrix.translateM(
+        local,
+        0,
+        0,
+        -crouch * .25f,
+        0
+      );
+      if (name.equals("chest")) {
+        Matrix.translateM(local, 0, 0, state[o + 12], -recoil * .045f);
+        Matrix.rotateM(local, 0, recoil * 3, 1, 0, 0);
+      }
+      if (name.equals("left_thigh") || name.equals("right_thigh")) {
+        Matrix.rotateM(
+          local,
+          0,
+          (float) Math.toDegrees(legsYaw - yaw),
+          0,
+          1,
+          0
+        );
+        float angle = grounded
+          ? (float) Math.sin(gait + (name.startsWith("left") ? 0 : Math.PI)) *
+            stride *
+            .65f
+          : gliding
+            ? .22f
+            : -.4f;
+        Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
+      }
+      if (name.equals("left_knee") || name.equals("right_knee")) {
+        float angle = grounded
+          ? Math.max(
+              0,
+              (float) Math.sin(gait + (name.startsWith("left") ? Math.PI : 0))
+            ) *
+            stride *
+            .8f
+          : .45f;
+        Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
+      }
+      Matrix.multiplyMM(
+        nodeWorld[i],
+        0,
+        parent < 0 ? root : nodeWorld[parent],
+        0,
+        local,
+        0
+      );
+      if (n.mesh < 0) continue;
+      if (name.equals("backpack")) Matrix.scaleM(
+        nodeWorld[i],
+        0,
+        backpack == 1 ? 1.2f : 1,
+        backpack == 2 ? .85f : 1,
+        backpack == 2 ? 1.3f : 1
+      );
+      if (!gliding && name.equals("canopy")) continue;
+      if (
+        distant &&
+        (name.contains("fore") ||
+          name.contains("upper") ||
+          name.contains("backpack") ||
+          name.equals("canopy"))
+      ) continue;
+      // Canopy is a cloth sheet; all opaque body meshes retain backface culling.
+      if (name.equals("canopy")) glDisable(GL_CULL_FACE);
+      Mesh mesh = character.meshes[n.mesh];
+      drawMesh(
+        mesh,
+        nodeWorld[i],
+        mesh.armor ? skinColors[skin][0] / .35f : 1,
+        mesh.armor ? skinColors[skin][1] / .43f : 1,
+        mesh.armor ? skinColors[skin][2] / .28f : 1
+      );
+      if (name.equals("canopy")) glEnable(GL_CULL_FACE);
+    }
+    if (!gliding && weaponSocket >= 0) {
+      // Exact shared chest-space grip. No detached cartridge or floating barrel.
+      int weapon = Math.max(0, Math.min(4, (int) state[o + 11]));
+      drawNamed(
+        weapons,
+        weaponNames[weapon],
+        nodeWorld[weaponSocket],
+        false,
+        weaponColors[finish][0] / .55f,
+        weaponColors[finish][1] / .55f,
+        weaponColors[finish][2] / .55f
+      );
+    }
+  }
+
+  private void drawNamed(
+    Model m,
+    String name,
+    float[] transform,
+    boolean recursive,
+    float r,
+    float g,
+    float b
+  ) {
+    Integer i = m.names.get(name);
+    if (i != null) drawNodeTint(m, i, transform, recursive, r, g, b);
+  }
+
+  private void drawNode(Model m, int i, float[] transform, boolean recursive) {
+    drawNodeTint(m, i, transform, recursive, 1, 1, 1);
+  }
+
+  private void drawNodeTint(
+    Model m,
+    int i,
+    float[] transform,
+    boolean recursive,
+    float r,
+    float g,
+    float b
+  ) {
+    Node n = m.nodes[i];
+    if (n.mesh >= 0) drawMesh(m.meshes[n.mesh], transform, r, g, b);
+    if (recursive) for (int child : n.children)
+      drawNodeTint(m, child, transform, true, r, g, b);
+  }
+
+  private void drawMesh(Mesh mesh, float[] matrix, float r, float g, float b) {
+    Matrix.multiplyMM(mvp, 0, vp, 0, matrix, 0);
+    glUniformMatrix4fv(uMvp, 1, false, mvp, 0);
+    glUniformMatrix4fv(uModel, 1, false, matrix, 0);
+    glUniform4f(
+      uColor,
+      mesh.color[0] * r,
+      mesh.color[1] * g,
+      mesh.color[2] * b,
+      1
+    );
+    glUniform1f(uUseTex, mesh.texture != 0 ? 1 : 0);
+    glBindTexture(GL_TEXTURE_2D, mesh.texture);
+    glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ibo);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(0, 3, GL_FLOAT, false, 32, 0);
+    glVertexAttribPointer(1, 3, GL_FLOAT, false, 32, 12);
+    glVertexAttribPointer(2, 2, GL_FLOAT, false, 32, 24);
+    glDrawElements(GL_TRIANGLES, mesh.indices, GL_UNSIGNED_SHORT, 0);
+    drawCalls++;
+    triangles += mesh.indices / 3;
+  }
+
+  private static void transform(
+    float[] out,
+    float x,
+    float y,
+    float z,
+    float yaw,
+    float sx,
+    float sy,
+    float sz
+  ) {
+    Matrix.setIdentityM(out, 0);
+    Matrix.translateM(out, 0, x, y, z);
+    Matrix.rotateM(out, 0, (float) Math.toDegrees(yaw), 0, 1, 0);
+    Matrix.scaleM(out, 0, sx, sy, sz);
+  }
+
+  private void extractPlanes() {
+    for (int i = 0; i < 6; i++) {
+      int row = i / 2,
+        sign = i % 2 == 0 ? 1 : -1;
+      int p = i * 4;
+      for (int j = 0; j < 4; j++) planes[p + j] =
+        vp[j * 4 + 3] + sign * vp[j * 4 + row];
+      float len = (float) Math.sqrt(
+        planes[p] * planes[p] +
+          planes[p + 1] * planes[p + 1] +
+          planes[p + 2] * planes[p + 2]
+      );
+      for (int j = 0; j < 4; j++) planes[p + j] /= len;
+    }
+  }
+
+  private boolean visible(float x, float y, float z, float r) {
+    for (int p = 0; p < 24; p += 4) if (
+      planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] < -r
+    ) return false;
+    return true;
+  }
+
+  private int createProgram() {
+    String vertex =
+      "uniform mat4 uMvp,uModel; attribute vec3 aPosition,aNormal; attribute vec2 aUv; varying vec3 vNormal,vWorld; varying vec2 vUv; void main(){ vec4 w=uModel*vec4(aPosition,1.0);vWorld=w.xyz;vNormal=normalize(mat3(uModel)*aNormal);vUv=aUv;gl_Position=uMvp*vec4(aPosition,1.0);}";
+    String fragment =
+      "precision mediump float; uniform vec4 uColor; uniform sampler2D uTex; uniform float uUseTex,uFog; uniform vec3 uEye; varying vec3 vNormal,vWorld; varying vec2 vUv; void main(){vec3 tex=mix(vec3(1.0),texture2D(uTex,vUv).rgb,uUseTex);float sun=max(dot(normalize(vNormal),normalize(vec3(-0.4,0.85,-0.35))),0.0);vec3 c=uColor.rgb*tex*(0.64+0.36*sun);float fog=uFog>0.0?smoothstep(uFog*.65,uFog*1.6,length(vWorld-uEye)):0.0;gl_FragColor=vec4(mix(c,vec3(0.58,0.71,0.71),fog),1.0);}";
+    int vs = shader(GL_VERTEX_SHADER, vertex),
+      fs = shader(GL_FRAGMENT_SHADER, fragment),
+      p = glCreateProgram();
+    glAttachShader(p, vs);
+    glAttachShader(p, fs);
+    glBindAttribLocation(p, 0, "aPosition");
+    glBindAttribLocation(p, 1, "aNormal");
+    glBindAttribLocation(p, 2, "aUv");
+    glLinkProgram(p);
+    int[] ok = new int[1];
+    glGetProgramiv(p, GL_LINK_STATUS, ok, 0);
+    check(ok[0] != 0, "GPU link: " + glGetProgramInfoLog(p));
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return p;
+  }
+
+  private static int shader(int type, String text) {
+    int s = glCreateShader(type);
+    glShaderSource(s, text);
+    glCompileShader(s);
+    int[] ok = new int[1];
+    glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0);
+    check(ok[0] != 0, "GPU shader: " + glGetShaderInfoLog(s));
+    return s;
+  }
+
+  private Model load(String filename) throws Exception {
+    String key = FlutterInjector.instance()
+      .flutterLoader()
+      .getLookupKeyForAsset("assets/models/" + filename);
+    byte[] data;
+    try (
+      InputStream in = context.getAssets().open(key);
+      ByteArrayOutputStream out = new ByteArrayOutputStream()
+    ) {
+      byte[] block = new byte[8192];
+      int n;
+      while ((n = in.read(block)) != -1) out.write(block, 0, n);
+      data = out.toByteArray();
+    }
+    ByteBuffer bin = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+    check(
+      bin.getInt(0) == 0x46546c67 &&
+        bin.getInt(4) == 2 &&
+        bin.getInt(8) == data.length,
+      "Invalid GLB " + filename
+    );
+    int jsonLength = bin.getInt(12);
+    check(bin.getInt(16) == 0x4e4f534a, "GLB JSON chunk");
+    JSONObject json = new JSONObject(new String(data, 20, jsonLength, "UTF-8"));
+    int binaryBase = 20 + jsonLength + 8;
+    check(bin.getInt(20 + jsonLength + 4) == 0x004e4942, "GLB binary chunk");
+    JSONArray meshes = json.getJSONArray("meshes"),
+      nodes = json.getJSONArray("nodes"),
+      materials = json.getJSONArray("materials");
+    int textureId = 0;
+    if (json.has("images")) {
+      JSONObject image = json.getJSONArray("images").getJSONObject(0),
+        v = json
+          .getJSONArray("bufferViews")
+          .getJSONObject(image.getInt("bufferView"));
+      Bitmap bitmap = BitmapFactory.decodeByteArray(
+        data,
+        binaryBase + v.optInt("byteOffset", 0),
+        v.getInt("byteLength")
+      );
+      check(bitmap != null, "GLB texture decode");
+      glGenTextures(1, ids, 0);
+      textureId = ids[0];
+      glBindTexture(GL_TEXTURE_2D, textureId);
+      glTexParameteri(
+        GL_TEXTURE_2D,
+        GL_TEXTURE_MIN_FILTER,
+        GL_LINEAR_MIPMAP_LINEAR
+      );
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
+      glGenerateMipmap(GL_TEXTURE_2D);
+      bitmap.recycle();
+    }
+    Model m = new Model(meshes.length(), nodes.length());
+    m.texture = textureId;
+    for (int i = 0; i < meshes.length(); i++) {
+      JSONArray prim = meshes.getJSONObject(i).getJSONArray("primitives");
+      check(prim.length() == 1, "One primitive per generated mesh");
+      JSONObject p = prim.getJSONObject(0),
+        a = p.getJSONObject("attributes");
+      Access positions = access(json, a.getInt("POSITION"), binaryBase),
+        normals = access(json, a.getInt("NORMAL"), binaryBase),
+        uv = access(json, a.getInt("TEXCOORD_0"), binaryBase),
+        ix = access(json, p.getInt("indices"), binaryBase);
+      check(
+        positions.count <= 65535 && ix.component == 5123,
+        "Uint16 model capacity"
+      );
+      FloatBuffer verts = ByteBuffer.allocateDirect(positions.count * 32)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer();
+      for (int v = 0; v < positions.count; v++) {
+        for (int k = 0; k < 3; k++) verts.put(
+          bin.getFloat(positions.offset + v * 12 + k * 4)
+        );
+        for (int k = 0; k < 3; k++) verts.put(
+          bin.getFloat(normals.offset + v * 12 + k * 4)
+        );
+        for (int k = 0; k < 2; k++) verts.put(
+          bin.getFloat(uv.offset + v * 8 + k * 4)
+        );
+      }
+      verts.position(0);
+      ByteBuffer indices = ByteBuffer.allocateDirect(ix.count * 2).order(
+        ByteOrder.nativeOrder()
+      );
+      for (int v = 0; v < ix.count; v++) indices.putShort(
+        bin.getShort(ix.offset + v * 2)
+      );
+      indices.position(0);
+      glGenBuffers(2, ids, 0);
+      Mesh mesh = new Mesh();
+      mesh.vbo = ids[0];
+      mesh.ibo = ids[1];
+      mesh.indices = ix.count;
+      glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+      glBufferData(
+        GL_ARRAY_BUFFER,
+        positions.count * 32,
+        verts,
+        GL_STATIC_DRAW
+      );
+      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ibo);
+      glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER,
+        ix.count * 2,
+        indices,
+        GL_STATIC_DRAW
+      );
+      mesh.armor = materials
+        .getJSONObject(p.getInt("material"))
+        .getString("name")
+        .equals("armor");
+      JSONObject mat = materials
+        .getJSONObject(p.getInt("material"))
+        .getJSONObject("pbrMetallicRoughness");
+      JSONArray color = mat.getJSONArray("baseColorFactor");
+      for (int c = 0; c < 4; c++) mesh.color[c] = (float) color.getDouble(c);
+      mesh.texture = mat.has("baseColorTexture") ? textureId : 0;
+      m.meshes[i] = mesh;
+    }
+    for (int i = 0; i < nodes.length(); i++) {
+      JSONObject n = nodes.getJSONObject(i);
+      Node node = new Node();
+      node.name = n.getString("name");
+      node.mesh = n.optInt("mesh", -1);
+      if (n.has("translation")) {
+        JSONArray t = n.getJSONArray("translation");
+        node.tx = (float) t.getDouble(0);
+        node.ty = (float) t.getDouble(1);
+        node.tz = (float) t.getDouble(2);
+      }
+      JSONArray ch = n.optJSONArray("children");
+      node.children = new int[ch == null ? 0 : ch.length()];
+      for (int k = 0; k < node.children.length; k++) node.children[k] =
+        ch.getInt(k);
+      m.nodes[i] = node;
+      m.names.put(node.name, i);
+    }
+    return m;
+  }
+
+  private static Access access(
+    JSONObject json,
+    int index,
+    int base
+  ) throws JSONException {
+    JSONObject a = json.getJSONArray("accessors").getJSONObject(index),
+      v = json
+        .getJSONArray("bufferViews")
+        .getJSONObject(a.getInt("bufferView"));
+    Access x = new Access();
+    x.offset = base + v.optInt("byteOffset", 0) + a.optInt("byteOffset", 0);
+    x.count = a.getInt("count");
+    x.component = a.getInt("componentType");
+    return x;
+  }
+
+  private static class Access {
+
+    int offset, count, component;
+  }
+
+  private static class Mesh {
+
+    boolean armor;
+    int vbo, ibo, indices, texture;
+    final float[] color = new float[4];
+  }
+
+  private static class Node {
+
+    String name;
+    int mesh;
+    float tx, ty, tz;
+    int[] children;
+  }
+
+  private static class Model {
+
+    final Mesh[] meshes;
+    final Node[] nodes;
+    final Map<String, Integer> names = new HashMap<>();
+    int texture;
+
+    Model(int meshes, int nodes) {
+      this.meshes = new Mesh[meshes];
+      this.nodes = new Node[nodes];
+    }
+
+    int findNode(String name) {
+      Integer i = names.get(name);
+      check(i != null, "Missing model node " + name);
+      return i;
+    }
+
+    void dispose() {
+      int[] ids = new int[2];
+      for (Mesh m : meshes) {
+        ids[0] = m.vbo;
+        ids[1] = m.ibo;
+        glDeleteBuffers(2, ids, 0);
+      }
+      if (texture != 0) {
+        ids[0] = texture;
+        glDeleteTextures(1, ids, 0);
+      }
+    }
+  }
+
+  Map<String, Object> stats() {
+    Map<String, Object> stats = new HashMap<>();
+    stats.put("frames", frames);
+    stats.put("triangles", triangles);
+    stats.put("drawCalls", drawCalls);
+    stats.put("width", width);
+    stats.put("height", height);
+    stats.put("quality", quality);
+    stats.put("nonSkySamples", nonSkySamples);
+    stats.put("pixelChecksum", pixelChecksum);
+    stats.put("lobby", lobby);
+    stats.put("benchmark", benchmark);
+    stats.put(
+      "cpuSubmissionMeanMs",
+      frames > 0 ? totalDrawNs / 1e6 / frames : 0
+    );
+    return stats;
+  }
+
+  void dispose() {
+    if (display == EGL14.EGL_NO_DISPLAY) return;
+    if (
+      eglContext != EGL14.EGL_NO_CONTEXT && eglSurface != EGL14.EGL_NO_SURFACE
+    ) {
+      EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext);
+      if (island != null) island.dispose();
+      if (character != null) character.dispose();
+      if (props != null) props.dispose();
+      if (weapons != null) weapons.dispose();
+      if (bench != null) bench.dispose();
+      if (program != 0) glDeleteProgram(program);
+    }
+    EGL14.eglMakeCurrent(
+      display,
+      EGL14.EGL_NO_SURFACE,
+      EGL14.EGL_NO_SURFACE,
+      EGL14.EGL_NO_CONTEXT
+    );
+    if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(
+      display,
+      eglSurface
+    );
+    if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(
+      display,
+      eglContext
+    );
+    releaseDisplay(display);
+    EGL14.eglReleaseThread();
+    if (surface != null) surface.release();
+    display = EGL14.EGL_NO_DISPLAY;
+  }
+
+  private static float smooth(double a, double b, double x) {
+    double t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return (float) (t * t * (3 - 2 * t));
+  }
+
+  private static float elevation(double x, double z) {
+    double r = Math.hypot(x, z),
+      h =
+        3.5 +
+        3.2 * Math.sin(x * .045) * Math.cos(z * .049) +
+        1.8 * Math.sin(x * .081 + z * .035);
+    h += 5 * smooth(26, 44, x) * (1 - smooth(8, 32, z));
+    double river = z + 7 + 7 * Math.sin(x * .045);
+    h -= 3.5 * Math.exp((-river * river) / 55);
+    h *= smooth(10, 22, r);
+    double v = smooth(17, 24, Math.max(Math.abs(x + 27), Math.abs(z - 12)));
+    h = h * v + 4 * (1 - v);
+    h *= smooth(
+      1,
+      1.45,
+      Math.max(Math.abs((x - 32) / 13), Math.abs((z + 24) / 18))
+    );
+    double c = smooth(65, 85, r);
+    return (float) (h * (1 - c) - 3.5 * c);
+  }
+
+  private static float terrainHeight(float x, float z) {
+    float x0 = (float) Math.floor(x / 3) * 3,
+      z0 = (float) Math.floor(z / 3) * 3,
+      u = (x - x0) / 3,
+      v = (z - z0) / 3;
+    float a = elevation(x0, z0),
+      b = elevation(x0 + 3, z0),
+      c = elevation(x0, z0 + 3),
+      d = elevation(x0 + 3, z0 + 3);
+    return u + v <= 1
+      ? a + (b - a) * u + (c - a) * v
+      : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
 }

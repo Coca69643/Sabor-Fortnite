@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../controllers/game_controller.dart';
+import '../../core/profile/player_profile.dart';
 import '../entities/entities.dart';
 import '../engine/math3d.dart';
 
@@ -17,7 +18,8 @@ class GpuScenePacket {
   int length = header;
   final Actor _lobby = Actor(Vec3.zero);
 
-  void write(GameController? game, double time, double lobbyYaw) {
+  void write(GameController? game, double time, double lobbyYaw,
+      {Appearance? appearance}) {
     values.fillRange(0, header, 0);
     values[0] = 2107;
     values[1] = game?.world.elapsed ?? time;
@@ -33,6 +35,7 @@ class GpuScenePacket {
       values[8] = .95;
       values[9] = 1;
       values[17] = 1;
+      if (appearance != null) _lobby.appearance = appearance;
       _lobby.yaw = lobbyYaw;
       _lobby.legsYaw = lobbyYaw;
       _lobby.pose.breath = math.sin(time * 2.3) * .018;
@@ -127,7 +130,10 @@ class GpuScenePacket {
     values[length++] = a.pose.breath;
     values[length++] = a.pose.reload;
     values[length++] = a.grounded ? 1 : 0;
-    values[length++] = time;
+    values[length++] = (a.appearance.skin +
+            a.appearance.backpack * 4 +
+            a.appearance.weapon * 16)
+        .toDouble();
   }
 
   void _obstacle(Obstacle o, double shake) {
@@ -149,10 +155,12 @@ class GpuScenePacket {
 /// Android-only native EGL texture. At most one method-channel packet is in
 /// flight; pause/dispose halt both tickers and native work. No CPU 3D fallback.
 class GpuScene extends StatefulWidget {
-  const GpuScene({super.key, this.game, this.lobbyYaw = 0, this.onReady});
+  const GpuScene(
+      {super.key, this.game, this.lobbyYaw = 0, this.onReady, this.appearance});
   final GameController? game;
   final double lobbyYaw;
   final VoidCallback? onReady;
+  final Appearance? appearance;
   @override
   State<GpuScene> createState() => _GpuSceneState();
 }
@@ -167,6 +175,7 @@ class _GpuSceneState extends State<GpuScene>
   double _last = -1;
   String? _error;
   Size _size = Size.zero;
+  double _pixelRatio = 1;
   final _lobbyClock = Stopwatch()..start();
   static bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -177,7 +186,11 @@ class _GpuSceneState extends State<GpuScene>
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       final t = elapsed.inMicroseconds / 1e6;
-      if (t - _last < 1 / 30 || _busy || _suspended || _texture == null) {
+      if (t - _last < 1 / 30 ||
+          _busy ||
+          _suspended ||
+          _texture == null ||
+          _error != null) {
         return;
       }
       _last = t;
@@ -191,8 +204,8 @@ class _GpuSceneState extends State<GpuScene>
     _creating = true;
     try {
       final id = await _channel.invokeMethod<int>('create', {
-        'width': size.width.round(),
-        'height': size.height.round(),
+        'width': (size.width * _pixelRatio).round(),
+        'height': (size.height * _pixelRatio).round(),
         'lobby': widget.game == null,
         'benchmark': const bool.fromEnvironment('GPU_BENCHMARK'),
       });
@@ -219,15 +232,17 @@ class _GpuSceneState extends State<GpuScene>
     _busy = true;
     try {
       _packet.write(
-          widget.game, _lobbyClock.elapsedMicroseconds / 1e6, widget.lobbyYaw);
+          widget.game, _lobbyClock.elapsedMicroseconds / 1e6, widget.lobbyYaw,
+          appearance: widget.appearance);
       // Codec copies are bounded (64 KiB), explicitly not an allocation-free FFI.
       await _channel.invokeMethod<void>('frame', {
         'id': _texture,
         'data': _packet.bytes,
-        'width': _size.width.round(),
-        'height': _size.height.round(),
+        'width': (_size.width * _pixelRatio).round(),
+        'height': (_size.height * _pixelRatio).round(),
       });
     } on PlatformException catch (e) {
+      widget.game?.setPaused(true);
       if (mounted) setState(() => _error = e.message ?? e.code);
     } finally {
       _busy = false;
@@ -245,6 +260,7 @@ class _GpuSceneState extends State<GpuScene>
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        _pixelRatio = MediaQuery.devicePixelRatioOf(context);
         _size = Size(c.maxWidth, c.maxHeight);
         if (_size.width > 0 && _size.height > 0) unawaited(_create(_size));
         if (!_android) {

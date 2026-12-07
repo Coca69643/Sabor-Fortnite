@@ -3,201 +3,676 @@
 NumPy and trimesh independently validate exported binary geometry.
 Canonical heightfield is identical to lib/game/engine/terrain.dart.
 """
-import hashlib,json,math,struct,sys
+
+import hashlib, json, math, struct, sys
 import numpy as np
 import trimesh
 from pathlib import Path
-ROOT=Path(__file__).resolve().parent.parent
-OUT=ROOT/'assets/models'
-def smooth(a,b,x):
- t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)
-def elevation(x,z):
- r=math.hypot(x,z);h=3.5+3.2*math.sin(x*.045)*math.cos(z*.049)+1.8*math.sin(x*.081+z*.035)
- h+=5*smooth(26,44,x)*(1-smooth(8,32,z));river=z+7+7*math.sin(x*.045);h-=3.5*math.exp(-river*river/55);h*=smooth(10,22,r)
- village=max(abs(x+27),abs(z-12));v=smooth(17,24,village);h=h*v+4*(1-v)
- lake=max(abs((x-32)/13),abs((z+24)/18));h*=smooth(1,1.45,lake)
- coast=smooth(65,85,r);return h*(1-coast)-3.5*coast
-def height(x,z):
- x0=math.floor(x/3)*3;z0=math.floor(z/3)*3;u=(x-x0)/3;v=(z-z0)/3
- a,b,c,d=elevation(x0,z0),elevation(x0+3,z0),elevation(x0,z0+3),elevation(x0+3,z0+3)
- return a+(b-a)*u+(c-a)*v if u+v<=1 else d+(c-d)*(1-u)+(b-d)*(1-v)
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets/models"
+
+
+def smooth(a, b, x):
+    t = max(0, min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def elevation(x, z):
+    r = math.hypot(x, z)
+    h = (
+        3.5
+        + 3.2 * math.sin(x * 0.045) * math.cos(z * 0.049)
+        + 1.8 * math.sin(x * 0.081 + z * 0.035)
+    )
+    h += 5 * smooth(26, 44, x) * (1 - smooth(8, 32, z))
+    river = z + 7 + 7 * math.sin(x * 0.045)
+    h -= 3.5 * math.exp(-river * river / 55)
+    h *= smooth(10, 22, r)
+    village = max(abs(x + 27), abs(z - 12))
+    v = smooth(17, 24, village)
+    h = h * v + 4 * (1 - v)
+    lake = max(abs((x - 32) / 13), abs((z + 24) / 18))
+    h *= smooth(1, 1.45, lake)
+    coast = smooth(65, 85, r)
+    return h * (1 - coast) - 3.5 * coast
+
+
+def height(x, z):
+    x0 = math.floor(x / 3) * 3
+    z0 = math.floor(z / 3) * 3
+    u = (x - x0) / 3
+    v = (z - z0) / 3
+    a, b, c, d = (
+        elevation(x0, z0),
+        elevation(x0 + 3, z0),
+        elevation(x0, z0 + 3),
+        elevation(x0 + 3, z0 + 3),
+    )
+    return (
+        a + (b - a) * u + (c - a) * v
+        if u + v <= 1
+        else d + (c - d) * (1 - u) + (b - d) * (1 - v)
+    )
+
+
 def norm(v):
- d=math.sqrt(sum(x*x for x in v));return tuple(x/d for x in v) if d>1e-9 else (0,1,0)
-def add(a,b):return tuple(x+y for x,y in zip(a,b))
-def sub(a,b):return tuple(x-y for x,y in zip(a,b))
-def mul(a,k):return tuple(x*k for x in a)
-def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+    d = math.sqrt(sum(x * x for x in v))
+    return tuple(x / d for x in v) if d > 1e-9 else (0, 1, 0)
+
+
+def add(a, b):
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def sub(a, b):
+    return tuple(x - y for x, y in zip(a, b))
+
+
+def mul(a, k):
+    return tuple(x * k for x in a)
+
+
+def cross(a, b):
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
 class Geo:
- def __init__(self):self.p=[];self.n=[];self.uv=[];self.idx=[]
- def tri(self,a,b,c,uv=None,normals=None):
-  n=norm(cross(sub(b,a),sub(c,a)));base=len(self.p)//3
-  for i,p in enumerate((a,b,c)):
-   self.p.extend(p);self.n.extend(normals[i] if normals else n);self.uv.extend(uv[i] if uv else (p[0]*.4,p[1]*.4))
-  self.idx.extend((base,base+1,base+2))
- def box(self,p,s):
-  x,y,z=p;w,h,d=s;v=[(x-w/2,y,z-d/2),(x+w/2,y,z-d/2),(x+w/2,y,z+d/2),(x-w/2,y,z+d/2),(x-w/2,y+h,z-d/2),(x+w/2,y+h,z-d/2),(x+w/2,y+h,z+d/2),(x-w/2,y+h,z+d/2)]
-  for q in [(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0),(4,7,6,5),(0,1,2,3)]:
-   self.tri(v[q[0]],v[q[1]],v[q[2]],[(0,0),(0,1),(1,1)]);self.tri(v[q[0]],v[q[2]],v[q[3]],[(0,0),(1,1),(1,0)])
- def sphere(self,p,r,sides=10,rings=6):
-  def vertex(j,i):
-   a=math.pi*j/rings;b=2*math.pi*i/sides;v=(math.sin(a)*math.cos(b),math.cos(a),math.sin(a)*math.sin(b));return add(p,tuple(v[k]*r[k] for k in range(3))),norm(tuple(v[k]/r[k] for k in range(3)))
-  for j in range(rings):
-   for i in range(sides):
-    a,na=vertex(j,i);b,nb=vertex(j+1,i);c,nc=vertex(j+1,i+1);d,nd=vertex(j,i+1)
-    if j<rings-1:self.tri(a,c,b,[(i/sides,j/rings),((i+1)/sides,(j+1)/rings),(i/sides,(j+1)/rings)],[na,nc,nb])
-    if j>0:self.tri(a,d,c,[(i/sides,j/rings),((i+1)/sides,j/rings),((i+1)/sides,(j+1)/rings)],[na,nd,nc])
- def capsule(self,a,b,r,sides=8):
-  axis=norm(sub(b,a));right=norm(cross(axis,(0,0,1) if abs(axis[2])<.9 else (1,0,0)));forward=cross(axis,right)
-  for i in range(sides):
-   def ring(p,k):return add(p,add(mul(right,math.cos(k*2*math.pi/sides)*r),mul(forward,math.sin(k*2*math.pi/sides)*r)))
-   x,y,z,w=ring(a,i),ring(b,i),ring(b,i+1),ring(a,i+1);self.tri(x,z,y);self.tri(x,w,z)
-  self.sphere(a,(r,r,r),sides,4);self.sphere(b,(r,r,r),sides,4)
+    def __init__(self):
+        self.p = []
+        self.n = []
+        self.uv = []
+        self.idx = []
+
+    def tri(self, a, b, c, uv=None, normals=None):
+        n = norm(cross(sub(b, a), sub(c, a)))
+        base = len(self.p) // 3
+        for i, p in enumerate((a, b, c)):
+            self.p.extend(p)
+            self.n.extend(normals[i] if normals else n)
+            self.uv.extend(uv[i] if uv else (p[0] * 0.4, p[1] * 0.4))
+        self.idx.extend((base, base + 1, base + 2))
+
+    def box(self, p, s):
+        x, y, z = p
+        w, h, d = s
+        v = [
+            (x - w / 2, y, z - d / 2),
+            (x + w / 2, y, z - d / 2),
+            (x + w / 2, y, z + d / 2),
+            (x - w / 2, y, z + d / 2),
+            (x - w / 2, y + h, z - d / 2),
+            (x + w / 2, y + h, z - d / 2),
+            (x + w / 2, y + h, z + d / 2),
+            (x - w / 2, y + h, z + d / 2),
+        ]
+        for q in [
+            (0, 4, 5, 1),
+            (1, 5, 6, 2),
+            (2, 6, 7, 3),
+            (3, 7, 4, 0),
+            (4, 7, 6, 5),
+            (0, 1, 2, 3),
+        ]:
+            self.tri(v[q[0]], v[q[1]], v[q[2]], [(0, 0), (0, 1), (1, 1)])
+            self.tri(v[q[0]], v[q[2]], v[q[3]], [(0, 0), (1, 1), (1, 0)])
+
+    def sphere(self, p, r, sides=10, rings=6):
+        def vertex(j, i):
+            a = math.pi * j / rings
+            b = 2 * math.pi * i / sides
+            v = (math.sin(a) * math.cos(b), math.cos(a), math.sin(a) * math.sin(b))
+            return add(p, tuple(v[k] * r[k] for k in range(3))), norm(
+                tuple(v[k] / r[k] for k in range(3))
+            )
+
+        for j in range(rings):
+            for i in range(sides):
+                a, na = vertex(j, i)
+                b, nb = vertex(j + 1, i)
+                c, nc = vertex(j + 1, i + 1)
+                d, nd = vertex(j, i + 1)
+                if j < rings - 1:
+                    self.tri(
+                        a,
+                        c,
+                        b,
+                        [
+                            (i / sides, j / rings),
+                            ((i + 1) / sides, (j + 1) / rings),
+                            (i / sides, (j + 1) / rings),
+                        ],
+                        [na, nc, nb],
+                    )
+                if j > 0:
+                    self.tri(
+                        a,
+                        d,
+                        c,
+                        [
+                            (i / sides, j / rings),
+                            ((i + 1) / sides, j / rings),
+                            ((i + 1) / sides, (j + 1) / rings),
+                        ],
+                        [na, nd, nc],
+                    )
+
+    def capsule(self, a, b, r, sides=8):
+        axis = norm(sub(b, a))
+        right = norm(cross(axis, (0, 0, 1) if abs(axis[2]) < 0.9 else (1, 0, 0)))
+        forward = cross(axis, right)
+        for i in range(sides):
+
+            def ring(p, k):
+                return add(
+                    p,
+                    add(
+                        mul(right, math.cos(k * 2 * math.pi / sides) * r),
+                        mul(forward, math.sin(k * 2 * math.pi / sides) * r),
+                    ),
+                )
+
+            x, y, z, w = ring(a, i), ring(b, i), ring(b, i + 1), ring(a, i + 1)
+            self.tri(x, z, y)
+            self.tri(x, w, z)
+        self.sphere(a, (r, r, r), sides, 4)
+        self.sphere(b, (r, r, r), sides, 4)
+
+
 class GLB:
- def __init__(self):
-  self.data=bytearray();self.g={'asset':{'version':'2.0','generator':'TIMBERFALL deterministic stdlib modeller 2.1'},'scene':0,'scenes':[{'nodes':[]}],'nodes':[],'meshes':[],'materials':[],'bufferViews':[],'accessors':[],'buffers':[{'byteLength':0}]}
- def view(self,data,target=None):
-  while len(self.data)%4:self.data.append(0)
-  i=len(self.g['bufferViews']);v={'buffer':0,'byteOffset':len(self.data),'byteLength':len(data)}
-  if target:v['target']=target
-  self.g['bufferViews'].append(v);self.data.extend(data);return i
- def access(self,values,kind,components,code=5126,target=None,bounds=False):
-  fmt={5126:'f',5123:'H'}[code];data=struct.pack('<'+fmt*len(values),*values);a={'bufferView':self.view(data,target),'componentType':code,'count':len(values)//components,'type':kind}
-  if bounds:a.update(min=[min(values[k::components]) for k in range(components)],max=[max(values[k::components]) for k in range(components)])
-  i=len(self.g['accessors']);self.g['accessors'].append(a);return i
- def material(self,name,color,texture=None):
-  p={'baseColorFactor':[*color,1],'metallicFactor':.05,'roughnessFactor':.88}
-  if texture:p['baseColorTexture']={'index':0};self.g['images']=[{'bufferView':self.view(texture),'mimeType':'image/png'}];self.g['samplers']=[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}];self.g['textures']=[{'sampler':0,'source':0}]
-  self.g['materials'].append({'name':name,'pbrMetallicRoughness':p,'doubleSided':False});return len(self.g['materials'])-1
- def node(self,name,geo=None,material=0,parent=None,pos=None):
-  n={'name':name}
-  if geo and geo.idx:
-   m={'name':name,'primitives':[{'attributes':{'POSITION':self.access(geo.p,'VEC3',3,target=34962,bounds=True),'NORMAL':self.access(geo.n,'VEC3',3,target=34962),'TEXCOORD_0':self.access(geo.uv,'VEC2',2,target=34962)},'indices':self.access(geo.idx,'SCALAR',1,5123,34963),'material':material}]};n['mesh']=len(self.g['meshes']);self.g['meshes'].append(m)
-  if pos:n['translation']=list(pos)
-  i=len(self.g['nodes']);self.g['nodes'].append(n)
-  (self.g['scenes'][0]['nodes'] if parent is None else self.g['nodes'][parent].setdefault('children',[])).append(i);return i
- def animation(self,name,channels):
-  samplers=[];tracks=[];times=self.access([0,.25,.5,.75,1],'SCALAR',1,bounds=True)
-  for node,axis,angles in channels:
-   q=[]
-   for angle in angles:q.extend([axis[0]*math.sin(angle/2),axis[1]*math.sin(angle/2),axis[2]*math.sin(angle/2),math.cos(angle/2)])
-   out=self.access(q,'VEC4',4);samplers.append({'input':times,'output':out,'interpolation':'LINEAR'});tracks.append({'sampler':len(samplers)-1,'target':{'node':node,'path':'rotation'}})
-  self.g.setdefault('animations',[]).append({'name':name,'samplers':samplers,'channels':tracks})
- def save(self,name):
-  while len(self.data)%4:self.data.append(0)
-  self.g['buffers'][0]['byteLength']=len(self.data);j=json.dumps(self.g,separators=(',',':')).encode();j+=b' '*((-len(j))%4)
-  data=struct.pack('<III',0x46546c67,2,12+8+len(j)+8+len(self.data))+struct.pack('<II',len(j),0x4e4f534a)+j+struct.pack('<II',len(self.data),0x004e4942)+self.data
-  (OUT/name).write_bytes(data)
+    def __init__(self):
+        self.data = bytearray()
+        self.g = {
+            "asset": {
+                "version": "2.0",
+                "generator": "TIMBERFALL deterministic stdlib modeller 2.1",
+            },
+            "scene": 0,
+            "scenes": [{"nodes": []}],
+            "nodes": [],
+            "meshes": [],
+            "materials": [],
+            "bufferViews": [],
+            "accessors": [],
+            "buffers": [{"byteLength": 0}],
+        }
+
+    def view(self, data, target=None):
+        while len(self.data) % 4:
+            self.data.append(0)
+        i = len(self.g["bufferViews"])
+        v = {"buffer": 0, "byteOffset": len(self.data), "byteLength": len(data)}
+        if target:
+            v["target"] = target
+        self.g["bufferViews"].append(v)
+        self.data.extend(data)
+        return i
+
+    def access(self, values, kind, components, code=5126, target=None, bounds=False):
+        fmt = {5126: "f", 5123: "H"}[code]
+        data = struct.pack("<" + fmt * len(values), *values)
+        a = {
+            "bufferView": self.view(data, target),
+            "componentType": code,
+            "count": len(values) // components,
+            "type": kind,
+        }
+        if bounds:
+            a.update(
+                min=[min(values[k::components]) for k in range(components)],
+                max=[max(values[k::components]) for k in range(components)],
+            )
+        i = len(self.g["accessors"])
+        self.g["accessors"].append(a)
+        return i
+
+    def material(self, name, color, texture=None):
+        p = {
+            "baseColorFactor": [*color, 1],
+            "metallicFactor": 0.05,
+            "roughnessFactor": 0.88,
+        }
+        if texture:
+            p["baseColorTexture"] = {"index": 0}
+            self.g["images"] = [
+                {"bufferView": self.view(texture), "mimeType": "image/png"}
+            ]
+            self.g["samplers"] = [
+                {"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}
+            ]
+            self.g["textures"] = [{"sampler": 0, "source": 0}]
+        self.g["materials"].append(
+            {"name": name, "pbrMetallicRoughness": p, "doubleSided": False}
+        )
+        return len(self.g["materials"]) - 1
+
+    def node(self, name, geo=None, material=0, parent=None, pos=None):
+        n = {"name": name}
+        if geo and geo.idx:
+            m = {
+                "name": name,
+                "primitives": [
+                    {
+                        "attributes": {
+                            "POSITION": self.access(
+                                geo.p, "VEC3", 3, target=34962, bounds=True
+                            ),
+                            "NORMAL": self.access(geo.n, "VEC3", 3, target=34962),
+                            "TEXCOORD_0": self.access(geo.uv, "VEC2", 2, target=34962),
+                        },
+                        "indices": self.access(geo.idx, "SCALAR", 1, 5123, 34963),
+                        "material": material,
+                    }
+                ],
+            }
+            n["mesh"] = len(self.g["meshes"])
+            self.g["meshes"].append(m)
+        if pos:
+            n["translation"] = list(pos)
+        i = len(self.g["nodes"])
+        self.g["nodes"].append(n)
+        (
+            self.g["scenes"][0]["nodes"]
+            if parent is None
+            else self.g["nodes"][parent].setdefault("children", [])
+        ).append(i)
+        return i
+
+    def animation(self, name, channels):
+        samplers = []
+        tracks = []
+        times = self.access([0, 0.25, 0.5, 0.75, 1], "SCALAR", 1, bounds=True)
+        for node, axis, angles in channels:
+            q = []
+            for angle in angles:
+                q.extend(
+                    [
+                        axis[0] * math.sin(angle / 2),
+                        axis[1] * math.sin(angle / 2),
+                        axis[2] * math.sin(angle / 2),
+                        math.cos(angle / 2),
+                    ]
+                )
+            out = self.access(q, "VEC4", 4)
+            samplers.append({"input": times, "output": out, "interpolation": "LINEAR"})
+            tracks.append(
+                {
+                    "sampler": len(samplers) - 1,
+                    "target": {"node": node, "path": "rotation"},
+                }
+            )
+        self.g.setdefault("animations", []).append(
+            {"name": name, "samplers": samplers, "channels": tracks}
+        )
+
+    def save(self, name):
+        while len(self.data) % 4:
+            self.data.append(0)
+        self.g["buffers"][0]["byteLength"] = len(self.data)
+        j = json.dumps(self.g, separators=(",", ":")).encode()
+        j += b" " * ((-len(j)) % 4)
+        data = (
+            struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(j) + 8 + len(self.data))
+            + struct.pack("<II", len(j), 0x4E4F534A)
+            + j
+            + struct.pack("<II", len(self.data), 0x004E4942)
+            + self.data
+        )
+        (OUT / name).write_bytes(data)
+
+
 def island():
- g=GLB();mat=g.material('organic_biome_atlas',(1,1,1),(ROOT/'assets/textures/terrain.png').read_bytes())
- for iz in range(8):
-  for ix in range(8):
-   root=g.node(f'chunk_{ix}_{iz}');x0=-96+ix*24;z0=-96+iz*24
-   for lod,step in enumerate([3,6,12]):
-    geo=Geo()
-    for z in range(z0,z0+24,step):
-     for x in range(x0,x0+24,step):
-      v=[(x,height(x,z),z),(x+step,height(x+step,z),z),(x,height(x,z+step),z+step),(x+step,height(x+step,z+step),z+step)]
-      for ids in [(0,2,1),(3,1,2)]:
-       vs=[v[k] for k in ids];uv=[((p[0]+96)/192,(p[2]+96)/192) for p in vs];ns=[norm((-(height(p[0]+3,p[2])-height(p[0]-3,p[2]))/6,1,-(height(p[0],p[2]+3)-height(p[0],p[2]-3))/6)) for p in vs]
-       geo.tri(*vs,uv,ns)
-    g.node(f'terrain_{ix}_{iz}_lod{lod}',geo,mat,root)
- g.save('island_world.glb')
+    g = GLB()
+    mat = g.material(
+        "organic_biome_atlas",
+        (1, 1, 1),
+        (ROOT / "assets/textures/terrain.png").read_bytes(),
+    )
+    for iz in range(8):
+        for ix in range(8):
+            root = g.node(f"chunk_{ix}_{iz}")
+            x0 = -96 + ix * 24
+            z0 = -96 + iz * 24
+            for lod, step in enumerate([3, 6, 12]):
+                geo = Geo()
+                for z in range(z0, z0 + 24, step):
+                    for x in range(x0, x0 + 24, step):
+                        v = [
+                            (x, height(x, z), z),
+                            (x + step, height(x + step, z), z),
+                            (x, height(x, z + step), z + step),
+                            (x + step, height(x + step, z + step), z + step),
+                        ]
+                        for ids in [(0, 2, 1), (3, 1, 2)]:
+                            vs = [v[k] for k in ids]
+                            uv = [((p[0] + 96) / 192, (p[2] + 96) / 192) for p in vs]
+                            ns = [
+                                norm(
+                                    (
+                                        -(
+                                            height(p[0] + 3, p[2])
+                                            - height(p[0] - 3, p[2])
+                                        )
+                                        / 6,
+                                        1,
+                                        -(
+                                            height(p[0], p[2] + 3)
+                                            - height(p[0], p[2] - 3)
+                                        )
+                                        / 6,
+                                    )
+                                )
+                                for p in vs
+                            ]
+                            geo.tri(*vs, uv, ns)
+                g.node(f"terrain_{ix}_{iz}_lod{lod}", geo, mat, root)
+    g.save("island_world.glb")
+
+
 def character():
- g=GLB();fabric=g.material('armor',(.35,.43,.28));dark=g.material('boots',(.14,.19,.17));skin=g.material('skin',(.65,.46,.31));visor=g.material('visor',(.18,.39,.43));root=g.node('character')
- pelvis=g.node('pelvis',parent=root,pos=(0,.92,0));geo=Geo();geo.sphere((0,0,0),(.25,.18,.18));g.node('hips_mesh',geo,dark,pelvis)
- chest=g.node('chest',parent=pelvis,pos=(0,.28,0));geo=Geo();geo.sphere((0,.14,0),(.33,.33,.21));g.node('vest',geo,fabric,chest)
- geo=Geo();geo.sphere((0,.17,-.24),(.22,.29,.14));g.node('backpack',geo,fabric,chest)
- head=g.node('head',parent=chest,pos=(0,.62,0));geo=Geo();geo.sphere((0,0,0),(.205,.245,.2));g.node('face',geo,skin,head)
- geo=Geo();geo.sphere((0,.1,-.025),(.24,.2,.24));g.node('helmet',geo,fabric,head)
- geo=Geo();geo.sphere((0,.03,.18),(.18,.07,.045));g.node('visor_mesh',geo,visor,head)
- thighs=[];knees=[]
- for side,label in [(-1,'left'),(1,'right')]:
-  upper=g.node(label+'_thigh',parent=pelvis,pos=(side*.16,-.04,0));geo=Geo();geo.capsule((0,-.03,0),(0,-.35,0),.115);g.node(label+'_thigh_mesh',geo,fabric,upper);thighs.append(upper)
-  lower=g.node(label+'_knee',parent=upper,pos=(0,-.37,0));geo=Geo();geo.capsule((0,0,0),(0,-.34,0),.09);g.node(label+'_shin',geo,dark,lower);knees.append(lower)
-  geo=Geo();geo.sphere((0,-.37,.055),(.105,.09,.19));g.node(label+'_boot',geo,dark,lower)
- # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
- # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.
- for label,shoulder,elbow,hand in [('right',(.31,.29,.01),(.36,-.01,.15),(.12,.08,.3)),('left',(-.31,.29,.01),(-.27,.0,.31),(.10,.10,.58))]:
-  arm=g.node(label+'_upper_arm',parent=chest,pos=shoulder);geo=Geo();geo.capsule((0,0,0),sub(elbow,shoulder),.095);g.node(label+'_upper_mesh',geo,fabric,arm)
-  fore=g.node(label+'_elbow',parent=arm,pos=sub(elbow,shoulder));geo=Geo();geo.capsule((0,0,0),sub(hand,elbow),.078);geo.sphere(sub(hand,elbow),(.075,.075,.08));g.node(label+'_fore_mesh',geo,skin,fore)
- g.node('weapon_socket',parent=chest,pos=(.12,.08,.3))
- wing=g.node('glider',parent=root);geo=Geo()
- for i in range(12):
-  x=-2.2+i*.3667;y=3.7-x*x*.09;xx=x+.3667;yy=3.7-xx*xx*.09
-  geo.tri((x,y,-.4),(xx,yy,.9),(xx,yy,-.4));geo.tri((x,y,-.4),(x,y,.9),(xx,yy,.9))
- for side in [-1,1]:geo.capsule((side*.3,1.5,.2),(side*1.8,3.4,.1),.012,5)
- g.node('canopy',geo,fabric,wing)
- g.animation('Run',[(thighs[0],(1,0,0),[-.65,0,.65,0,-.65]),(thighs[1],(1,0,0),[.65,0,-.65,0,.65]),(knees[0],(1,0,0),[.6,0,0,.3,.6]),(knees[1],(1,0,0),[0,.3,.6,0,0])])
- g.animation('Jump',[(thighs[0],(1,0,0),[0,-.3,-.6,-.3,0]),(knees[0],(1,0,0),[0,.5,1,.5,0])]);g.animation('Glide',[(thighs[0],(1,0,0),[.2,.25,.2,.15,.2]),(thighs[1],(1,0,0),[.2,.15,.2,.25,.2])]);g.save('character_rig.glb')
+    g = GLB()
+    fabric = g.material("armor", (0.35, 0.43, 0.28))
+    dark = g.material("boots", (0.14, 0.19, 0.17))
+    skin = g.material("skin", (0.65, 0.46, 0.31))
+    visor = g.material("visor", (0.18, 0.39, 0.43))
+    root = g.node("character")
+    pelvis = g.node("pelvis", parent=root, pos=(0, 0.92, 0))
+    geo = Geo()
+    geo.sphere((0, 0, 0), (0.25, 0.18, 0.18))
+    g.node("hips_mesh", geo, dark, pelvis)
+    chest = g.node("chest", parent=pelvis, pos=(0, 0.28, 0))
+    geo = Geo()
+    geo.sphere((0, 0.14, 0), (0.33, 0.33, 0.21))
+    g.node("vest", geo, fabric, chest)
+    geo = Geo()
+    geo.sphere((0, 0.17, -0.24), (0.22, 0.29, 0.14))
+    g.node("backpack", geo, fabric, chest)
+    head = g.node("head", parent=chest, pos=(0, 0.62, 0))
+    geo = Geo()
+    geo.sphere((0, 0, 0), (0.205, 0.245, 0.2))
+    g.node("face", geo, skin, head)
+    geo = Geo()
+    geo.sphere((0, 0.1, -0.025), (0.24, 0.2, 0.24))
+    g.node("helmet", geo, fabric, head)
+    geo = Geo()
+    geo.sphere((0, 0.03, 0.18), (0.18, 0.07, 0.045))
+    g.node("visor_mesh", geo, visor, head)
+    thighs = []
+    knees = []
+    for side, label in [(-1, "left"), (1, "right")]:
+        upper = g.node(label + "_thigh", parent=pelvis, pos=(side * 0.16, -0.04, 0))
+        geo = Geo()
+        geo.capsule((0, -0.03, 0), (0, -0.35, 0), 0.115)
+        g.node(label + "_thigh_mesh", geo, fabric, upper)
+        thighs.append(upper)
+        lower = g.node(label + "_knee", parent=upper, pos=(0, -0.37, 0))
+        geo = Geo()
+        geo.capsule((0, 0, 0), (0, -0.34, 0), 0.09)
+        g.node(label + "_shin", geo, dark, lower)
+        knees.append(lower)
+        geo = Geo()
+        geo.sphere((0, -0.37, 0.055), (0.105, 0.09, 0.19))
+        g.node(label + "_boot", geo, dark, lower)
+    # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
+    # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.
+    for label, shoulder, elbow, hand in [
+        ("right", (0.31, 0.29, 0.01), (0.36, -0.01, 0.15), (0.12, 0.08, 0.3)),
+        ("left", (-0.31, 0.29, 0.01), (-0.27, 0.0, 0.31), (0.10, 0.10, 0.58)),
+    ]:
+        arm = g.node(label + "_upper_arm", parent=chest, pos=shoulder)
+        geo = Geo()
+        geo.capsule((0, 0, 0), sub(elbow, shoulder), 0.095)
+        g.node(label + "_upper_mesh", geo, fabric, arm)
+        fore = g.node(label + "_elbow", parent=arm, pos=sub(elbow, shoulder))
+        geo = Geo()
+        geo.capsule((0, 0, 0), sub(hand, elbow), 0.078)
+        geo.sphere(sub(hand, elbow), (0.075, 0.075, 0.08))
+        g.node(label + "_fore_mesh", geo, skin, fore)
+    g.node("weapon_socket", parent=chest, pos=(0.12, 0.08, 0.3))
+    wing = g.node("glider", parent=root)
+    geo = Geo()
+    for i in range(12):
+        x = -2.2 + i * 0.3667
+        y = 3.7 - x * x * 0.09
+        xx = x + 0.3667
+        yy = 3.7 - xx * xx * 0.09
+        geo.tri((x, y, -0.4), (xx, yy, 0.9), (xx, yy, -0.4))
+        geo.tri((x, y, -0.4), (x, y, 0.9), (xx, yy, 0.9))
+    for side in [-1, 1]:
+        geo.capsule((side * 0.3, 1.5, 0.2), (side * 1.8, 3.4, 0.1), 0.012, 5)
+    g.node("canopy", geo, fabric, wing)
+    g.animation(
+        "Run",
+        [
+            (thighs[0], (1, 0, 0), [-0.65, 0, 0.65, 0, -0.65]),
+            (thighs[1], (1, 0, 0), [0.65, 0, -0.65, 0, 0.65]),
+            (knees[0], (1, 0, 0), [0.6, 0, 0, 0.3, 0.6]),
+            (knees[1], (1, 0, 0), [0, 0.3, 0.6, 0, 0]),
+        ],
+    )
+    g.animation(
+        "Jump",
+        [
+            (thighs[0], (1, 0, 0), [0, -0.3, -0.6, -0.3, 0]),
+            (knees[0], (1, 0, 0), [0, 0.5, 1, 0.5, 0]),
+        ],
+    )
+    g.animation(
+        "Glide",
+        [
+            (thighs[0], (1, 0, 0), [0.2, 0.25, 0.2, 0.15, 0.2]),
+            (thighs[1], (1, 0, 0), [0.2, 0.15, 0.2, 0.25, 0.2]),
+        ],
+    )
+    g.save("character_rig.glb")
+
+
 def props():
- g=GLB();wood=g.material('wood',(.43,.28,.15));green=g.material('foliage',(.22,.4,.14));stone=g.material('stone',(.47,.46,.4));roof=g.material('roof',(.49,.28,.16));gold=g.material('chest',(.65,.48,.16))
- for low in [False,True]:
-  root=g.node('TreeLow' if low else 'Tree');geo=Geo();geo.capsule((0,0,0),(.12,4,0),.26,6);g.node('trunk',geo,wood,root);geo=Geo()
-  for p,r in [((0,4.5,0),(2.1,1.5,1.9)),((.5,5.9,.2),(1.65,1.5,1.6)),((-.8,5.0,.4),(1.5,1.25,1.6))]:geo.sphere(p,r,6 if low else 9,3 if low else 5)
-  g.node('crown',geo,green,root)
- geo=Geo();geo.sphere((0,.6,0),(1.4,1.1,1.2),7,3);g.node('Rock',geo,stone)
- geo=Geo();geo.box((0,0,0),(1,.55,.75));geo.sphere((0,.55,0),(.5,.22,.37),8,3);g.node('Chest',geo,gold)
- geo=Geo();geo.box((0,0,0),(1.5,.15,1.5));geo.sphere((0,.18,0),(.6,.15,.6),10,3);g.node('JumpPad',geo,green)
- geo=Geo();geo.sphere((0,1.2,0),(.7,1.1,.16),12,6);g.node('Rift',geo,g.material('rift',(.29,.58,.66)))
- # Templates for explorable architecture: separate walls leave a real doorway.
- root=g.node('House');geo=Geo();geo.box((-3,0,0),(.3,3.2,8));geo.box((3,0,0),(.3,3.2,8));geo.box((0,0,4),(6,3.2,.3));geo.box((-2,0,-4),(2,3.2,.3));geo.box((2,0,-4),(2,3.2,.3));g.node('walls',geo,wood,root)
- geo=Geo();geo.tri((-3.3,3.2,-4.3),(0,4.8,4.3),(0,4.8,-4.3));geo.tri((-3.3,3.2,-4.3),(-3.3,3.2,4.3),(0,4.8,4.3));geo.tri((0,4.8,-4.3),(0,4.8,4.3),(3.3,3.2,4.3));geo.tri((0,4.8,-4.3),(3.3,3.2,4.3),(3.3,3.2,-4.3));g.node('roof',geo,roof,root)
- geo=Geo()
- for x in [-4,4]:
-  for z in [-2,2]:geo.capsule((x,0,z),(x,7,z),.2,6)
- geo.box((0,6.5,0),(8.4,.25,4.8));geo.box((0,8.7,0),(8.6,.2,5));g.node('Watchtower',geo,wood)
- geo=Geo()
- for i in range(25):geo.box((0,0,-12+i),(3,.2,.9))
- g.node('Bridge',geo,wood);g.save('environment_props.glb')
+    g = GLB()
+    wood = g.material("wood", (0.43, 0.28, 0.15))
+    green = g.material("foliage", (0.22, 0.4, 0.14))
+    stone = g.material("stone", (0.47, 0.46, 0.4))
+    roof = g.material("roof", (0.49, 0.28, 0.16))
+    gold = g.material("chest", (0.65, 0.48, 0.16))
+    for low in [False, True]:
+        root = g.node("TreeLow" if low else "Tree")
+        geo = Geo()
+        geo.capsule((0, 0, 0), (0.12, 4, 0), 0.26, 6)
+        g.node("trunk", geo, wood, root)
+        geo = Geo()
+        for p, r in [
+            ((0, 4.5, 0), (2.1, 1.5, 1.9)),
+            ((0.5, 5.9, 0.2), (1.65, 1.5, 1.6)),
+            ((-0.8, 5.0, 0.4), (1.5, 1.25, 1.6)),
+        ]:
+            geo.sphere(p, r, 6 if low else 9, 3 if low else 5)
+        g.node("crown", geo, green, root)
+    geo = Geo()
+    geo.sphere((0, 0.6, 0), (1.4, 1.1, 1.2), 7, 3)
+    g.node("Rock", geo, stone)
+    geo = Geo()
+    geo.box((0, 0, 0), (1, 0.55, 0.75))
+    geo.sphere((0, 0.55, 0), (0.5, 0.22, 0.37), 8, 3)
+    g.node("Chest", geo, gold)
+    geo = Geo()
+    geo.box((0, 0, 0), (1.5, 0.15, 1.5))
+    geo.sphere((0, 0.18, 0), (0.6, 0.15, 0.6), 10, 3)
+    g.node("JumpPad", geo, green)
+    geo = Geo()
+    geo.sphere((0, 1.2, 0), (0.7, 1.1, 0.16), 12, 6)
+    g.node("Rift", geo, g.material("rift", (0.29, 0.58, 0.66)))
+    # Templates for explorable architecture: separate walls leave a real doorway.
+    root = g.node("House")
+    geo = Geo()
+    geo.box((-3, 0, 0), (0.3, 3.2, 8))
+    geo.box((3, 0, 0), (0.3, 3.2, 8))
+    geo.box((0, 0, 4), (6, 3.2, 0.3))
+    geo.box((-2, 0, -4), (2, 3.2, 0.3))
+    geo.box((2, 0, -4), (2, 3.2, 0.3))
+    g.node("walls", geo, wood, root)
+    geo = Geo()
+    geo.tri((-3.3, 3.2, -4.3), (0, 4.8, 4.3), (0, 4.8, -4.3))
+    geo.tri((-3.3, 3.2, -4.3), (-3.3, 3.2, 4.3), (0, 4.8, 4.3))
+    geo.tri((0, 4.8, -4.3), (0, 4.8, 4.3), (3.3, 3.2, 4.3))
+    geo.tri((0, 4.8, -4.3), (3.3, 3.2, 4.3), (3.3, 3.2, -4.3))
+    g.node("roof", geo, roof, root)
+    geo = Geo()
+    for x in [-4, 4]:
+        for z in [-2, 2]:
+            geo.capsule((x, 0, z), (x, 7, z), 0.2, 6)
+    geo.box((0, 6.5, 0), (8.4, 0.25, 4.8))
+    geo.box((0, 8.7, 0), (8.6, 0.2, 5))
+    g.node("Watchtower", geo, wood)
+    geo = Geo()
+    for i in range(25):
+        geo.box((0, 0, -12 + i), (3, 0.2, 0.9))
+    g.node("Bridge", geo, wood)
+    g.save("environment_props.glb")
+
+
 def weapons():
- g=GLB();metal=g.material('steel',(.22,.27,.26));wood=g.material('stock',(.43,.3,.18));cloth=g.material('medical',(.34,.54,.34))
- for name in ['Extractor','Rifle','Shotgun','Sniper','Grenade','Medkit','Wall','Ramp','Floor']:
-  geo=Geo();material=metal
-  if name=='Extractor':geo.capsule((0,0,-.25),(0,0,.6),.035);geo.box((0,-.06,.6),(.64,.12,.14))
-  elif name in ['Rifle','Shotgun','Sniper']:
-   geo.box((0,0,-.2),(.13,.15,.23));geo.box((0,-.02,0),(.15,.15,.3));geo.capsule((0,.06,.25),(0,.06,.92 if name=='Sniper' else .65),.025)
-   geo.box((0,-.15,.03),(.08,.16,.1));geo.box((0,-.10,.28),(.14,.1,.23))
-   if name=='Rifle':geo.box((0,-.22,.13),(.10,.22,.15))
-   if name=='Shotgun':geo.capsule((.05,.06,.25),(.05,.06,.65),.025)
-   if name=='Sniper':geo.capsule((0,.21,-.02),(0,.21,.3),.055)
-  elif name=='Grenade':geo.sphere((0,.04,0),(.10,.13,.10),8,5);geo.box((0,.16,0),(.04,.03,.12))
-  elif name=='Medkit':geo.box((0,0,0),(.3,.22,.25));material=cloth
-  elif name=='Wall':geo.box((0,0,0),(1,1,1));material=wood
-  elif name=='Floor':geo.box((0,0,0),(1,1,1));material=wood
-  elif name=='Ramp':
-   a,b,c,d,e,f=(-.5,0,-.5),(.5,0,-.5),(-.5,1,.5),(.5,1,.5),(-.5,0,.5),(.5,0,.5)
-   for v in [(a,c,b),(b,c,d),(a,e,c),(b,d,f),(c,e,f),(c,f,d),(a,b,f),(a,f,e)]:geo.tri(*v)
-   material=wood
-  g.node(name,geo,material)
- g.save('weapons_and_builds.glb')
+    g = GLB()
+    metal = g.material("steel", (0.22, 0.27, 0.26))
+    wood = g.material("stock", (0.43, 0.3, 0.18))
+    cloth = g.material("medical", (0.34, 0.54, 0.34))
+    for name in [
+        "Extractor",
+        "Rifle",
+        "Shotgun",
+        "Sniper",
+        "Grenade",
+        "Medkit",
+        "Wall",
+        "Ramp",
+        "Floor",
+    ]:
+        geo = Geo()
+        material = metal
+        if name == "Extractor":
+            geo.capsule((0, 0, -0.25), (0, 0, 0.6), 0.035)
+            geo.box((0, -0.06, 0.6), (0.64, 0.12, 0.14))
+        elif name in ["Rifle", "Shotgun", "Sniper"]:
+            geo.box((0, 0, -0.2), (0.13, 0.15, 0.23))
+            geo.box((0, -0.02, 0), (0.15, 0.15, 0.3))
+            geo.capsule(
+                (0, 0.06, 0.25), (0, 0.06, 0.92 if name == "Sniper" else 0.65), 0.025
+            )
+            geo.box((0, -0.15, 0.03), (0.08, 0.16, 0.1))
+            geo.box((0, -0.10, 0.28), (0.14, 0.1, 0.23))
+            if name == "Rifle":
+                geo.box((0, -0.22, 0.13), (0.10, 0.22, 0.15))
+            if name == "Shotgun":
+                geo.capsule((0.05, 0.06, 0.25), (0.05, 0.06, 0.65), 0.025)
+            if name == "Sniper":
+                geo.capsule((0, 0.21, -0.02), (0, 0.21, 0.3), 0.055)
+        elif name == "Grenade":
+            geo.sphere((0, 0.04, 0), (0.10, 0.13, 0.10), 8, 5)
+            geo.box((0, 0.16, 0), (0.04, 0.03, 0.12))
+        elif name == "Medkit":
+            geo.box((0, 0, 0), (0.3, 0.22, 0.25))
+            material = cloth
+        elif name == "Wall":
+            geo.box((0, 0, 0), (1, 1, 1))
+            material = wood
+        elif name == "Floor":
+            geo.box((0, 0, 0), (1, 1, 1))
+            material = wood
+        elif name == "Ramp":
+            a, b, c, d, e, f = (
+                (-0.5, 0, -0.5),
+                (0.5, 0, -0.5),
+                (-0.5, 1, 0.5),
+                (0.5, 1, 0.5),
+                (-0.5, 0, 0.5),
+                (0.5, 0, 0.5),
+            )
+            for v in [
+                (a, c, b),
+                (b, c, d),
+                (a, e, c),
+                (b, d, f),
+                (c, e, f),
+                (c, f, d),
+                (a, b, f),
+                (a, f, e),
+            ]:
+                geo.tri(*v)
+            material = wood
+        g.node(name, geo, material)
+    g.save("weapons_and_builds.glb")
+
+
 def benchmark():
- g=GLB();g.material('benchmark',(.3,.55,.3));geo=Geo()
- for i in range(2500):
-  x=(i%50)*.25-6.25;z=(i//50)*.25-6.25;y=math.sin(x)*.1
-  geo.tri((x,y,z),(x,y,z+.25),(x+.25,y,z));geo.tri((x+.25,y,z+.25),(x+.25,y,z),(x,y,z+.25))
- g.node('benchmark_5000',geo);g.save('benchmark_5000.glb')
+    g = GLB()
+    g.material("benchmark", (0.3, 0.55, 0.3))
+    geo = Geo()
+    for i in range(2500):
+        x = (i % 50) * 0.25 - 6.25
+        z = (i // 50) * 0.25 - 6.25
+        y = math.sin(x) * 0.1
+        geo.tri((x, y, z), (x, y, z + 0.25), (x + 0.25, y, z))
+        geo.tri((x + 0.25, y, z + 0.25), (x + 0.25, y, z), (x, y, z + 0.25))
+    g.node("benchmark_5000", geo)
+    g.save("benchmark_5000.glb")
+
+
 def check():
- files=list(OUT.glob('*.glb'));assert len(files)==5
- result={}
- for path in files:
-  data=path.read_bytes();magic,version,size=struct.unpack_from('<III',data);assert magic==0x46546c67 and version==2 and size==len(data)
-  js,typ=struct.unpack_from('<II',data,12);assert typ==0x4e4f534a;j=json.loads(data[20:20+js]);assert j['asset']['version']=='2.0'
-  off=20+js;bs,bt=struct.unpack_from('<II',data,off);assert bt==0x004e4942 and off+8+bs==size
-  for view in j['bufferViews']:assert view.get('byteOffset',0)+view['byteLength']<=bs
-  tris=sum(j['accessors'][p['indices']]['count']//3 for m in j['meshes'] for p in m['primitives']);assert tris>0
-  if path.name=='benchmark_5000.glb':assert tris==5000
-  if path.name=='character_rig.glb':assert {a['name'] for a in j['animations']}=={'Run','Jump','Glide'}
-  scene=trimesh.load(path,force='scene')
-  assert sum(len(mesh.faces) for mesh in scene.geometry.values())==tris
-  for mesh in scene.geometry.values():
-   assert np.isfinite(mesh.vertices).all() and np.isfinite(mesh.vertex_normals).all()
-   assert np.asarray(mesh.faces).max()<len(mesh.vertices)
-  result[path.name]={'bytes':size,'triangles_all_LODs':tris,'sha256':hashlib.sha256(data).hexdigest()}
- if '--check' not in sys.argv:(OUT/'manifest.json').write_text(json.dumps(result,indent=2)+'\n')
- else:
-  assert json.loads((OUT/'manifest.json').read_text())==result
- print(json.dumps(result,indent=2))
-if __name__=='__main__':
- OUT.mkdir(exist_ok=True,parents=True)
- if '--check' not in sys.argv:island();character();props();weapons();benchmark()
- check()
+    files = list(OUT.glob("*.glb"))
+    assert len(files) == 5
+    result = {}
+    for path in files:
+        data = path.read_bytes()
+        magic, version, size = struct.unpack_from("<III", data)
+        assert magic == 0x46546C67 and version == 2 and size == len(data)
+        js, typ = struct.unpack_from("<II", data, 12)
+        assert typ == 0x4E4F534A
+        j = json.loads(data[20 : 20 + js])
+        assert j["asset"]["version"] == "2.0"
+        off = 20 + js
+        bs, bt = struct.unpack_from("<II", data, off)
+        assert bt == 0x004E4942 and off + 8 + bs == size
+        for view in j["bufferViews"]:
+            assert view.get("byteOffset", 0) + view["byteLength"] <= bs
+        tris = sum(
+            j["accessors"][p["indices"]]["count"] // 3
+            for m in j["meshes"]
+            for p in m["primitives"]
+        )
+        assert tris > 0
+        if path.name == "benchmark_5000.glb":
+            assert tris == 5000
+        if path.name == "character_rig.glb":
+            assert {a["name"] for a in j["animations"]} == {"Run", "Jump", "Glide"}
+        scene = trimesh.load(path, force="scene")
+        assert sum(len(mesh.faces) for mesh in scene.geometry.values()) == tris
+        for mesh in scene.geometry.values():
+            assert (
+                np.isfinite(mesh.vertices).all()
+                and np.isfinite(mesh.vertex_normals).all()
+            )
+            assert np.asarray(mesh.faces).max() < len(mesh.vertices)
+        result[path.name] = {
+            "bytes": size,
+            "triangles_all_LODs": tris,
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    if "--check" not in sys.argv:
+        (OUT / "manifest.json").write_text(json.dumps(result, indent=2) + "\n")
+    else:
+        assert json.loads((OUT / "manifest.json").read_text()) == result
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True, parents=True)
+    if "--check" not in sys.argv:
+        island()
+        character()
+        props()
+        weapons()
+        benchmark()
+    check()

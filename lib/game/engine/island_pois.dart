@@ -4,6 +4,7 @@ import '../entities/entities.dart';
 import 'math3d.dart';
 import 'mesh.dart';
 import 'render_resources.dart';
+import 'terrain.dart';
 
 /// Small, deterministic POI recipes. Collision and visual geometry share bases.
 class IslandPois {
@@ -102,11 +103,12 @@ class IslandPois {
           size: const Vec3(8.6, .2, 5),
           kind: ObstacleKind.floor),
       Obstacle(
-          position: tower + const Vec3(0, 0, -10),
-          size: const Vec3(3, 6.75, 16),
+          position: Vec3(0, -Terrain.height(0, 10), 10),
+          size: Vec3(3, Terrain.height(0, 22) + 6.75, 24),
           kind: ObstacleKind.ramp),
       Obstacle(
-          position: tower + const Vec3(3, 6.75, 0),
+          position:
+              Vec3(3, Terrain.height(0, 22) + 6.75 - Terrain.height(3, 22), 22),
           size: const Vec3(2, 2.15, 4.8),
           kind: ObstacleKind.ramp),
     ]);
