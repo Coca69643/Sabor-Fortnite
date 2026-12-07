@@ -97,8 +97,9 @@ void main() {
       var index = bootIndex;
       for (var depth = 0; depth < 10; depth++) {
         final node = nodes[index] as Map<String, dynamic>;
-        if (node.containsKey('translation'))
+        if (node.containsKey('translation')) {
           y += (node['translation'][1] as num).toDouble();
+        }
         final parent = nodes.indexWhere((dynamic n) =>
             (n['children'] as List<dynamic>?)?.contains(index) ?? false);
         if (parent < 0) break;

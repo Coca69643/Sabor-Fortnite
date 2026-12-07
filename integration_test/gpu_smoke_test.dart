@@ -57,12 +57,14 @@ void main() {
     await app.main();
     await wait(tester, 4);
     final reports = <Object>[];
+    Future<void> Function()? disposeAudio;
     reports.add(await stats(tester));
     for (var run = 0; run < 2; run++) {
       await tester.tap(find.text('PRONTO!'));
       await wait(tester, 3);
       final scene = tester.widget<GpuScene>(find.byType(GpuScene));
       final game = scene.game!;
+      disposeAudio = game.audio?.dispose;
       // Keep this a rendering/drop test, not a bot survival lottery.
       for (final bot in game.world.bots) {
         bot.position = const Vec3(70, 0, 70);
@@ -107,6 +109,8 @@ void main() {
     };
     // ignore: avoid_print
     print('NATIVE-GLES-SMOKE ${jsonEncode(binding.reportData)}');
+    // Await async plugin disposal, not just the synchronous widget lifecycle.
+    await disposeAudio?.call();
     // Dispose lobby/audio before the test binding stops accepting frame work.
     await tester.pumpWidget(const SizedBox.shrink());
     await wait(tester, 2);
