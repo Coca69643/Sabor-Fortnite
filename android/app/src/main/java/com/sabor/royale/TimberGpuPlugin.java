@@ -71,6 +71,7 @@ public final class TimberGpuPlugin {
           status.put("id", session.entry.id());
           status.put("error", session.error);
           status.put("paused", session.paused);
+          status.put("activityPaused", activityPaused);
           list.add(status);
         }
         result.success(list);
@@ -93,6 +94,10 @@ public final class TimberGpuPlugin {
       }
       if (call.method.equals("pause")) {
         boolean paused = Boolean.TRUE.equals(call.argument("paused"));
+        android.util.Log.i(
+          "TIMBERFALL-GPU",
+          "Dart paused=" + paused + " activityPaused=" + activityPaused
+        );
         s.setPaused(paused || activityPaused);
         result.success(null);
         return;
@@ -130,6 +135,7 @@ public final class TimberGpuPlugin {
   }
 
   public void pause(boolean pause) {
+    android.util.Log.i("TIMBERFALL-GPU", "Activity paused=" + pause);
     activityPaused = pause;
     for (Session s : sessions.values()) s.setPaused(pause);
   }

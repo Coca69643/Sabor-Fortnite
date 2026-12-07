@@ -5,9 +5,9 @@
     "sha256": "69e4b7566645c909ea4f6ce55f5af0d05597a71175e77f12d393684a59051b82"
   },
   "character_rig.glb": {
-    "bytes": 227656,
+    "bytes": 227700,
     "triangles_all_LODs": 2060,
-    "sha256": "d0ff8b24eebb5a1bbf765aaf6ee92d01e1222c4f9b32fdcab6a33e6df00909a5"
+    "sha256": "66b1d987ecb6ad7616b480ace30ca361f9363e3ea447da038b2f8cd1f8c9caf8"
   },
   "environment_props.glb": {
     "bytes": 155268,

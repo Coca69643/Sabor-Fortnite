@@ -254,7 +254,11 @@ class _GpuSceneState extends State<GpuScene>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _suspended = state != AppLifecycleState.resumed;
+    // Inactive can still be visible (focus/IME/system overlays). Stop input in
+    // GameScreen, but keep producing the visible texture until actually hidden.
+    _suspended = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached;
     if (_texture != null) {
       unawaited(_channel
           .invokeMethod<void>('pause', {'id': _texture, 'paused': _suspended}));

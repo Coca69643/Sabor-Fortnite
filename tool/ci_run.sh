@@ -6,6 +6,15 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
+if [ "$status" -eq 0 ]; then
+  python3 - "$log" <<'PYOK'
+from pathlib import Path
+import sys
+text=Path(sys.argv[1]).read_text(errors='replace')[-1600:]
+text=text.replace('%','%25').replace('\r','%0D').replace('\n','%0A')
+print('::notice title=Verified command output::'+text)
+PYOK
+fi
 if [ "$status" -ne 0 ]; then
   python3 - "$log" <<'PY'
 from pathlib import Path

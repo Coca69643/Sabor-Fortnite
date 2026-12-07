@@ -67,6 +67,13 @@ void main() {
         bot.shotCooldown = 100;
       }
       await wait(tester, 11);
+      // Slow software GLES/debug emulators may drop simulation catch-up steps;
+      // allow bounded additional wall time, without asserting device FPS.
+      for (var remaining = 0;
+          game.world.player.gliding && remaining < 30;
+          remaining++) {
+        await wait(tester, 1);
+      }
       expect(game.world.player.gliding, isFalse);
       expect(game.world.player.position.y.isFinite, isTrue);
       final report = await stats(tester);

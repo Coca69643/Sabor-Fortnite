@@ -420,8 +420,8 @@ def character():
     # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
     # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.
     for label, shoulder, elbow, hand in [
-        ("right", (0.31, 0.29, 0.01), (0.36, -0.01, 0.15), (0.12, 0.08, 0.3)),
-        ("left", (-0.31, 0.29, 0.01), (-0.27, 0.0, 0.31), (0.10, 0.10, 0.58)),
+        ("right", (0.31, 0.29, 0.01), (0.36, -0.16, 0.15), (0.12, -0.02, 0.3)),
+        ("left", (-0.31, 0.29, 0.01), (-0.27, -0.09, 0.40), (0.10, -0.025, 0.64)),
     ]:
         arm = g.node(label + "_upper_arm", parent=chest, pos=shoulder)
         geo = Geo()

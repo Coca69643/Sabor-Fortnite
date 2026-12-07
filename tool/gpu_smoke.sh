@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 mkdir -p artifacts
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell input keyevent KEYCODE_MENU
 adb logcat -c
 bash tool/ci_run.sh flutter test integration_test/gpu_smoke_test.dart -d emulator-5554 2>&1 | tee artifacts/ANDROID-GLES-SMOKE.txt
 status=${PIPESTATUS[0]}

@@ -84,6 +84,31 @@ void main() {
           'Floor'
         ]));
   });
+  test('both forearms stay below rifle receiver in shared chest coordinates',
+      () {
+    final rig = glbJson('character_rig');
+    final nodes = rig['nodes'] as List<dynamic>;
+    for (final side in ['left', 'right']) {
+      final shoulder =
+          nodes.firstWhere((dynamic n) => n['name'] == '${side}_upper_arm')
+              as Map<String, dynamic>;
+      final elbow =
+          nodes.firstWhere((dynamic n) => n['name'] == '${side}_elbow')
+              as Map<String, dynamic>;
+      final fore =
+          nodes.firstWhere((dynamic n) => n['name'] == '${side}_fore_mesh')
+              as Map<String, dynamic>;
+      final attributes =
+          rig['meshes'][fore['mesh']]['primitives'][0]['attributes'];
+      final accessor =
+          rig['accessors'][attributes['POSITION']] as Map<String, dynamic>;
+      final ymax = (shoulder['translation'][1] as num).toDouble() +
+          (elbow['translation'][1] as num).toDouble() +
+          (accessor['max'][1] as num).toDouble();
+      expect(ymax, lessThan(.06),
+          reason: 'Receiver bottom is socket .08 + mesh -.02');
+    }
+  });
   test(
       'fine GPU terrain vertices equal canonical physics including initial drop',
       () {
