@@ -54,7 +54,9 @@ final class TimberRenderer {
     private final String[] weaponNames = {"Extractor", "Rifle", "Shotgun", "Sniper", "Medkit"};
     private volatile long frames;
     private long lastLog, totalDrawNs, lastResize;
-    private volatile int drawCalls, triangles;
+    private volatile int drawCalls, triangles, nonSkySamples;
+    private final ByteBuffer pixel=ByteBuffer.allocateDirect(4);
+    private volatile long pixelChecksum;
     private float eyeX, eyeY, eyeZ, time;
 
     TimberRenderer(Context context, SurfaceTexture texture, boolean lobby, boolean benchmark) {
@@ -155,6 +157,18 @@ final class TimberRenderer {
             int offset=24;
             for(int i=0;i<(int)state[9];i++,offset+=16) drawActor(offset,i==0);
             if(!lobby) drawObjects(offset);
+        }
+        if(frames==0||frames%120==0){
+            // Sparse readback for diagnostics only, never used to render. Proves
+            // triangles affected pixels instead of trusting submission counters.
+            long checksum=0;int changed=0;
+            for(int py=1;py<=5;py++)for(int px=1;px<=5;px++){
+                pixel.position(0);glReadPixels(width*px/6,height*py/6,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+                int r=pixel.get(0)&255,g=pixel.get(1)&255,b=pixel.get(2)&255;
+                checksum=checksum*31+r*65536+g*256+b;
+                if(Math.abs(r-148)+Math.abs(g-181)+Math.abs(b-181)>12)changed++;
+            }
+            nonSkySamples=changed;pixelChecksum=checksum;
         }
         if(!EGL14.eglSwapBuffers(display,eglSurface)) throw new IllegalStateException("EGL swap failed: "+EGL14.eglGetError());
         frames++;totalDrawNs+=System.nanoTime()-start;
@@ -381,6 +395,7 @@ final class TimberRenderer {
         Map<String,Object> stats=new HashMap<>();
         stats.put("frames",frames);stats.put("triangles",triangles);stats.put("drawCalls",drawCalls);
         stats.put("width",width);stats.put("height",height);stats.put("quality",quality);
+        stats.put("nonSkySamples",nonSkySamples);stats.put("pixelChecksum",pixelChecksum);
         stats.put("lobby",lobby);stats.put("benchmark",benchmark);
         stats.put("cpuSubmissionMeanMs",frames>0?totalDrawNs/1e6/frames:0);
         return stats;

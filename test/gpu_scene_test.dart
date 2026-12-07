@@ -82,7 +82,7 @@ void main() {
           [g['meshes'][n['mesh']]['primitives'][0]['attributes']['POSITION']];
       final int offset =
           base + (g['bufferViews'][a['bufferView']]['byteOffset'] as int);
-      for (var i = 0; i < a['count']; i++) {
+      for (var i = 0; i < (a['count'] as int); i++) {
         final x = b.getFloat32(offset + i * 12, Endian.little);
         final y = b.getFloat32(offset + i * 12 + 4, Endian.little);
         final z = b.getFloat32(offset + i * 12 + 8, Endian.little);

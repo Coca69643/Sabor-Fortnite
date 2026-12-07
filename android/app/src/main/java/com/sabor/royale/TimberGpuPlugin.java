@@ -19,7 +19,7 @@ public final class TimberGpuPlugin {
     private final MethodChannel channel;
     private final Handler main = new Handler(android.os.Looper.getMainLooper());
     private final Map<Long, Session> sessions = new HashMap<>();
-    private boolean activityPaused;
+    private volatile boolean activityPaused;
 
     public TimberGpuPlugin(Context context, FlutterEngine engine) {
         this.context = context;

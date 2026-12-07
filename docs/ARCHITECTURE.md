@@ -1,100 +1,74 @@
-# TIMBERFALL 2.0 — arquitetura Android
+# TIMBERFALL 2.1 — arquitetura Android
 
-## Dados e renderer
+## Renderer nativo de verdade
 
-Recipes de geometria (`Meshes`, POIs) alocam durante setup/eventos de mundo.
-`MeshBuffer.compile` triangula, congela UVs, calcula normais e iluminação/AO,
-remove degenerados e grava SoA tipado. Dados estáticos não são recalculados em
-paint. Novas construções são compiladas no listener de eventos do controller.
+`GameScreen`/`LobbyCharacter` contêm `GpuScene`, não `WorldRenderer`/CustomPaint 3D.
+Flutter desenha UI/HUD/feedback 2D sobre uma `Texture` produzida por EGL/OpenGL ES.
+`TimberGpuPlugin.java` registra `timberfall/gpu`, cria SurfaceTexture e HandlerThread;
+`TimberRenderer.java` lê GLB 2.0 local, cria VBO/IBO/texturas e shaders GLSL, usa
+projeção matricial, clipping/depth/backface na GPU e mantém arrays de pose/frustum.
+Não há ordenação de triângulos/projeção Dart no caminho de jogo nem no lobby.
 
-`WorldRenderer` possui arenas `FrameBuffers`, `UploadPage`, jobs fixos, chunks,
-modelos anatômicos e dígitos de dano. Em paint, percorre índices sem criar listas
-de faces, Offsets por vértice ou comparadores/lambdas de sort. Frustum/esfera e
-distância escolhem os objetos/LOD antes de gerar pose/projetar; normais descartam
-backfaces antes do near clipping. Clipping interpola UVs em scratch persistente.
-Sort usa índices Uint16List e profundidade Float32List, não objetos triângulo.
+Protocolo de estado em `GpuScenePacket`: Float32List fixo 16.384 posições, cabeçalho
+24; atores 16 floats, obstáculos 12, loot/partícula/rastro seis cada. Caps: 9 atores,
+384 obstáculos (incluindo debris/preview), 96 loot, 64 partículas, 96 rastros. Header
+2107 identifica formato. Native valida tamanho, contagens e valores finitos antes
+de consumir. Um pacote em voo a 30 Hz, feedback de erro por MethodChannel. Não é
+FFI allocation-free: cópias do codec são limitadas mas reais.
 
-Todo terreno primeiro, água depois, entidades completas ordenadas por referência,
-feedback/HUD por último. A ordenação local de faces não mistura solo e atores.
-`RenderLayers` segue como contrato de referência/teste; o hot path implementa
-passes explicitamente em jobs persistentes. Rasterização usa `Vertices.raw` com
-páginas de 32/256 triângulos e drawVertices; slots excedentes degenerados.
+GLBs gerados por `tool/generate_models.py`, validados por NumPy/trimesh/struct,
+manifestados por SHA-256. `island_world`: 64×3 LODs e atlas UV; `character_rig`:
+hierarquia nomeada + clips Run/Jump/Glide; `environment_props`: árvores/rochas,
+casas/torre/baú/pad/fenda; `weapons_and_builds`: ferramentas/armas/builds separados.
+Runtime usa hierarquia e poses paramétricas equivalentes, não AnimationMixer.
+Paredes/portas/rampas/casas são desenhadas a partir dos mesmos colliders que a
+física usa, com instâncias dos modelos básicos; não duplica a casa-template visual.
 
-Flutter exige um Vertices imutável por envio. Portanto não há zero-allocation
-global, z-buffer, perspective-correct UV ou GPU skinning. Contadores e limitações
-completas: [PERFORMANCE.md](PERFORMANCE.md). Não inferir FPS mobile do CI.
+Arma e mãos estão em coordenadas medidas do peito, compartilham recoil; joelhos e
+coxas usam gait e yaw independente. Canopy visível só ao planar. Presets mudam
+framebuffer, alcance, cadência e LOD. Falha GLES apresenta erro, nunca volta ao
+renderer CPU silenciosamente. Lifecycle/dispose cuidam de ticker/callbacks,
+VBO/IBO/textura/programa/EGL/Surface/thread; display EGL compartilhado é ref-counted.
 
-## Terreno e física
+`renderer.dart`, `frame_buffers.dart`, `buffered_actor.dart`, `terrain_chunks.dart`
+e helpers Canvas antigos continuam apenas para regressão/ferramentas históricas.
+Testes desses arquivos não são evidência da GPU atual. `previewMesh` é getter
+legado sob demanda; o caminho nativo envia apenas transform da peça preview.
 
-`Terrain` pré-amostra heightmap em Float64List 65×65 (3 m, extensão ±96 m).
-`height(x,z)` usa interpolação baricêntrica nos mesmos dois triângulos por célula.
-Superfície contínua, colinas/vale/platô/lagoa e costa descendente para oceano.
-`GameWorld.terrainHeight` delega exclusivamente a esse sampler. Props/baús/bots
-são posicionados no sampler; movimento/gravity/floorAt e preview usam-no também.
+## Física e jogabilidade
 
-`TerrainChunks`: 64 chunks de 24 m com LOD 3/6/12 m pré-compilado. Vizinhos têm
-vértices de borda idênticos no mesmo LOD; skirts fecham a transição entre LODs.
-Nas proximidades, todos presets usam a malha canônica; LOD distante aproxima o
-visual sem alterar física. Vertex lighting, sky-wrap e AO estáticos; biomas
-misturados em atlas UV original de mundo, sem custo de splat dinâmico por pixel.
+`Terrain` mantém lattice canônico 65²/3 m; height é interpolação baricêntrica,
+igual aos vértices GLB finos. Colinas/vale/platô/lagoa/costa. Props/bots/loot/builds
+usam esse piso. LOD distante aproxima visual sem alterar colisões.
 
-Rampas usam plano inclinado na locomoção e cinco semiespaços no raycast. Ray-box
-usa scalars por eixo, sem listas/vetores por interseção. Amostragem de terreno
-nos raios usa coordenadas escalares, não instancia um Vec3 para cada amostra.
-Construção em grade 4 m/90°, custo 20/peça, 48 peças, HP por material, extração
-finita e prevenção de duplicação por desmontar construções próprias.
+Controller em passos fixos 1/60, até cinco por update; excedente contado/descartado.
+HFSM separa locomoção e ação; bots têm FSM própria. HUD notifica separado. GPU
+precisa estar pronta antes do ticker iniciar simulação da queda. Simulação pode
+rodar 60 Hz com rendering30 no preset Baixo; estado interpola a câmera na simulação,
+mas não faz interpolação de snapshots no renderer nativo (limitação de suavidade).
 
-## Atores e FSM
+Cinco slots: extrator finito madeira/pedra/metal; rifle automático/bloom; escopeta
+seis pellets varridos com falloff/recarga por cartucho; sniper cinco tiros próprios,
+90 dano base, cooldown1.35s e focalScale2.82 contra baseline.94 = **3× real**; kit
++40 vida/+25 shield/2.5s cancelável. Pools partículas/projéteis/rastros/debris fixos.
 
-`BufferedActor` compila primitivas arredondadas para cabeça/capacete/visor,
-colete/mochila, braços/antebraços/palmas, coxas/joelhos/canelas/botas e modelos
-separados das armas. O suporte esquerdo alcança o fore-end, direita possui arma.
-18 pivôs parentais, matrizes Float64List e MeshBuffer persistentes por LOD.
-Atualização numérica, alinhamento das solas ao piso físico; sem reconstruir
-RigNode/Meshes.actor/listas por frame. Os recipes antigos continuam disponíveis
-para testes e ferramentas; jogo e lobby usam o renderer novo.
+Builds grade4m/90°, terreno/rampas/pisos sustentam o Y. Destruir apoio executa busca
+de suporte ancorada ao terreno/estáticos, propaga para cima; ciclos flutuantes não
+se auto-sustentam. Sem suporte: remove colisão, anima queda em pool48 até impacto
+ou1.5s, sem dar recursos. É modelo simplificado de suporte AABB, não solver físico.
 
-`PlayerFsm` separa locomotion (grounded/locomotion/sprinting/airborne/gliding/death)
-e ação (none/ADS/combat/build/reload), com estado legado para blends de animação.
-Eliminação é terminal. Bots usam FSM de patrulha/loot/baú/investigação/combate/
-strafe/cobertura/fuga/cura/evacuação da tempestade; sinais escalares no hot path.
-FSM não importa widgets nem precisa de setState para cada transição.
+Pads (-12,4)/(12,-6) relançam com velocidade24 e abrem canopy; gravidade reduz
+subida antes de descer4.8m/s. Fenda no topo da torre manda de volta a42m, com
+cooldown e reset de câmera. Loot/HUD/persistência/progressão/áudio mantidos.
 
-Controller acumula delta externo e roda passos de 1/60 s, máximo cinco por frame.
-Descarta atraso excedente para evitar espiral após travamentos/retomada. Testes
-verificam mesma simulação com entradas 30/60/120 Hz. Isso não é lockstep de rede.
-Notifica render uma vez por update externo; HUD tem ValueNotifier independente.
+## Android, validação e limites
 
-Rifle hitscan/bloom, seis pellets varridos, recarga por cartucho, kit temporizado,
-drop com planador, hitmarker/dano/feed e pós-partida continuam. Pools de VFX,
-projéteis e rastros são fixos, slots reciclados, saturação descarta efeitos.
-Persistência shared_preferences mantém identificadores internos da 1.5/1.4.
+com.sabor.royale /2.1.0/code7, mesma chave pública de desenvolvimento e signing debug.
+Flutter3.27.4, sem alteração em ios/. Não usa flags de engine não suportadas nem
+upgrades silenciosos. A implementação usa **EGL/GLES direto, não wrapper three_js**;
+razões e limitações em [PERFORMANCE.md](PERFORMANCE.md).
 
-## Qualidade, lifecycle, assets
-
-`QualityScaler` recebe FrameTiming do SchedulerBinding; média móvel/histerese
-ajustam a penalidade transitória do preset, alcance/LOD e complexidade. Não muda
-o preset salvo nem framebuffer nativo. Callbacks/ticker/renderer liberados em
-dispose; pausa limpa input e reseta acumulador. sensorLandscape/immersiveSticky.
-
-`RenderResources` carrega oito imagens, três FragmentPrograms e ImageShaders uma
-vez por tela, reutiliza nas partidas. Uniforms escalares atualizados sem criar
-listas por frame. Water/sky/storm têm fallback quando driver falha. Sem IO em
-paint. AudioManager usa WAVs locais/pools audioplayers, volume/mute/pausa segura.
-
-Geradores determinísticos Python/Pillow + stdlib, SHA-256 e CRC/WAV checks, sem
-modelos GLB/OBJ nem rede em runtime. Atlas de biomas é gerado offline; não
-confundir essa técnica com splatting dinâmico por shader.
-
-## Android e validação
-
-com.sabor.royale, 2.0.0+6, signingConfigs.debug com mesmo keystore público de
-desenvolvimento; inseguro para produção. `ios/` preservado sem comandos iOS.
-CI Ubuntu/Flutter3.27.4/Dart3.6.2/JDK17: valida assets/certificado/format/analyze/
-testes e comando exato flutter build apk --release. Package confere caminho
-build/app/outputs/flutter-apk/app-release.apk, ID/versões/certificado e compara
-com APK 1.5 quando disponível. PR continua aberto, sem merge automático.
-
-Regressões de buffers/culling/pools/HFSM/tempo fixo/qualidade/chunks/solas somadas
-às anteriores de gameplay/câmera/panturrilhas/UI/shared_preferences. Microbenchmark
-de projeção no host não mede FPS, raster, pausas GC ou aquecimento em Android.
+CI executa modelos/hashes, format, analyze, testes, **flutter build apk --release**,
+metadados/certificado e smoke Android em emulador. Esse teste nativo verifica os
+caminhos de shader/GLB/lifecycle que testes Flutter host não conseguem executar.
+Ainda não substitui logs/reteste do telefone afetado nem prova FPS/GC/termal.

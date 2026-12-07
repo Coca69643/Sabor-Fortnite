@@ -27,6 +27,8 @@ void main() {
     expect(result['error'], isNull);
     expect(result['frames'], greaterThan(1));
     expect(result['triangles'], greaterThan(100));
+    expect(result['nonSkySamples'], greaterThan(0),
+        reason: 'GPU framebuffer must not be just clear color');
     return result;
   }
 

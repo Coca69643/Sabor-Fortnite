@@ -38,14 +38,14 @@ jobs:
           test "$(sha256sum /tmp/zerivolt-dev.der | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
       - run: python3 -m pip install -r tool/model-requirements.txt
       - run: python3 tool/generate_models.py --check
-      - run: ls -lh assets/models/*.glb
+      - run: mkdir -p artifacts && ls -lh assets/models/*.glb | tee artifacts/GLB-FILES.txt
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib test
-      - run: bash tool/ci_run.sh flutter analyze
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test
+      - run: bash tool/ci_run.sh flutter analyze | tee artifacts/FLUTTER-ANALYZE.txt
       - run: bash tool/ci_run.sh flutter test
       - run: echo "::notice title=Android regression suite::flutter analyze and the complete regression suite passed."
       - name: Build installable prototype (development signing)
-        run: bash tool/ci_run.sh bash tool/build_android_release.sh
+        run: bash tool/ci_run.sh bash tool/build_android_release.sh | tee artifacts/FLUTTER-BUILD.txt
       - name: Package APK and checksum
         run: bash tool/ci_run.sh bash tool/package_android.sh
       - name: Compare previous v1.5 certificate when artifact is still available
