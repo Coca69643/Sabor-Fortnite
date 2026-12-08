@@ -458,6 +458,8 @@ final class TimberRenderer {
     drawNamed(props, "Water", model, false, 1, 1, 1);
     Matrix.setIdentityM(model, 0);
     drawNamed(island, "Roads", model, false, 1, 1, 1);
+    transform(model, -85, .82f, -40, 0, 64, .04f, 14);
+    drawNamed(props, "Water", model, false, 1, 1, 1);
     transform(model, 32, .38f, -24, 0, 22, .04f, 26);
     drawNamed(props, "Water", model, false, 1, 1, 1);
     for (int house = 0; house < 2; house++) {

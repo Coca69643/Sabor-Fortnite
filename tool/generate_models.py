@@ -439,6 +439,8 @@ def island():
                     # Connect to the physical bridge deck rather than diving into the river.
                     rise = smooth(-56, -52, z) * (1 - smooth(-28, -24, z))
                     road_y = max(road_y, 3 + 1.2 * rise)
+                if abs(x + 85) <= 2.6 and -24 <= z <= -20:
+                    road_y = max(road_y, 2.2 + (-20 - z) / 4 * 0.8)
                 points.append((x, road_y + 0.06, z))
             roads.tri(points[0], points[2], points[1])
             roads.tri(points[3], points[1], points[2])

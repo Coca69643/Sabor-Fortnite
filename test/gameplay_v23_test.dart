@@ -206,4 +206,20 @@ void main() {
     }
     expect(bot.position.x, lessThan(before - 3));
   });
+  test(
+      'forest bridge connects both river banks through continuous physical ramps',
+      () {
+    final world = GameWorld();
+    final p = world.player;
+    p.position = Vec3(-85, Terrain.height(-85, -19), -19);
+    var highest = p.position.y;
+    for (var i = 0; i < 510; i++) {
+      world.move(p, const Vec3(0, 0, -.08));
+      CharacterController.vertical(world, p, 1 / 60);
+      highest = math.max(highest, p.position.y);
+    }
+    expect(p.position.z, lessThan(-58));
+    expect(highest, closeTo(4.2, .05));
+    expect(p.grounded, isTrue);
+  });
 }

@@ -118,7 +118,7 @@ abstract final class WorldRegions {
     for (var i = 0; i < 70; i++) {
       final c = forest +
           Vec3(random.nextDouble() * 56 - 28, 0, random.nextDouble() * 56 - 28);
-      if (c.x.abs() < 3 || (c.z - forest.z).abs() < 4) {
+      if ((c.x - forest.x).abs() < 4 || (c.z - forest.z).abs() < 4) {
         continue;
       }
       piece(
@@ -140,6 +140,8 @@ abstract final class WorldRegions {
           kind: ObstacleKind.ramp, yaw: side < 0 ? 0 : math.pi);
       piece(bridgePoint(side * 2.5, 4.2, 0), const Vec3(.2, 1, 24), visual: 8);
     }
+    piece(bridgePoint(0, 2.2, 18), const Vec3(5, .8, 4),
+        kind: ObstacleKind.ramp, yaw: math.pi);
     chest(forest + const Vec3(0, 0, 8));
   }
 }
