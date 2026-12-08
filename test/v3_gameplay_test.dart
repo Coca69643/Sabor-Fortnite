@@ -118,7 +118,7 @@ void main() {
     final center = IslandPois.village + const Vec3(-6, 0, 0);
     var y = 0.0;
     for (var z = -9.95; z <= 0; z += .1) {
-      final p = center + Vec3(0, y, z);
+      final p = center + Vec3(2.2, y, z);
       y = game.world.floorAt(p, y);
     }
     expect(y, closeTo(3.4 + GameWorld.terrainHeight(center.x, center.z), .02));
@@ -164,7 +164,7 @@ void main() {
   });
   test('solar roof is accessible through actual movement without jumping', () {
     final center = IslandPois.village + const Vec3(-6, 0, 0);
-    game.world.player.position = center + const Vec3(0, 0, -10.5);
+    game.world.player.position = center + const Vec3(2.2, 0, -10.5);
     game.movement = const Offset(0, -1);
     tick(1.3);
     expect(game.world.player.position.z, greaterThan(center.z - 2));

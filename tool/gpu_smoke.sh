@@ -22,6 +22,20 @@ selected='\n'.join(x for x in lines if 'TIMBERFALL-GPU' in x or 'FATAL EXCEPTION
 selected=selected.replace('%','%25').replace('\n','%0A').replace('\r','%0D')
 print('::notice title=Native GLES log::'+selected)
 PYCODE
+# Tiny review thumbnails are also surfaced through Checks when artifact CDN is
+# unreachable from editing sandbox. Originals remain in the evidence artifact.
+python3 - <<'PYIMAGE'
+try:
+ from PIL import Image
+ import base64,io
+ from pathlib import Path
+ for file in sorted(Path('artifacts').glob('SCREEN-*.png')):
+  image=Image.open(file).convert('RGB');image.thumbnail((400,220))
+  out=io.BytesIO();image.save(out,format='JPEG',quality=65)
+  print('::notice title='+file.stem+'::'+base64.b64encode(out.getvalue()).decode())
+except ImportError:
+ print('Pillow unavailable; original screenshots remain in artifact.')
+PYIMAGE
 adb shell dumpsys meminfo com.sabor.royale > artifacts/ANDROID-MEMINFO.txt
 adb exec-out screencap -p > artifacts/ANDROID-SMOKE.png
 exit "$status"

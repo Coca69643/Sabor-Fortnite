@@ -190,7 +190,7 @@ class _GpuSceneState extends State<GpuScene>
               widget.game!.quality.level(widget.game!.settings.quality) == 2
           ? 30
           : 60;
-      if (t - _last < 1 / rate ||
+      if (t - _last < 1 / rate - .001 ||
           _busy ||
           _suspended ||
           _texture == null ||

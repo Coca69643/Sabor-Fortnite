@@ -34,8 +34,9 @@ class CombatFeedback extends CustomPainter {
       if (anchor.z < .2) continue;
       var x = size.width * .5 + anchor.x * focal / anchor.z - 10;
       final y = size.height * .5 - anchor.y * focal / anchor.z;
-      if (x < 0 || x > size.width - 30 || y < 0 || y > size.height - 20)
+      if (x < 0 || x > size.width - 30 || y < 0 || y > size.height - 20) {
         continue;
+      }
       var started = false;
       for (final divisor in const [100, 10, 1]) {
         final digit = amount ~/ divisor;

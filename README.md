@@ -1,4 +1,6 @@
-# TIMBERFALL — Android 2.1.0+7
+# TIMBERFALL — Android 2.2.0+8
+
+Novidades2.2: [lobby integrado, iluminação tropical, arquitetura e HUD touch](docs/V2.2-ANDROID.md).
 
 Terceira pessoa, planador, combate/loot/construção e ilha diurna.
 **Renderer 3D nativo EGL/OpenGL ES**, sobreposto por HUD Flutter. Jogo e lobby
@@ -25,7 +27,7 @@ não executam mais projeção/sort de triângulos Dart nem `Canvas.drawVertices`
   e **ADS com projeção 3× real**; kit+40vida/+25proteção/2.5s cancelável.
 - Pads relançam/abrem canopy; fenda no topo da torre teleporta ao céu. Grade4m
   acompanha o terreno; destruir apoio faz peças sem sustentação caírem, sem loot grátis.
-- Pools limitados; pacote de estado Float32List64KiB, um em voo até30Hz. Geometria
+- Pools limitados; pacote de estado Float32List64KiB, um em voo até60Hz (Baixo30). Geometria
   não atravessa MethodChannel por frame. Codec/simulação ainda alocam — não é zeroGC.
 - Baixo/Médio/Alto alteram backing texture (até960×540/1280×720/1600×900), alcance,
   LOD e cadência (Baixo~30Hz). Autoqualidade por Flutter FrameTiming com histerese;
@@ -62,12 +64,12 @@ flutter build apk --release
 ```
 
 Saída: **build/app/outputs/flutter-apk/app-release.apk**.
-Actions publica `timberfall-v2.1.0-android`: APK, checksum, assinatura, metadados,
+Actions publica `timberfall-v2.2.0-android`: APK, checksum, assinatura, metadados,
 saídas analyze/build/GLBs e benchmark host. `android-gles-smoke-evidence` contém
 teste nativo no emulador, stdout/logcat/meminfo/screenshot. Lockfile como artefato.
 SDK Android/Flutter não está instalado no sandbox; comandos Flutter executam em CI.
 
-**com.sabor.royale / versionName2.1.0 / versionCode7**, mesma chave fixa
+**com.sabor.royale / versionName2.2.0 / versionCode8**, mesma chave fixa
 CN=ZERIVOLT Public Development, `signingConfig signingConfigs.debug` no release.
 Sem mudança de chaves do perfil. Instalar por cima com `adb install -r` (não limpar
 dados/desinstalar). CI verifica assinatura/ID/versão; upgrade físico ainda precisa

@@ -373,14 +373,32 @@ def island():
                 skirt = Geo()
                 for edge in range(4):
                     for t in range(0, 24, step):
-                        ends = [((x0+t,z0),(x0+t+step,z0)),
-                                ((x0+24,z0+t),(x0+24,z0+t+step)),
-                                ((x0+24-t,z0+24),(x0+24-t-step,z0+24)),
-                                ((x0,z0+24-t),(x0,z0+24-t-step))][edge]
-                        a,b=[(x,height(x,z),z) for x,z in ends]
-                        c=(b[0],b[1]-2.0,b[2]);d=(a[0],a[1]-2.0,a[2])
-                        uv=[((v[0]+96)/192,(v[2]+96)/192) for v in [a,b,c,d]]
-                        skirt.tri(a,b,c,uv[:3]);skirt.tri(a,c,d,[uv[0],uv[2],uv[3]])
+                        ends = [
+                            ((x0 + t, z0), (x0 + t + step, z0)),
+                            ((x0 + 24, z0 + t), (x0 + 24, z0 + t + step)),
+                            ((x0 + 24 - t, z0 + 24), (x0 + 24 - t - step, z0 + 24)),
+                            ((x0, z0 + 24 - t), (x0, z0 + 24 - t - step)),
+                        ][edge]
+                        a, b = [(x, height(x, z), z) for x, z in ends]
+                        c = (b[0], b[1] - 4.0, b[2])
+                        d = (a[0], a[1] - 4.0, a[2])
+                        uv = [
+                            ((v[0] + 96) / 192, (v[2] + 96) / 192) for v in [a, b, c, d]
+                        ]
+                        ns = [
+                            norm(
+                                (
+                                    -(height(v[0] + 3, v[2]) - height(v[0] - 3, v[2]))
+                                    / 6,
+                                    1,
+                                    -(height(v[0], v[2] + 3) - height(v[0], v[2] - 3))
+                                    / 6,
+                                )
+                            )
+                            for v in [a, b, c, d]
+                        ]
+                        skirt.tri(a, b, c, uv[:3], ns[:3])
+                        skirt.tri(a, c, d, [uv[0], uv[2], uv[3]], [ns[0], ns[2], ns[3]])
                 g.node(f"seam_{ix}_{iz}_lod{lod}", skirt, mat, root)
     g.save("island_world.glb")
 
@@ -486,6 +504,7 @@ def character():
 def props():
     g = GLB()
     wood = g.material("wood", (0.43, 0.28, 0.15))
+    plaster = g.material("plaster", (0.91, 0.85, 0.67))
     green = g.material("foliage", (0.22, 0.4, 0.14))
     stone = g.material("stone", (0.47, 0.46, 0.4))
     roof = g.material("roof", (0.78, 0.22, 0.13))
@@ -499,8 +518,8 @@ def props():
         for p, r in [
             ((0, 4.5, 0), (2.1, 1.5, 1.9)),
             ((0.5, 5.9, 0.2), (1.9, 1.65, 1.85)),
-            ((1.1, 4.7, -.5), (1.65, 1.4, 1.55)),
-            ((-.5, 5.8, -.7), (1.7, 1.5, 1.7)),
+            ((1.1, 4.7, -0.5), (1.65, 1.4, 1.55)),
+            ((-0.5, 5.8, -0.7), (1.7, 1.5, 1.7)),
             ((-0.8, 5.0, 0.4), (1.5, 1.25, 1.6)),
         ]:
             geo.sphere(p, r, 6 if low else 9, 3 if low else 5)
@@ -511,12 +530,13 @@ def props():
     geo = Geo()
     geo.box((0, 0, 0), (1, 0.55, 0.75))
     geo.sphere((0, 0.55, 0), (0.5, 0.22, 0.37), 8, 3)
-    chest=g.node("Chest")
-    g.node("golden_lid",geo,gold,chest)
-    bands=Geo()
-    for x in [-.34,.34]: bands.box((x,0,0),(.055,.65,.79))
-    bands.box((0,.22,.405),(.18,.19,.06))
-    g.node("chest_bands",bands,g.material("chest_trim",(.24,.36,.42)),chest)
+    chest = g.node("Chest")
+    g.node("golden_lid", geo, gold, chest)
+    bands = Geo()
+    for x in [-0.34, 0.34]:
+        bands.box((x, 0, 0), (0.055, 0.65, 0.79))
+    bands.box((0, 0.22, 0.405), (0.18, 0.19, 0.06))
+    g.node("chest_bands", bands, g.material("chest_trim", (0.24, 0.36, 0.42)), chest)
     geo = Geo()
     geo.box((0, 0, 0), (1.5, 0.15, 1.5))
     geo.sphere((0, 0.18, 0), (0.6, 0.15, 0.6), 10, 3)
@@ -527,12 +547,16 @@ def props():
     # Templates for explorable architecture: separate walls leave a real doorway.
     root = g.node("House")
     geo = Geo()
-    geo.box((-3, 0, 0), (0.3, 3.2, 8))
-    geo.box((3, 0, 0), (0.3, 3.2, 8))
-    geo.box((0, 0, 4), (6, 3.2, 0.3))
-    geo.box((-2, 0, -4), (2, 3.2, 0.3))
-    geo.box((2, 0, -4), (2, 3.2, 0.3))
-    g.node("walls", geo, wood, root)
+    for x in [-3, 3]:
+        geo.box((x, 0, 0), (0.4, 1, 8))
+        geo.box((x, 2.3, 0), (0.4, 0.9, 8))
+        for z in [-2.4, 2.4]:
+            geo.box((x, 1, z), (0.4, 1.3, 3.2))
+    geo.box((0, 0, 4), (6, 3.2, 0.4))
+    for x in [-1.9, 1.9]:
+        geo.box((x, 0, -4), (2.2, 3.2, 0.4))
+    geo.box((0, 2.3, -4), (1.6, 0.9, 0.4))
+    g.node("walls", geo, plaster, root)
     geo = Geo()
     geo.tri((-3.3, 3.2, -4.3), (0, 4.8, 4.3), (0, 4.8, -4.3))
     geo.tri((-3.3, 3.2, -4.3), (-3.3, 3.2, 4.3), (0, 4.8, 4.3))
@@ -545,53 +569,87 @@ def props():
             geo.capsule((x, 0, z), (x, 7, z), 0.2, 6)
     geo.box((0, 6.5, 0), (8.4, 0.25, 4.8))
     geo.box((0, 8.7, 0), (8.6, 0.2, 5))
-    tower=g.node("Watchtower")
-    g.node("tower_posts_decks",geo,wood,tower)
-    rails=Geo()
-    for z in [-2.2,2.2]:
-        rails.box((0,7.35,z),(8.3,.12,.12))
-        for x in [-4,-2,0,2,4]:rails.box((x,6.75,z),(.10,.7,.10))
-    g.node("tower_rails",rails,g.material("tower_paint",(.84,.88,.76)),tower)
+    tower = g.node("Watchtower")
+    g.node("tower_posts_decks", geo, wood, tower)
+    rails = Geo()
+    for z in [-2.2, 2.2]:
+        rails.box((0, 7.35, z), (8.3, 0.12, 0.12))
+        for x in [-4, -2, 0, 2, 4]:
+            rails.box((x, 6.75, z), (0.10, 0.7, 0.10))
+    g.node("tower_rails", rails, g.material("tower_paint", (0.84, 0.88, 0.76)), tower)
     geo = Geo()
     for i in range(25):
         geo.box((0, 0, -12 + i), (3, 0.2, 0.9))
     g.node("Bridge", geo, wood)
-    plaster=g.material("plaster",(.91,.85,.67))
-    trim=g.material("painted_trim",(.16,.48,.61))
-    geo=Geo();geo.box((0,0,0),(1,1,1));g.node("PlasterWall",geo,plaster)
-    for label,color in [("Red",(.83,.25,.16)),("Blue",(.13,.40,.66))]:
-        tile=g.material("tile_"+label.lower(),color)
-        geo=Geo()
+    trim = g.material("painted_trim", (0.16, 0.48, 0.61))
+    geo = Geo()
+    geo.box((0, 0, 0), (1, 1, 1))
+    g.node("PlasterWall", geo, plaster)
+    for label, color in [("Red", (0.83, 0.25, 0.16)), ("Blue", (0.13, 0.40, 0.66))]:
+        tile = g.material("tile_" + label.lower(), color)
+        geo = Geo()
         # Normalized wedge exactly follows physics ramp. Tile courses remain on
         # the slope, not coplanar overlays that cause Z-fighting.
-        a,b,c,d,e,f=(-.5,0,-.5),(.5,0,-.5),(-.5,1,.5),(.5,1,.5),(-.5,0,.5),(.5,0,.5)
-        for face in [(a,c,b),(b,c,d),(a,e,c),(b,d,f),(c,e,f),(c,f,d),(a,b,f),(a,f,e)]:geo.tri(*face)
+        a, b, c, d, e, f = (
+            (-0.5, 0, -0.5),
+            (0.5, 0, -0.5),
+            (-0.5, 1, 0.5),
+            (0.5, 1, 0.5),
+            (-0.5, 0, 0.5),
+            (0.5, 0, 0.5),
+        )
+        for face in [
+            (a, c, b),
+            (b, c, d),
+            (a, e, c),
+            (b, d, f),
+            (c, e, f),
+            (c, f, d),
+            (a, b, f),
+            (a, f, e),
+        ]:
+            geo.tri(*face)
         for i in range(8):
-            z=-.5+(i+.5)/8
-            geo.box((0,z+.505,z),(1.025,.012,.014))
-        g.node("Roof"+label,geo,tile)
+            z = -0.5 + (i + 0.5) / 8
+            geo.box((0, z + 0.505, z), (1.025, 0.012, 0.014))
+        g.node("Roof" + label, geo, tile)
     # Facade frames surround actual voids in collision walls. No painted opaque
     # window cards. Ground-floor front door is 1.6m clear width, 2.3m tall.
-    facade=Geo()
-    for x in [-.86,.86]:facade.box((x,0,-4.24),(.12,2.42,.13))
-    facade.box((0,2.3,-4.24),(1.84,.12,.13))
-    for x in [-3.23,3.23]:
-        for z in [-.86,.86]:facade.box((x,1.0,z),(.13,1.38,.12))
-        for y in [1.0,2.3]:facade.box((x,y,0),(.16,.10,1.84))
-        facade.box((x,.93,0),(.40,.12,2.02))
-    g.node("HouseFrames",facade,trim)
+    facade = Geo()
+    for x in [-0.86, 0.86]:
+        facade.box((x, 0, -4.24), (0.12, 2.42, 0.13))
+    facade.box((0, 2.3, -4.24), (1.84, 0.12, 0.13))
+    for x in [-3.23, 3.23]:
+        for z in [-0.86, 0.86]:
+            facade.box((x, 1.0, z), (0.13, 1.38, 0.12))
+        for y in [1.0, 2.3]:
+            facade.box((x, y, 0), (0.16, 0.10, 1.84))
+        facade.box((x, 0.93, 0), (0.40, 0.12, 2.02))
+    g.node("HouseFrames", facade, trim)
     # Lobby pedestal: two matte circular stone tiers plus a thin turquoise ring.
-    pedestal=g.node("Pedestal")
-    for name,radius,y,color in [("plinth",1.0,-.16,(.25,.38,.43)),("deck",.91,0.0,(.76,.85,.82)),("inlay",.94,-.09,(.18,.78,.80))]:
-        mat=g.material(name,color);geo=Geo()
+    pedestal = g.node("Pedestal")
+    for name, radius, y, color in [
+        ("plinth", 1.0, -0.16, (0.25, 0.38, 0.43)),
+        ("deck", 0.91, 0.0, (0.76, 0.85, 0.82)),
+        ("inlay", 0.94, -0.09, (0.18, 0.78, 0.80)),
+    ]:
+        mat = g.material(name, color)
+        geo = Geo()
         for i in range(48):
-            a=i*math.tau/48;b=(i+1)*math.tau/48
-            p=(radius*math.cos(a),y,radius*math.sin(a));q=(radius*math.cos(b),y,radius*math.sin(b))
-            geo.tri((0,y,0),q,p)
-            lowp=(p[0],y-.06,p[2]);lowq=(q[0],y-.06,q[2])
-            geo.tri(p,q,lowq);geo.tri(p,lowq,lowp)
-        g.node(name,geo,mat,pedestal)
-    water=g.material("ocean_water",(.12,.72,.83));geo=Geo();geo.box((0,0,0),(1,1,1));g.node("Water",geo,water)
+            a = i * math.tau / 48
+            b = (i + 1) * math.tau / 48
+            p = (radius * math.cos(a), y, radius * math.sin(a))
+            q = (radius * math.cos(b), y, radius * math.sin(b))
+            geo.tri((0, y, 0), q, p)
+            lowp = (p[0], y - 0.06, p[2])
+            lowq = (q[0], y - 0.06, q[2])
+            geo.tri(p, q, lowq)
+            geo.tri(p, lowq, lowp)
+        g.node(name, geo, mat, pedestal)
+    water = g.material("ocean_water", (0.12, 0.72, 0.83))
+    geo = Geo()
+    geo.box((0, 0, 0), (1, 1, 1))
+    g.node("Water", geo, water)
     g.save("environment_props.glb")
 
 

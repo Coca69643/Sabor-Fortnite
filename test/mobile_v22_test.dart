@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabor_royale/core/app.dart';
@@ -7,6 +8,7 @@ import 'package:sabor_royale/game/controllers/game_controller.dart';
 import 'package:sabor_royale/game/engine/math3d.dart';
 import 'package:sabor_royale/game/entities/entities.dart';
 import 'package:sabor_royale/game/ui/hud.dart';
+import 'package:sabor_royale/game/ui/combat_feedback.dart';
 import 'package:sabor_royale/game/ui/touch_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,6 +73,14 @@ void main() {
         expect(hit == null || hit > 2, isTrue);
       }
       expect(game.world.blocked(center + const Vec3(0, 0, -4)), false);
+      final player = game.world.player;
+      player.position = center + const Vec3(0, 0, -5.2);
+      for (var i = 0; i < 60; i++) {
+        game.world.move(player, const Vec3(0, 0, .1));
+      }
+      expect(player.position.z, greaterThan(center.z),
+          reason: 'Walk into the room without jumping onto its roof');
+      expect(player.position.y, center.y);
     }
     expect(game.world.obstacles.any((o) => o.visual == 2), true);
     expect(game.world.obstacles.any((o) => o.visual == 3), true);
@@ -111,6 +121,44 @@ void main() {
     expect(game.buildKind, BuildKind.ramp);
     expect(game.buildPreview.position.y.isFinite, true);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets(
+      'damage digits render on bot anchor, not at a fixed reticle offset',
+      (tester) async {
+    await tester.runAsync(() async {
+      final game = GameController(aerialDrop: false);
+      final painter = CombatFeedback(game);
+      const size = Size(844, 390);
+      final cam = game.camera;
+      final anchor = cam.position + cam.forward * 10 + const Vec3(3, 0, 0);
+      game.effects.damage(anchor, 90);
+      final expected = cam.toView(anchor);
+      final x = (size.width * .5 +
+              expected.x * size.height * cam.focalScale / expected.z -
+              10)
+          .round();
+      final y = (size.height * .5 -
+              expected.y * size.height * cam.focalScale / expected.z)
+          .round();
+      final recorder = ui.PictureRecorder();
+      painter.paint(Canvas(recorder), size);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(844, 390);
+      final pixels =
+          (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      var ink = 0;
+      for (var yy = y; yy < y + 22; yy++) {
+        for (var xx = x; xx < x + 24; xx++) {
+          if (pixels.getUint8((yy * 844 + xx) * 4 + 3) > 0) ink++;
+        }
+      }
+      expect(ink, greaterThan(10));
+      expect(x, greaterThan(500));
+      image.dispose();
+      picture.dispose();
+      painter.dispose();
+      game.dispose();
+    });
   });
   testWidgets('XP and world notices have explicit high contrast styling',
       (tester) async {

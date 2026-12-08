@@ -219,6 +219,9 @@ class GameWorld {
           sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
       final xx = point.x - o.position.x, zz = point.z - o.position.z;
       final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
+      // Walls/headers/decks above the head must not block the entire column.
+      // Required for real doorways and entering houses beneath a walkable roof.
+      if (point.y + 1.85 <= o.position.y) continue;
       if (o.kind == ObstacleKind.ramp) {
         if (px.abs() < o.size.x / 2 + radius &&
             pz.abs() < o.size.z / 2 + radius) {

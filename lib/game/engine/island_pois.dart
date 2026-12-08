@@ -77,8 +77,8 @@ class IslandPois {
           size: const Vec3(6.4, .2, 8.4),
           kind: ObstacleKind.floor));
       obstacles.add(Obstacle(
-          position: center + const Vec3(0, 0, -7),
-          size: const Vec3(3, 3.4, 6),
+          position: center + const Vec3(2.2, 0, -7),
+          size: const Vec3(1.4, 3.4, 6),
           kind: ObstacleKind.ramp));
       loot.add(Loot(center + const Vec3(1, 0, 1), LootKind.chest,
           rarity: WeaponRarity.rare));

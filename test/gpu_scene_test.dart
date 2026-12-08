@@ -142,7 +142,9 @@ void main() {
     var checked = 0;
     for (final n in g['nodes'] as List<dynamic>) {
       if (!(n['name'] as String).startsWith('terrain_') ||
-          !(n['name'] as String).endsWith('lod0')) continue;
+          !(n['name'] as String).endsWith('lod0')) {
+        continue;
+      }
       final a = g['accessors']
           [g['meshes'][n['mesh']]['primitives'][0]['attributes']['POSITION']];
       final int offset =

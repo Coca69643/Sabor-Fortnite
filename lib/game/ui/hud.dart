@@ -57,13 +57,10 @@ class GameHud extends StatelessWidget {
                           left: w / 2 - 130,
                           width: 260,
                           child: IgnorePointer(
-                              child: Text(
-                                  '${game.world.aliveBots + 1} vivos   •   ${game.eliminations} eliminações   •   ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      color: GameColors.ink,
-                                      fontWeight: FontWeight.w700)))),
+                              child: HudNotice(
+                                  text:
+                                      '${game.world.aliveBots + 1} vivos  •  ${game.eliminations} eliminações  •  ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+                                  compact: true))),
                       Positioned(
                           right: 16,
                           top: 12,
@@ -115,7 +112,7 @@ class GameHud extends StatelessWidget {
                               onDown: () => game.firing = true,
                               onUp: () => game.firing = false)),
                       Positioned(
-                          right: 108,
+                          right: 116,
                           bottom: 20,
                           child: TouchAction(
                               icon: Icons.arrow_upward,
@@ -183,7 +180,7 @@ class GameHud extends StatelessWidget {
                       if (p.gliding)
                         Positioned(
                             left: w / 2 - 90,
-                            top: 101,
+                            top: 112,
                             width: 180,
                             child: IgnorePointer(
                                 child: HudNotice(
@@ -258,7 +255,13 @@ class GameHud extends StatelessWidget {
                                 for (final e in game.killFeed)
                                   Text('${e.killer}  ›  ${e.victim}',
                                       style: const TextStyle(
-                                          fontSize: 10, color: GameColors.ink))
+                                          fontSize: 10,
+                                          color: Colors.white,
+                                          shadows: const [
+                                            Shadow(
+                                                color: Colors.black,
+                                                blurRadius: 3)
+                                          ]))
                               ]))),
                       Positioned(
                           left: w / 2 - 150,
@@ -270,7 +273,7 @@ class GameHud extends StatelessWidget {
                                   compact: true))),
                       Positioned(
                           left: w / 2 - 170,
-                          top: 73,
+                          top: 78,
                           width: 340,
                           child: IgnorePointer(
                               child: HudNotice(
