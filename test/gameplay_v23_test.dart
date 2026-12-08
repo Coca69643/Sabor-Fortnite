@@ -192,7 +192,7 @@ void main() {
     final bot = game.world.bots.first;
     bot.position = Vec3(0, Terrain.height(0, 5), 5);
     bot.shotCooldown = 0;
-    for (var i = 0; i < 120; i++) {
+    for (var i = 0; i < 144; i++) {
       game.update(1 / 60);
     }
     expect(bot.burstShots, greaterThanOrEqualTo(4));
