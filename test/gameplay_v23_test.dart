@@ -98,10 +98,11 @@ void main() {
         as Map<String, dynamic>;
     final accessors = glb['accessors'] as List<dynamic>;
     var minX = double.infinity, maxX = -double.infinity;
-    for (final node in glb['nodes']) {
+    for (final dynamic node in glb['nodes'] as List<dynamic>) {
       if (!(node['name'] as String).startsWith('terrain_')) continue;
-      final accessor = accessors[glb['meshes'][node['mesh']]['primitives'][0]
-          ['attributes']['POSITION']];
+      final int position = glb['meshes'][node['mesh']]['primitives'][0]
+          ['attributes']['POSITION'] as int;
+      final dynamic accessor = accessors[position];
       minX = math.min(minX, (accessor['min'][0] as num).toDouble());
       maxX = math.max(maxX, (accessor['max'][0] as num).toDouble());
     }

@@ -10,9 +10,9 @@
     "sha256": "c6ad8c9f4538b3e6ba69502f22c04422998418875459a5ebb0f32babc266cc51"
   },
   "environment_props.glb": {
-    "bytes": 319344,
-    "triangles_all_LODs": 2904,
-    "sha256": "c84feb6c14e5bf51837f77e1f10dd884edc4f369b01e78e222a9920eb27f72a4"
+    "bytes": 344548,
+    "triangles_all_LODs": 3144,
+    "sha256": "00dd308509ee051ccd16fb3225937a227646b40be3a8abf4f91e37f2cab69e17"
   },
   "island_world.glb": {
     "bytes": 3013732,

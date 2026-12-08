@@ -53,7 +53,7 @@ abstract final class WorldRegions {
         // Ascending +Z. Bottom and top are clear of door headers/walls.
         piece(c + Vec3(side * 3.8, (level - 1) * 3.4, -1.8),
             const Vec3(2.2, 3.4, 6),
-            kind: ObstacleKind.ramp, visual: 0);
+            kind: ObstacleKind.ramp, visual: 9);
       }
       // Low pitched canopy at rear of otherwise accessible firing rooftop.
       for (final side in [-1.0, 1.0]) {

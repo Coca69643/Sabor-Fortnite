@@ -564,11 +564,13 @@ final class TimberRenderer {
                         ? "HayBale"
                         : visual == 8
                           ? "Fence"
-                          : kind == 2
-                            ? "Ramp"
-                            : kind == 5
-                              ? "Floor"
-                              : "Wall",
+                          : visual == 9
+                            ? "Stairs"
+                            : kind == 2
+                              ? "Ramp"
+                              : kind == 5
+                                ? "Floor"
+                                : "Wall",
           model,
           false,
           red,

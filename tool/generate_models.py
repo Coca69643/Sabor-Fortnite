@@ -705,6 +705,11 @@ def props():
     for y in [0.35, 0.78]:
         geo.box((0, y, 0), (1, 0.09, 0.3))
     g.node("Fence", geo, wood)
+    geo = Geo()
+    for i in range(20):
+        top = (i + 1) / 20
+        geo.box((0, top / 2, -0.5 + (i + 0.5) / 20), (1, top, 1 / 20))
+    g.node("Stairs", geo, wood)
     g.save("environment_props.glb")
 
 
