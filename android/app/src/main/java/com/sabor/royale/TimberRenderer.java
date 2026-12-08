@@ -1222,6 +1222,10 @@ final class TimberRenderer {
     return (float) (t * t * (3 - 2 * t));
   }
 
+  private static final double[] REGION_CENTERS = {
+    0, -55, 85, 35, 65, 100, -85, -65,
+  };
+
   private static float elevation(double x, double z) {
     double r = Math.hypot(x, z),
       h =
@@ -1234,24 +1238,37 @@ final class TimberRenderer {
     h *= smooth(10, 22, r);
     double v = smooth(17, 24, Math.max(Math.abs(x + 27), Math.abs(z - 12)));
     h = h * v + 4 * (1 - v);
-    h *= smooth(
-      1,
-      1.45,
-      Math.max(Math.abs((x - 32) / 13), Math.abs((z + 24) / 18))
-    );
-    double c = smooth(65, 85, r);
+    double lake = Math.max(Math.abs((x - 32) / 13), Math.abs((z + 24) / 18));
+    h *= smooth(1, 1.45, lake);
+    for (int i = 0; i < REGION_CENTERS.length; i += 2) {
+      double blend = smooth(
+        29,
+        39,
+        Math.max(
+          Math.abs(x - REGION_CENTERS[i]),
+          Math.abs(z - REGION_CENTERS[i + 1])
+        )
+      );
+      h = h * blend + 3 * (1 - blend);
+    }
+    h *= 1 - (1 - smooth(1, 1.45, lake)) * smooth(18, 22, x);
+    h -=
+      4 *
+      Math.exp((-(z + 40) * (z + 40)) / 15) *
+      (1 - smooth(24, 34, Math.abs(x + 85)));
+    double c = smooth(138, 174, r);
     return (float) (h * (1 - c) - 3.5 * c);
   }
 
   private static float terrainHeight(float x, float z) {
-    float x0 = (float) Math.floor(x / 3) * 3,
-      z0 = (float) Math.floor(z / 3) * 3,
-      u = (x - x0) / 3,
-      v = (z - z0) / 3;
+    float x0 = (float) Math.floor(x / 6) * 6,
+      z0 = (float) Math.floor(z / 6) * 6,
+      u = (x - x0) / 6,
+      v = (z - z0) / 6;
     float a = elevation(x0, z0),
-      b = elevation(x0 + 3, z0),
-      c = elevation(x0, z0 + 3),
-      d = elevation(x0 + 3, z0 + 3);
+      b = elevation(x0 + 6, z0),
+      c = elevation(x0, z0 + 6),
+      d = elevation(x0 + 6, z0 + 6);
     return u + v <= 1
       ? a + (b - a) * u + (c - a) * v
       : d + (c - d) * (1 - u) + (b - d) * (1 - v);
