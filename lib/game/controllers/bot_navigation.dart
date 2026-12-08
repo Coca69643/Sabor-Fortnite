@@ -34,8 +34,12 @@ class BotNavigation {
           points.addAll([at(3.8, 0, -4.9), at(3.8, 3.4, 1.8)]);
         }
         if (loot.position.y > base + 5 && bot.position.y < base + 6.6) {
-          points.addAll(
-              [at(-3.8, 3.4, 1.8), at(-3.8, 3.4, -4.9), at(-3.8, 6.8, 1.8)]);
+          points.addAll([
+            at(0, 3.4, 1.8),
+            at(0, 3.4, -4.9),
+            at(-3.8, 3.4, -4.9),
+            at(-3.8, 6.8, 1.8)
+          ]);
         }
         break;
       }
