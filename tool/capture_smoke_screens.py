@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""CI-only screen evidence while the test runs. No process inside the app."""
+"""Capture CI screenshots from integration-test stdout markers (not logcat)."""
 
-import re, subprocess
+import re
+import subprocess
+import time
 from pathlib import Path
 
-for line in iter(
-    subprocess.Popen(
-        ["adb", "logcat", "-v", "brief"], stdout=subprocess.PIPE, text=True
-    ).stdout.readline,
-    "",
-):
-    match = re.search(r"TIMBER-SCREENSHOT (lobby|drop-[01]|village)", line)
-    if match:
-        path = Path("artifacts") / ("SCREEN-" + match[1] + ".png")
+log = Path("artifacts/ANDROID-GLES-SMOKE.txt")
+seen = set()
+while True:
+    # Flutter integration tests forward print() through the VM service to the
+    # test runner. Those markers need not appear in Android's logcat stream.
+    text = log.read_text(errors="replace") if log.exists() else ""
+    for name in re.findall(r"TIMBER-SCREENSHOT (lobby|drop-[01]|village)", text):
+        if name in seen:
+            continue
+        seen.add(name)
         image = subprocess.run(
             ["adb", "exec-out", "screencap", "-p"], capture_output=True, check=True
         ).stdout
-        path.write_bytes(image)
+        (Path("artifacts") / ("SCREEN-" + name + ".png")).write_bytes(image)
+    time.sleep(0.05)
