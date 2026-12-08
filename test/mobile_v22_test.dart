@@ -160,6 +160,40 @@ void main() {
       game.dispose();
     });
   });
+  testWidgets('post-match summary grants once, persists and returns to lobby',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const TimberfallApp());
+    await tester.pump();
+    await tester.tap(find.text('PRONTO!'));
+    await tester.pump();
+    final game = tester.widget<GameHud>(find.byType(GameHud)).game;
+    game.eliminations = 3;
+    game.damageDealt = 123;
+    game.phase = MatchPhase.victory;
+    game.hud.value++;
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+    expect(find.text('VITÓRIA ROYALE!'), findsOneWidget);
+    expect(
+        find.textContaining('3 eliminações  •  123 de dano'), findsOneWidget);
+    expect(find.textContaining('+265 XP'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    final once = prefs.getString('zerivolt.profile.v3');
+    expect((jsonDecode(once!) as Map<String, dynamic>)['xp'], 265);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(prefs.getString('zerivolt.profile.v3'), once);
+    await tester.ensureVisible(find.text('VOLTAR AO LOBBY'));
+    await tester.tap(find.text('VOLTAR AO LOBBY'));
+    await tester.pump();
+    expect(find.text('PRONTO!'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('XP and world notices have explicit high contrast styling',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

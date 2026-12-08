@@ -257,7 +257,7 @@ class GameHud extends StatelessWidget {
                                       style: const TextStyle(
                                           fontSize: 10,
                                           color: Colors.white,
-                                          shadows: const [
+                                          shadows: [
                                             Shadow(
                                                 color: Colors.black,
                                                 blurRadius: 3)
