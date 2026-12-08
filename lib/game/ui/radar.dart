@@ -11,20 +11,20 @@ class Radar extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final scale = size.width / 164;
+    final scale = size.width / 328;
     final paint = Paint()..color = const Color(0xE6DED9BE);
     final circle = Path()..addOval(Offset.zero & size);
     canvas.save();
     canvas.clipPath(circle);
     canvas.drawRect(Offset.zero & size, paint);
-    for (var x = -80; x < 80; x += 10) {
-      for (var z = -80; z < 80; z += 10) {
+    for (var x = -160; x < 160; x += 20) {
+      for (var z = -160; z < 160; z += 20) {
         final height = GameWorld.terrainHeight(x.toDouble(), z.toDouble());
         paint.color = Color.lerp(const Color(0xFF7C9558),
             const Color(0xFFB2BD8D), (height / 3).clamp(0.0, 1.0).toDouble())!;
         canvas.drawRect(
             Rect.fromLTWH(center.dx + x * scale, center.dy - z * scale,
-                10 * scale, 10 * scale),
+                20 * scale, 20 * scale),
             paint);
       }
     }

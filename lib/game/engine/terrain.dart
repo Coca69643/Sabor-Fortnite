@@ -37,6 +37,8 @@ abstract final class Terrain {
       final blend = smooth(29, 39, d);
       h = h * blend + 3 * (1 - blend);
     }
+    // Preserve the legacy lagoon without carving under the new eastern houses.
+    h *= 1 - (1 - smooth(1, 1.45, lake)) * smooth(18, 22, x);
     final channel = z + 40;
     h -= 4 *
         math.exp(-channel * channel / 15) *

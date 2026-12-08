@@ -44,7 +44,7 @@ abstract final class WorldRegions {
       for (final level in [1, 2]) {
         final y = level * 3.4 - .2;
         final side = level == 1 ? 1.0 : -1.0;
-        piece(c + Vec3(-side * 1.4, y, 0), const Vec3(7.2, .2, 12),
+        piece(c + Vec3(-side * 1.2, y, 0), const Vec3(7.6, .2, 12),
             kind: ObstacleKind.floor, visual: 4);
         piece(c + Vec3(side * 3.8, y, -5.4), const Vec3(2.4, .2, 1.2),
             kind: ObstacleKind.floor, visual: 4);

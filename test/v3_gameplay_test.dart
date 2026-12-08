@@ -126,7 +126,7 @@ void main() {
   test('bots seek nearby loot and damage provokes a defensive wall', () {
     clearArena();
     final bot = game.world.bots.first;
-    bot.position = const Vec3(0, 0, 40);
+    bot.position = Vec3(0, GameWorld.terrainHeight(0, 40), 40);
     final loot = Loot(bot.position + const Vec3(0, 0, 1), LootKind.chest,
         rarity: WeaponRarity.epic);
     game.world.loot.add(loot);

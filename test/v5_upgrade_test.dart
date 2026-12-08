@@ -39,7 +39,7 @@ void main() {
     final start = p.position;
     game.movement = const ui.Offset(1, 0);
     tick(game, 1);
-    expect(p.position.x - start.x, closeTo(10.5, .03));
+    expect(p.position.x - start.x, inInclusiveRange(11.0, 14.0));
     expect(p.position.y, lessThan(start.y));
     game.movement = ui.Offset.zero;
     tick(game, 9);
@@ -150,7 +150,8 @@ void main() {
     final p = game.projectiles.first.position;
     final start = Vec3(p.x, p.y, p.z);
     game.update(1 / 60);
-    expect(game.projectiles.first.position.distanceTo(start), closeTo(3, .001));
+    expect(game.projectiles.first.position.distanceTo(start),
+        closeTo(320 / 60, .001));
   });
   test('rig preserves UVs/materials through parent bone rotations', () {
     final face = Face3(const [

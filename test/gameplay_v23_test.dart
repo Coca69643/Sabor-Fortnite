@@ -136,7 +136,8 @@ void main() {
           CharacterController.vertical(world, p, 1 / 60);
         }
         expect(horizontalDistance(p.position, goal), lessThan(.12),
-            reason: 'House $center waypoint $goal');
+            reason:
+                'House ${center.x},${center.z}; goal ${goal.x},${goal.y},${goal.z}; actual ${p.position.x},${p.position.y},${p.position.z}');
       }
       expect(p.position.y, closeTo(y + 6.8, .04));
     }
@@ -152,8 +153,8 @@ void main() {
       bot.health = 0;
     }
     final bot = game.world.bots.first..health = 100;
-    bot.position = const Vec3(.5, 0, 25);
-    const origin = Vec3(0, 1.15, 0), forward = Vec3(0, 0, 1);
+    bot.position = const Vec3(.5, 3.85, 25);
+    const origin = Vec3(0, 5, 0), forward = Vec3(0, 0, 1);
     final assisted = game.assistedDirection(origin, forward);
     expect(assisted.x, inExclusiveRange(0, .02));
     game.world.obstacles.add(const Obstacle(
@@ -161,5 +162,47 @@ void main() {
         size: Vec3(4, 4, .4),
         kind: ObstacleKind.wall));
     expect(game.assistedDirection(origin, forward).x, 0);
+  });
+  test('backpedal keeps torso and hips forward and reverses the leg gait', () {
+    final game = GameController(aerialDrop: false);
+    addTearDown(game.dispose);
+    game.world.obstacles.clear();
+    game.world.loot.clear();
+    for (final bot in game.world.bots) {
+      bot.position = const Vec3(140, 0, 140);
+    }
+    game.movement = const Offset(0, 1);
+    for (var i = 0; i < 60; i++) {
+      game.update(1 / 60);
+    }
+    expect(game.world.player.position.z, lessThan(-10));
+    expect(game.world.player.yaw, 0);
+    expect(game.world.player.legsYaw.abs(), lessThan(.1));
+    expect(game.world.player.pose.gait, lessThan(0));
+  });
+  test('bots fire bursts while strafing and prioritize fleeing the storm', () {
+    final game = GameController(aerialDrop: false);
+    addTearDown(game.dispose);
+    game.world.obstacles.clear();
+    game.world.loot.clear();
+    for (final bot in game.world.bots) {
+      bot.position = const Vec3(140, 0, 140);
+    }
+    final bot = game.world.bots.first;
+    bot.position = Vec3(0, Terrain.height(0, 20), 20);
+    bot.shotCooldown = 0;
+    for (var i = 0; i < 120; i++) {
+      game.update(1 / 60);
+    }
+    expect(bot.burstShots, greaterThanOrEqualTo(4));
+    expect(bot.position.x.abs(), greaterThan(1));
+    game.world.elapsed = 300;
+    bot.position = Vec3(140, Terrain.height(140, 0), 0);
+    bot.grounded = true;
+    final before = bot.position.x;
+    for (var i = 0; i < 60; i++) {
+      game.update(1 / 60);
+    }
+    expect(bot.position.x, lessThan(before - 3));
   });
 }

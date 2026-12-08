@@ -31,7 +31,7 @@ class CharacterController {
     actor.groundNormal = world.groundNormal(actor.position);
     if (actor.gliding) {
       actor.verticalSpeed = actor.verticalSpeed > 0
-          ? math.max(-4.8, actor.verticalSpeed - 28 * dt)
+          ? math.max(-4.8, actor.verticalSpeed - 19 * dt)
           : -4.8;
     } else if (actor.verticalSpeed <= 0 && actor.position.y <= floor + .18) {
       actor.position = Vec3(actor.position.x, floor, actor.position.z);

@@ -108,7 +108,7 @@ class WeaponStats {
           ? 1.35
           : slot == WeaponSlot.shotgun
               ? .88
-              : .14) *
+              : .12) *
       (1 - rarity.index * .075);
   static int damage(WeaponSlot slot, WeaponRarity rarity) =>
       ((slot == WeaponSlot.sniper

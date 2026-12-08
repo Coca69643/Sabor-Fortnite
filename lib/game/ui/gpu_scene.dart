@@ -12,7 +12,7 @@ import '../engine/math3d.dart';
 /// Bounded scene-state transport, not a geometry/projection buffer. Meshes,
 /// indices, textures, transforms, clipping and depth live in native GLES.
 class GpuScenePacket {
-  static const capacity = 16768, header = 24, actorStride = 16;
+  static const capacity = 16384, header = 24, actorStride = 16;
   final Float32List values = Float32List(capacity);
   late final Uint8List bytes = Uint8List.view(values.buffer);
   int length = header;

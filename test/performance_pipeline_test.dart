@@ -94,12 +94,12 @@ void main() {
     final chunks = TerrainChunks();
     expect(chunks.chunks.length, 64);
     final a = chunks.chunks[28], b = chunks.chunks[29];
-    expect(b.x, a.x + 24);
+    expect(b.x, a.x + 48);
     expect(a.levels[0].count, greaterThan(a.levels[1].count));
     expect(a.levels[1].count, greaterThan(a.levels[2].count));
     for (var i = 0; i <= 8; i++) {
-      final z = a.z + i * 3;
-      expect(Terrain.height(a.x + 24 - 1e-7, z),
+      final z = a.z + i * 6;
+      expect(Terrain.height(a.x + 48 - 1e-7, z),
           closeTo(Terrain.height(b.x + 1e-7, z), 1e-5));
     }
     var minimum = double.infinity, maximum = -double.infinity;
@@ -111,7 +111,7 @@ void main() {
       }
     }
     expect(maximum - minimum, greaterThan(8));
-    expect(Terrain.height(95, 95), lessThan(-2));
+    expect(Terrain.height(190, 190), lessThan(-2));
   });
   test(
       'fixed timestep produces same deterministic world for 30/60/120Hz inputs',
