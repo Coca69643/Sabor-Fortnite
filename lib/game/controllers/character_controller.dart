@@ -20,7 +20,9 @@ class CharacterController {
     final target = input * speed;
     final rate = input.length > .03 ? (actor.grounded ? 15.0 : 5.0) : 20.0;
     actor.velocity += (target - actor.velocity) * (1 - math.exp(-rate * dt));
-    if (actor.velocity.length < .015) actor.velocity = Vec3.zero;
+    if (actor.velocity.length < .015) {
+      actor.velocity = Vec3.zero;
+    }
     world.move(actor, actor.velocity * dt);
   }
 

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../entities/entities.dart';
 import 'math3d.dart';
+import 'terrain.dart';
 
 /// All pieces are physical, individually destructible GLB instances, not scenery shells.
 abstract final class WorldRegions {
@@ -114,7 +115,9 @@ abstract final class WorldRegions {
     for (var i = 0; i < 70; i++) {
       final c = forest +
           Vec3(random.nextDouble() * 56 - 28, 0, random.nextDouble() * 56 - 28);
-      if (c.x.abs() < 3 || (c.z - forest.z).abs() < 4) continue;
+      if (c.x.abs() < 3 || (c.z - forest.z).abs() < 4) {
+        continue;
+      }
       piece(
           c,
           i % 5 == 0
@@ -125,12 +128,14 @@ abstract final class WorldRegions {
     }
     // Bridge spans the river channel between forest and city; both banks have ramps.
     final bridge = forest + const Vec3(0, 0, 25);
-    piece(bridge + const Vec3(0, .8, 0), const Vec3(5, .2, 24),
+    Vec3 bridgePoint(double x, double y, double z) => Vec3(bridge.x + x,
+        y - Terrain.height(bridge.x + x, bridge.z + z), bridge.z + z);
+    piece(bridgePoint(0, 4, 0), const Vec3(5, .2, 24),
         kind: ObstacleKind.floor, visual: 4);
     for (final side in [-1.0, 1.0]) {
-      piece(bridge + Vec3(0, 0, side * 14), const Vec3(5, 1, 4),
+      piece(bridgePoint(0, 3, side * 14), const Vec3(5, 1.2, 4),
           kind: ObstacleKind.ramp, yaw: side < 0 ? 0 : math.pi);
-      piece(bridge + Vec3(side * 2.5, 1, 0), const Vec3(.2, 1, 24), visual: 8);
+      piece(bridgePoint(side * 2.5, 4.2, 0), const Vec3(.2, 1, 24), visual: 8);
     }
     chest(forest + const Vec3(0, 0, 8));
   }

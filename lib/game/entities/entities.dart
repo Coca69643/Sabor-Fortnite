@@ -54,7 +54,8 @@ class Bot extends Actor {
   final int id;
   Vec3 patrolTarget;
   double shotCooldown = 1.8;
-  double stuckTime = 0, avoidRemaining = 0;
+  double stuckTime = 0, avoidRemaining = 0, sensorTime = 0;
+  Vec3 steering = Vec3.zero;
   Vec3 avoidDirection = Vec3.zero;
   Vec3? progressAnchor;
   int unstuckCount = 0, burstShots = 0;

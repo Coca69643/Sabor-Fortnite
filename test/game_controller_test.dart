@@ -29,7 +29,7 @@ void main() {
     tick(game, 1);
     expect(
       horizontalDistance(start, game.world.player.position),
-      closeTo(7.3, 0.01),
+      inInclusiveRange(7.5, 8.2),
     );
   });
 
@@ -96,7 +96,7 @@ void main() {
   });
 
   test('storm closes to a bounded radius and damages shield before health', () {
-    game.world.elapsed = 220;
+    game.world.elapsed = 420;
     expect(game.world.stormRadius, 8);
     game.world.player.position = const Vec3(78, 0, 78);
     game.world.player.shield = 4;

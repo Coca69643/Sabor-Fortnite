@@ -37,6 +37,7 @@ def elevation(x, z):
     for cx, cz in [(0, -55), (85, 35), (65, 100), (-85, -65)]:
         blend = smooth(29, 39, max(abs(x - cx), abs(z - cz)))
         h = h * blend + 3 * (1 - blend)
+    h -= 4 * math.exp(-((z + 40) ** 2) / 15) * (1 - smooth(24, 34, abs(x + 85)))
     coast = smooth(138, 174, r)
     return h * (1 - coast) - 3.5 * coast
 

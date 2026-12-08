@@ -176,7 +176,9 @@ class GameWorld {
   final tracers = FixedPool<Tracer>(96, (_) => Tracer.pooled());
   void trace(Vec3 start, Vec3 end, {bool enemy = false}) {
     final tracer = tracers.acquire();
-    if (tracer == null) return;
+    if (tracer == null) {
+      return;
+    }
     tracer.start.copy(start);
     tracer.end.copy(end);
     tracer.enemy = enemy;
@@ -191,7 +193,9 @@ class GameWorld {
   int get aliveBots {
     var alive = 0;
     for (var i = 0; i < bots.length; i++) {
-      if (bots[i].alive) alive++;
+      if (bots[i].alive) {
+        alive++;
+      }
     }
     return alive;
   }
@@ -201,6 +205,11 @@ class GameWorld {
   double floorAt(Vec3 point, double currentY) {
     var floor = terrainHeight(point.x, point.z);
     for (final o in obstacles) {
+      final extent = (o.size.x + o.size.z) * .5 + 1;
+      if ((point.x - o.position.x).abs() > extent ||
+          (point.z - o.position.z).abs() > extent) {
+        continue;
+      }
       final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
           sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
       final xx = point.x - o.position.x, zz = point.z - o.position.z;
@@ -217,31 +226,46 @@ class GameWorld {
       }
       if (px.abs() <= o.size.x / 2 + 0.25 && pz.abs() <= o.size.z / 2) {
         final height = o.position.y + (pz / o.size.z + 0.5) * o.size.y;
-        if (height <= currentY + 0.65) floor = math.max(floor, height);
+        if (height <= currentY + 0.65) {
+          floor = math.max(floor, height);
+        }
       }
     }
     return floor;
   }
 
   bool blocked(Vec3 point, {double radius = 0.48}) {
-    if (point.x.abs() > 158 || point.z.abs() > 158) return true;
+    if (point.x.abs() > 158 || point.z.abs() > 158) {
+      return true;
+    }
     for (final o in obstacles) {
+      final extent = (o.size.x + o.size.z) * .5 + 1;
+      if ((point.x - o.position.x).abs() > extent ||
+          (point.z - o.position.z).abs() > extent) {
+        continue;
+      }
       final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
           sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
       final xx = point.x - o.position.x, zz = point.z - o.position.z;
       final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
       // Walls/headers/decks above the head must not block the entire column.
       // Required for real doorways and entering houses beneath a walkable roof.
-      if (point.y + 1.85 <= o.position.y) continue;
+      if (point.y + 1.85 <= o.position.y) {
+        continue;
+      }
       if (o.kind == ObstacleKind.ramp) {
         if (px.abs() < o.size.x / 2 + radius &&
             pz.abs() < o.size.z / 2 + radius) {
           final surface = (pz / o.size.z + 0.5).clamp(0.0, 1.0) * o.size.y;
-          if (surface + o.position.y > point.y + 0.65) return true;
+          if (surface + o.position.y > point.y + 0.65) {
+            return true;
+          }
         }
         continue;
       }
-      if (point.y >= o.size.y + o.position.y) continue;
+      if (point.y >= o.size.y + o.position.y) {
+        continue;
+      }
       // Thin roof/bridge lips are walkable steps, not full-height walls.
       if (o.kind == ObstacleKind.floor &&
           point.y >= o.position.y + o.size.y - .3) {
@@ -263,7 +287,9 @@ class GameWorld {
   Vec3 groundNormal(Vec3 p) {
     final surface = floorAt(p, p.y);
     for (final o in obstacles) {
-      if (o.kind != ObstacleKind.ramp) continue;
+      if (o.kind != ObstacleKind.ramp) {
+        continue;
+      }
       final local = (p - o.position).rotateY(-o.yaw);
       final y = o.position.y + (local.z / o.size.z + .5) * o.size.y;
       if (local.x.abs() <= o.size.x / 2 + .25 &&
@@ -280,12 +306,15 @@ class GameWorld {
   double ceilingAt(Actor actor) {
     var ceiling = double.infinity;
     for (final o in obstacles) {
-      if (o.kind == ObstacleKind.ramp || o.position.y <= actor.position.y + .15)
+      if (o.kind == ObstacleKind.ramp ||
+          o.position.y <= actor.position.y + .15) {
         continue;
+      }
       final local = (actor.position - o.position).rotateY(-o.yaw);
       if (local.x.abs() < o.size.x / 2 + .3 &&
-          local.z.abs() < o.size.z / 2 + .3)
+          local.z.abs() < o.size.z / 2 + .3) {
         ceiling = math.min(ceiling, o.position.y - 1.85);
+      }
     }
     return ceiling;
   }
@@ -293,9 +322,12 @@ class GameWorld {
   bool traversable(Actor actor, Vec3 destination) {
     final floor = floorAt(destination, actor.position.y);
     final rise = floor - actor.position.y;
-    if (rise > .6) return false;
-    if (actor.grounded && rise > .02 && groundNormal(destination).y < .64)
+    if (rise > .6) {
       return false;
+    }
+    if (actor.grounded && rise > .02 && groundNormal(destination).y < .64) {
+      return false;
+    }
     final feet = actor.grounded && rise >= 0
         ? Vec3(destination.x, floor, destination.z)
         : destination;
@@ -311,7 +343,9 @@ class GameWorld {
         Vec3(0, 0, delta.z / steps)
       ]) {
         final next = actor.position + axis;
-        if (!traversable(actor, next)) continue;
+        if (!traversable(actor, next)) {
+          continue;
+        }
         final floor = floorAt(next, actor.position.y);
         actor.position =
             actor.grounded && (floor - actor.position.y).abs() <= .6
@@ -355,7 +389,9 @@ class GameWorld {
                         ? o.size.z / 2 - lz
                         : o.size.y / 2 - ly + slope * lz;
         if (denominator.abs() < 1e-6) {
-          if (distance < 0) return null;
+          if (distance < 0) {
+            return null;
+          }
         } else {
           final t = distance / denominator;
           if (denominator < 0) {
@@ -363,7 +399,9 @@ class GameWorld {
           } else {
             exit = math.min(exit, t);
           }
-          if (enter > exit) return null;
+          if (enter > exit) {
+            return null;
+          }
         }
       }
       return exit < 0 ? null : enter;
@@ -385,7 +423,9 @@ class GameWorld {
     var closest = maxDistance;
     for (final o in obstacles) {
       final hit = obstacleHit(origin, direction, o);
-      if (hit != null && hit < closest) closest = hit;
+      if (hit != null && hit < closest) {
+        closest = hit;
+      }
     }
     if (direction.y < .1) {
       for (var t = .25; t < closest; t += .5) {

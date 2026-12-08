@@ -97,7 +97,7 @@ void main() {
       reports.add(await stats(tester));
       game.toggleMode();
       if (run == 0) {
-        game.world.player.position = const Vec3(-27, 4, 0);
+        game.world.player.position = const Vec3(0, 3, -85);
         game.world.player.yaw = 0;
         game.cameraRig.reset();
         await wait(tester, 2);

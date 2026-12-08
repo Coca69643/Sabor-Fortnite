@@ -18,12 +18,13 @@ class ActorPose {
       required double speed,
       required bool grounded,
       required double turn,
-      required PlayerState state}) {
+      required PlayerState state,
+      bool backpedal = false}) {
     if (!wasGrounded && grounded) landing = 1;
     wasGrounded = grounded;
     stride = damp(
         stride, grounded ? (speed / 9).clamp(0.0, 1.0).toDouble() : 0, 12, dt);
-    gait += speed * dt * 1.8;
+    gait += speed * dt * 1.8 * (backpedal ? -1 : 1);
     breath = math.sin(time * 2.3) * 0.018;
     lean = damp(lean, (turn * 1.7).clamp(-.24, .24).toDouble(), 8, dt);
     crouch = damp(crouch, !grounded ? .24 : landing * .18, 15, dt);

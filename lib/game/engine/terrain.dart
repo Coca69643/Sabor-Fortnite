@@ -37,6 +37,10 @@ abstract final class Terrain {
       final blend = smooth(29, 39, d);
       h = h * blend + 3 * (1 - blend);
     }
+    final channel = z + 40;
+    h -= 4 *
+        math.exp(-channel * channel / 15) *
+        (1 - smooth(24, 34, (x + 85).abs()));
     final coast = smooth(138, 174, r);
     return h * (1 - coast) - 3.5 * coast;
   }
