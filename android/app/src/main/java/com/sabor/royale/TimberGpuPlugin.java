@@ -30,7 +30,10 @@ public final class TimberGpuPlugin {
       "timberfall/gpu"
     );
     channel.setMethodCallHandler((call, result) -> {
-      if (call.method.equals("create")) {
+      if (BuildConfig.DEBUG && call.method.equals("evidenceMarker")) {
+        android.util.Log.i("TIMBERFALL-EVIDENCE", "TIMBER-SCREENSHOT " + call.arguments);
+        result.success(null);
+      } else if (call.method.equals("create")) {
         if (sessions.size() >= 2) {
           result.error("GPU_LIMIT", "Limite de cenas nativas excedido", null);
           return;

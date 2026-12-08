@@ -63,8 +63,7 @@ void main() {
     expect(lobbyStats['cornerAlpha'], 0,
         reason: 'Lobby must composite alpha, no gray square');
     reports.add(lobbyStats);
-    // ignore: avoid_print
-    print('TIMBER-SCREENSHOT lobby');
+    await native.invokeMethod<void>('evidenceMarker', 'lobby');
     await wait(tester, 1);
     for (var run = 0; run < 2; run++) {
       await tester.tap(find.text('PRONTO!'));
@@ -72,8 +71,7 @@ void main() {
       final scene = tester.widget<GpuScene>(find.byType(GpuScene));
       final game = scene.game!;
       disposeAudio = game.audio?.dispose;
-      // ignore: avoid_print
-      print('TIMBER-SCREENSHOT drop-$run');
+      await native.invokeMethod<void>('evidenceMarker', 'drop-$run');
       // Keep this a rendering/drop test, not a bot survival lottery.
       for (final bot in game.world.bots) {
         bot.position = const Vec3(70, 0, 70);
@@ -103,8 +101,7 @@ void main() {
         game.world.player.yaw = 0;
         game.cameraRig.reset();
         await wait(tester, 2);
-        // ignore: avoid_print
-        print('TIMBER-SCREENSHOT village');
+        await native.invokeMethod<void>('evidenceMarker', 'village');
         await wait(tester, 1);
       }
       game.settings.quality =

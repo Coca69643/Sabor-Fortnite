@@ -37,8 +37,8 @@ try:
  import base64,io
  from pathlib import Path
  for file in sorted(Path('artifacts').glob('SCREEN-*.png')):
-  image=Image.open(file).convert('RGB');image.thumbnail((400,220))
-  out=io.BytesIO();image.save(out,format='JPEG',quality=65)
+  image=Image.open(file).convert('RGB');image.thumbnail((240,135))
+  out=io.BytesIO();image.save(out,format='JPEG',quality=40)
   print('::notice title='+file.stem+'::'+base64.b64encode(out.getvalue()).decode())
 except ImportError:
  print('Pillow unavailable; original screenshots remain in artifact.')
