@@ -37,9 +37,9 @@ void main() {
     expect(player.world.player.gliding, isTrue);
     final p = game.world.player;
     final start = p.position;
-    game.movement = const ui.Offset(1, 0);
+    game.movement = const ui.Offset(0, -1);
     tick(game, 1);
-    expect(p.position.x - start.x, inInclusiveRange(11.0, 14.0));
+    expect(p.position.z - start.z, inInclusiveRange(11.0, 14.0));
     expect(p.position.y, lessThan(start.y));
     game.movement = ui.Offset.zero;
     tick(game, 9);

@@ -123,7 +123,8 @@ void main() {
         center + Vec3(0, y, -4.9),
         center + Vec3(3.8, y, -4.9),
         center + Vec3(3.8, y + 3.4, 1.8),
-        center + Vec3(-3.8, y + 3.4, 1.8),
+        center + Vec3(0, y + 3.4, 1.8),
+        center + Vec3(0, y + 3.4, -4.9),
         center + Vec3(-3.8, y + 3.4, -4.9),
         center + Vec3(-3.8, y + 6.8, 1.8)
       ];
@@ -159,7 +160,7 @@ void main() {
     expect(assisted.x, inExclusiveRange(0, .02));
     game.world.obstacles.add(const Obstacle(
         position: Vec3(0, 0, 10),
-        size: Vec3(4, 4, .4),
+        size: Vec3(4, 8, .4),
         kind: ObstacleKind.wall));
     expect(game.assistedDirection(origin, forward).x, 0);
   });
@@ -189,7 +190,7 @@ void main() {
       bot.position = const Vec3(140, 0, 140);
     }
     final bot = game.world.bots.first;
-    bot.position = Vec3(0, Terrain.height(0, 20), 20);
+    bot.position = Vec3(0, Terrain.height(0, 5), 5);
     bot.shotCooldown = 0;
     for (var i = 0; i < 120; i++) {
       game.update(1 / 60);
