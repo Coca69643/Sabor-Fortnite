@@ -37,9 +37,12 @@ try:
  import base64,io
  from pathlib import Path
  for file in sorted(Path('artifacts').glob('SCREEN-*.png')):
-  image=Image.open(file).convert('RGB');image.thumbnail((240,135))
-  out=io.BytesIO();image.save(out,format='JPEG',quality=40)
-  print('::notice title='+file.stem+'::'+base64.b64encode(out.getvalue()).decode())
+  image=Image.open(file).convert('RGB');image.thumbnail((480,270))
+  out=io.BytesIO();image.save(out,format='JPEG',quality=65)
+  encoded=base64.b64encode(out.getvalue()).decode()
+  chunks=[encoded[i:i+3000] for i in range(0,len(encoded),3000)]
+  for index,chunk in enumerate(chunks):
+   print(f'::notice title={file.stem}-part-{index+1:02d}-of-{len(chunks):02d}::{chunk}')
 except ImportError:
  print('Pillow unavailable; original screenshots remain in artifact.')
 PYIMAGE
