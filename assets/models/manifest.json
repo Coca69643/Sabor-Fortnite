@@ -15,9 +15,9 @@
     "sha256": "00dd308509ee051ccd16fb3225937a227646b40be3a8abf4f91e37f2cab69e17"
   },
   "island_world.glb": {
-    "bytes": 3013732,
-    "triangles_all_LODs": 18424,
-    "sha256": "c8e00289f795816be56f5b0f56cde3a51952cefc6db21dcab6fb819bbaefab51"
+    "bytes": 3018600,
+    "triangles_all_LODs": 18472,
+    "sha256": "7563c59ab8d860aada27accda7ee02ab6fa2fd143f436ce1986019999510fce9"
   },
   "weapons_and_builds.glb": {
     "bytes": 106316,

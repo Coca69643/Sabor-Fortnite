@@ -407,7 +407,19 @@ def island():
                         skirt.tri(a, c, d, [uv[0], uv[2], uv[3]], [ns[0], ns[2], ns[3]])
                 g.node(f"seam_{ix}_{iz}_lod{lod}", skirt, mat, root)
     roads = Geo()
-    nodes = [(0, -55), (85, 35), (65, 100), (-85, -65), (0, -55)]
+    nodes = [
+        (0, -55),
+        (85, 4),
+        (85, 35),
+        (85, 75),
+        (65, 75),
+        (65, 100),
+        (0, 20),
+        (-85, -22),
+        (-85, -40),
+        (-85, -65),
+        (0, -55),
+    ]
     for (ax, az), (bx, bz) in zip(nodes, nodes[1:]):
         dx, dz = bx - ax, bz - az
         length = math.hypot(dx, dz)
@@ -422,7 +434,12 @@ def island():
                 ((i + 1) / count, 1),
             ]:
                 x, z = ax + dx * t + nx * side, az + dz * t + nz * side
-                points.append((x, height(x, z) + 0.06, z))
+                road_y = height(x, z)
+                if abs(x + 85) <= 2.6 and -56 <= z <= -24:
+                    # Connect to the physical bridge deck rather than diving into the river.
+                    rise = smooth(-56, -52, z) * (1 - smooth(-28, -24, z))
+                    road_y = max(road_y, 3 + 1.2 * rise)
+                points.append((x, road_y + 0.06, z))
             roads.tri(points[0], points[2], points[1])
             roads.tri(points[3], points[1], points[2])
     g.node("Roads", roads, g.material("road_sand", (0.65, 0.57, 0.41)))

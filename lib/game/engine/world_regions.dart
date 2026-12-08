@@ -89,6 +89,9 @@ abstract final class WorldRegions {
       piece(farm + Vec3(x, 0, 18), const Vec3(5, 12, 5), visual: 6);
     }
     for (var i = 0; i < 9; i++) {
+      if (i == 4) {
+        continue;
+      } // Road gate through both fence lines.
       for (final side in [-1.0, 1.0]) {
         piece(farm + Vec3(-24 + i * 6, 0, side * 26), const Vec3(5, 1.2, .18),
             visual: 8);
