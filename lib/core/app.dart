@@ -134,14 +134,17 @@ class _MainMenuState extends State<MainMenu>
                                                         '${_profile.xp % 250} / 250 XP',
                                                         style: const TextStyle(
                                                             fontSize: 10,
-                                                            color: Colors
-                                                                .white60)),
+                                                            color: GameColors
+                                                                .ink)),
                                                     LinearProgressIndicator(
                                                         value: (_profile.xp %
                                                                 250) /
                                                             250,
                                                         color: GameColors.blue,
-                                                        minHeight: 3),
+                                                        backgroundColor:
+                                                            const Color(
+                                                                0xFFB2C8C4),
+                                                        minHeight: 7),
                                                   ])),
                                               const SizedBox(width: 14),
                                               Text('${_profile.coins} CR',

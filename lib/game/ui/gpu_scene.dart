@@ -144,7 +144,7 @@ class GpuScenePacket {
     values[length++] = o.size.y;
     values[length++] = o.size.z;
     values[length++] = o.yaw;
-    values[length++] = o.kind.index.toDouble();
+    values[length++] = (o.kind.index + o.visual * 8).toDouble();
     values[length++] = o.built ? 1 : 0;
     values[length++] = o.stone ? 1 : 0;
     values[length++] = o.metal ? 1 : 0;
@@ -186,7 +186,11 @@ class _GpuSceneState extends State<GpuScene>
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       final t = elapsed.inMicroseconds / 1e6;
-      if (t - _last < 1 / 30 ||
+      final rate = widget.game != null &&
+              widget.game!.quality.level(widget.game!.settings.quality) == 2
+          ? 30
+          : 60;
+      if (t - _last < 1 / rate ||
           _busy ||
           _suspended ||
           _texture == null ||

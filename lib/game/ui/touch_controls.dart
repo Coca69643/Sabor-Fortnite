@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
@@ -111,6 +112,11 @@ class _TouchActionState extends State<TouchAction> {
   @override
   Widget build(BuildContext context) {
     final selected = _pointer != null || widget.active;
+    final screen = MediaQuery.sizeOf(context);
+    final hudScale =
+        math.min(screen.height / 420, screen.width / 780).clamp(.5, 1.6);
+    // HUD uses a scaled design canvas; preserve at least 44 logical px on glass.
+    final touchSize = math.max(widget.size, 44 / hudScale);
     return Semantics(
       label: widget.label,
       button: true,
@@ -124,8 +130,8 @@ class _TouchActionState extends State<TouchAction> {
         onPointerUp: (e) => _release(e.pointer),
         onPointerCancel: (e) => _release(e.pointer),
         child: Container(
-          width: widget.size,
-          height: widget.size,
+          width: touchSize,
+          height: touchSize,
           decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: widget.primary

@@ -39,16 +39,39 @@ class IslandPois {
       village + const Vec3(-6, 0, 0),
       village + const Vec3(7, 0, 3)
     ]) {
+      // Window openings are physical voids: side wall base/sill/header and
+      // two piers. The front doorway remains fully open for touch navigation.
       for (final x in [-3.0, 3.0]) {
-        obstacles.add(Obstacle(
-            position: center + Vec3(x, 0, 0),
-            size: const Vec3(.4, 3.2, 8),
-            kind: ObstacleKind.wall));
+        for (final segment in const [
+          [0.0, 0.0, 8.0, 1.0],
+          [0.0, 2.3, 8.0, .9],
+          [-2.4, 1.0, 3.2, 1.3],
+          [2.4, 1.0, 3.2, 1.3]
+        ]) {
+          obstacles.add(Obstacle(
+              position: center + Vec3(x, segment[1], segment[0]),
+              size: Vec3(.4, segment[3], segment[2]),
+              kind: ObstacleKind.wall,
+              visual: 1));
+        }
       }
       obstacles.add(Obstacle(
           position: center + const Vec3(0, 0, 4),
           size: const Vec3(6, 3.2, .4),
-          kind: ObstacleKind.wall));
+          kind: ObstacleKind.wall,
+          visual: 1));
+      for (final x in [-1.9, 1.9]) {
+        obstacles.add(Obstacle(
+            position: center + Vec3(x, 0, -4),
+            size: const Vec3(2.2, 3.2, .4),
+            kind: ObstacleKind.wall,
+            visual: 1));
+      }
+      obstacles.add(Obstacle(
+          position: center + const Vec3(0, 2.3, -4),
+          size: const Vec3(1.6, .9, .4),
+          kind: ObstacleKind.wall,
+          visual: 1));
       obstacles.add(Obstacle(
           position: center + const Vec3(0, 3.2, 0),
           size: const Vec3(6.4, .2, 8.4),
@@ -60,17 +83,28 @@ class IslandPois {
       loot.add(Loot(center + const Vec3(1, 0, 1), LootKind.chest,
           rarity: WeaponRarity.rare));
     }
+    final west = village + const Vec3(-6, 0, 0);
+    for (final side in [-1.0, 1.0]) {
+      obstacles.add(Obstacle(
+          position: west + Vec3(side * 1.6, 3.4, 2),
+          size: const Vec3(4.2, 1.4, 3.2),
+          kind: ObstacleKind.ramp,
+          yaw: side > 0 ? -math.pi / 2 : math.pi / 2,
+          visual: 3));
+    }
     final east = village + const Vec3(7, 0, 3);
     obstacles.add(Obstacle(
         position: east + const Vec3(-1.6, 3.4, 0),
         size: const Vec3(8.4, 1.4, 3.2),
         kind: ObstacleKind.ramp,
-        yaw: math.pi / 2));
+        yaw: math.pi / 2,
+        visual: 2));
     obstacles.add(Obstacle(
         position: east + const Vec3(1.6, 3.4, 0),
         size: const Vec3(8.4, 1.4, 3.2),
         kind: ObstacleKind.ramp,
-        yaw: -math.pi / 2));
+        yaw: -math.pi / 2,
+        visual: 2));
     final random = math.Random(703);
     for (var i = 0; i < 30; i++) {
       final a = i * 2.399963;

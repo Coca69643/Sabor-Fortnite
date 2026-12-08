@@ -1,0 +1,135 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sabor_royale/core/app.dart';
+import 'package:sabor_royale/game/controllers/game_controller.dart';
+import 'package:sabor_royale/game/engine/math3d.dart';
+import 'package:sabor_royale/game/entities/entities.dart';
+import 'package:sabor_royale/game/ui/hud.dart';
+import 'package:sabor_royale/game/ui/touch_controls.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Map<String, dynamic> model(String name) {
+  final b = File('assets/models/$name.glb').readAsBytesSync();
+  // GLB header has a JSON chunk immediately after its 20-byte header.
+  final length = b[12] | b[13] << 8 | b[14] << 16 | b[15] << 24;
+  return jsonDecode(utf8.decode(b.sublist(20, 20 + length)))
+      as Map<String, dynamic>;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+      'every terrain LOD has separate skirts; ocean is not a tinted wood floor',
+      () {
+    final island = model('island_world');
+    final nodes = island['nodes'] as List<dynamic>;
+    expect(
+        nodes
+            .where((dynamic n) => (n['name'] as String).startsWith('seam_'))
+            .length,
+        192);
+    for (final n in nodes
+        .where((dynamic n) => (n['name'] as String).startsWith('seam_'))) {
+      final position = island['meshes'][n['mesh']]['primitives'][0]
+          ['attributes']['POSITION'];
+      expect(island['accessors'][position]['count'], greaterThan(0));
+    }
+    final props = model('environment_props');
+    final names =
+        (props['nodes'] as List<dynamic>).map((dynamic n) => n['name']);
+    expect(
+        names,
+        containsAll([
+          'Water',
+          'Pedestal',
+          'HouseFrames',
+          'RoofRed',
+          'RoofBlue',
+          'PlasterWall',
+          'chest_bands',
+          'tower_rails'
+        ]));
+    final water = (props['materials'] as List<dynamic>)
+            .firstWhere((dynamic m) => m['name'] == 'ocean_water')
+        as Map<String, dynamic>;
+    final color =
+        water['pbrMetallicRoughness']['baseColorFactor'] as List<dynamic>;
+    expect(color[1] as num, greaterThan(.65));
+    expect(color[2] as num, greaterThan(.8));
+  });
+  test('door and window openings are real collision voids in both houses', () {
+    final game = GameController(aerialDrop: false);
+    addTearDown(game.dispose);
+    for (final center in [const Vec3(-33, 4, 12), const Vec3(-20, 4, 15)]) {
+      // Shoot horizontally through the open side-window, above the sill.
+      final window = Vec3(center.x - 4, center.y + 1.65, center.z);
+      final walls = game.world.obstacles.where((o) => o.visual == 1).toList();
+      for (final wall in walls) {
+        final hit = game.world.obstacleHit(window, const Vec3(1, 0, 0), wall);
+        expect(hit == null || hit > 2, isTrue);
+      }
+      expect(game.world.blocked(center + const Vec3(0, 0, -4)), false);
+    }
+    expect(game.world.obstacles.any((o) => o.visual == 2), true);
+    expect(game.world.obstacles.any((o) => o.visual == 3), true);
+  });
+  testWidgets('touch arc has 44px targets, no overlap, one-tap build palette',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final game = GameController(aerialDrop: false);
+    addTearDown(game.dispose);
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: GameHud(game: game, onPause: () {}))));
+    final labels = ['ATIRAR', 'PULAR', 'MIRAR', 'CONSTRUIR', 'RECARREGAR'];
+    final rects = <Rect>[];
+    for (final label in labels) {
+      final button =
+          find.byWidgetPredicate((w) => w is TouchAction && w.label == label);
+      final rect = tester.getRect(button);
+      expect(rect.width, greaterThanOrEqualTo(43.9));
+      expect(rect.left, greaterThan(0));
+      expect(rect.bottom, lessThanOrEqualTo(320));
+      for (final other in rects) {
+        expect(rect.overlaps(other), false, reason: label);
+      }
+      rects.add(rect);
+    }
+    await tester.tap(find
+        .byWidgetPredicate((w) => w is TouchAction && w.label == 'CONSTRUIR'));
+    await tester.pump();
+    expect(game.building, true);
+    for (final label in ['PAREDE', 'RAMPA', 'PISO']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('RAMPA'));
+    await tester.pump();
+    expect(game.buildKind, BuildKind.ramp);
+    expect(game.buildPreview.position.y.isFinite, true);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('XP and world notices have explicit high contrast styling',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const TimberfallApp());
+    await tester.pump();
+    final xp = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator).first);
+    expect(xp.minHeight, 7);
+    expect(xp.backgroundColor, isNotNull);
+    await tester.tap(find.text('PRONTO!'));
+    await tester.pump();
+    final notices = tester.widgetList<HudNotice>(find.byType(HudNotice));
+    expect(notices.any((n) => n.text.contains('Escolha seu pouso')), true);
+    expect(notices.any((n) => n.text.contains('PLANADOR')), true);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

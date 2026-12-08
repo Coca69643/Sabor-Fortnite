@@ -23,12 +23,19 @@ class CombatFeedback extends CustomPainter {
         ..layout());
   @override
   void paint(Canvas canvas, Size size) {
+    final camera = game.camera;
+    final focal = size.height * camera.focalScale;
     for (var i = 0; i < game.effects.numbers.length; i++) {
       final number = game.effects.numbers[i];
       var amount = number.amount.clamp(0, 999);
-      var x = size.width * .5 + 28 + (i % 3) * 35;
-      final y =
-          size.height * .5 - 30 - (1 - number.life / .85) * 38 - (i ~/ 3) * 17;
+      // Project only the HUD anchor, never mesh vertices. Damage stays on the
+      // bot that was hit as the camera turns, instead of a fixed reticle cluster.
+      final anchor = camera.toView(number.position);
+      if (anchor.z < .2) continue;
+      var x = size.width * .5 + anchor.x * focal / anchor.z - 10;
+      final y = size.height * .5 - anchor.y * focal / anchor.z;
+      if (x < 0 || x > size.width - 30 || y < 0 || y > size.height - 20)
+        continue;
       var started = false;
       for (final divisor in const [100, 10, 1]) {
         final digit = amount ~/ divisor;
@@ -78,7 +85,7 @@ class Compass extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     final paint = Paint()
-      ..color = GameColors.ink
+      ..color = Colors.white
       ..strokeWidth = 1;
     for (var degree = 0; degree < 360; degree += 15) {
       final diff = wrapAngle(degree * math.pi / 180 - game.world.player.yaw);

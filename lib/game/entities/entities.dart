@@ -65,6 +65,7 @@ class Obstacle {
     this.built = false,
     this.stone = false,
     this.metal = false,
+    this.visual = 0,
   });
   final Vec3 position; // Base center, not geometric center.
   final Vec3 size;
@@ -73,6 +74,9 @@ class Obstacle {
   final bool built;
   final bool stone;
   final bool metal;
+
+  /// 0 ordinary, 1 plaster facade, 2 red roof, 3 blue roof.
+  final int visual;
   Vec3 get center => position + Vec3(0, size.y / 2, 0);
 }
 

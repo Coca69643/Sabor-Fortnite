@@ -97,8 +97,8 @@ class GameHud extends StatelessWidget {
                                 game.hud.value++;
                               })),
                       Positioned(
-                          right: 16,
-                          bottom: 58,
+                          right: 24,
+                          bottom: 72,
                           child: TouchAction(
                               icon: game.building
                                   ? Icons.add_box_outlined
@@ -110,44 +110,44 @@ class GameHud extends StatelessWidget {
                                   : game.slot == WeaponSlot.pickaxe
                                       ? 'EXTRAIR'
                                       : 'ATIRAR',
-                              size: 68,
+                              size: 76,
                               primary: true,
                               onDown: () => game.firing = true,
                               onUp: () => game.firing = false)),
                       Positioned(
-                          right: 106,
-                          bottom: 14,
+                          right: 108,
+                          bottom: 20,
                           child: TouchAction(
                               icon: Icons.arrow_upward,
                               label: 'PULAR',
                               size: 48,
                               onDown: game.jump)),
                       Positioned(
-                          right: 112,
-                          bottom: 86,
+                          right: 170,
+                          bottom: 88,
                           child: TouchAction(
                               icon: Icons.refresh,
                               label: 'RECARREGAR',
                               size: 44,
                               onDown: game.reload)),
                       Positioned(
-                          right: 18,
-                          bottom: 148,
+                          right: 108,
+                          bottom: 150,
                           child: TouchAction(
                               icon: game.building
                                   ? Icons.sports_esports_outlined
                                   : Icons.construction,
                               label: game.building ? 'COMBATE' : 'CONSTRUIR',
-                              size: 44,
+                              size: 50,
                               active: game.building,
                               onDown: game.toggleMode)),
                       Positioned(
-                          right: 112,
-                          bottom: 151,
+                          right: 24,
+                          bottom: 176,
                           child: TouchAction(
                               icon: Icons.center_focus_strong,
                               label: 'MIRAR',
-                              size: 44,
+                              size: 52,
                               active: game.aiming,
                               onDown: game.toggleAim)),
                       Positioned(
@@ -182,25 +182,18 @@ class GameHud extends StatelessWidget {
                             ]))),
                       if (p.gliding)
                         Positioned(
-                            left: w / 2 - 100,
-                            bottom: 86,
-                            width: 200,
+                            left: w / 2 - 90,
+                            top: 101,
+                            width: 180,
                             child: IgnorePointer(
-                                child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                  const Icon(Icons.paragliding,
-                                      size: 18, color: GameColors.ink),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                      '${(p.position.y - game.world.floorAt(p.position, p.position.y)).round()} m',
-                                      style: const TextStyle(
-                                          color: GameColors.ink, fontSize: 13))
-                                ]))),
+                                child: HudNotice(
+                                    text:
+                                        '↓ ${(p.position.y - game.world.floorAt(p.position, p.position.y)).round()} m • PLANADOR',
+                                    compact: true))),
                       // Small ammunition readout alongside the bar, NEVER over the character.
                       Positioned(
-                          right: 210,
-                          bottom: 20,
+                          left: w / 2 - 115,
+                          bottom: 60,
                           child: IgnorePointer(
                               child: Text(
                                   game.slot == WeaponSlot.pickaxe
@@ -211,8 +204,12 @@ class GameHud extends StatelessWidget {
                                               ? '↻ ${game.reloadRemaining.toStringAsFixed(1)}s'
                                               : '${game.magazine} / ${game.reserve}',
                                   style: const TextStyle(
-                                      fontSize: 15,
-                                      color: GameColors.ink,
+                                      fontSize: 13,
+                                      shadows: [
+                                        Shadow(
+                                            color: Colors.black, blurRadius: 3)
+                                      ],
+                                      color: Colors.white,
                                       fontWeight: FontWeight.w700)))),
                       if (game.building) ...[
                         Positioned(
@@ -268,27 +265,19 @@ class GameHud extends StatelessWidget {
                           top: 55,
                           width: 300,
                           child: IgnorePointer(
-                              child: Text(game.world.poiAt(p.position),
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                      fontSize: 10,
-                                      color: GameColors.ink,
-                                      letterSpacing: 1.4)))),
+                              child: HudNotice(
+                                  text: game.world.poiAt(p.position),
+                                  compact: true))),
                       Positioned(
                           left: w / 2 - 170,
                           top: 73,
                           width: 340,
                           child: IgnorePointer(
-                              child: Text(
-                                  game.outsideStorm
+                              child: HudNotice(
+                                  text: game.outsideStorm
                                       ? 'FORA DA ZONA SEGURA'
                                       : game.message,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      color: game.outsideStorm
-                                          ? const Color(0xFF98482D)
-                                          : GameColors.ink)))),
+                                  warning: game.outsideStorm))),
                     ])));
           }));
 }
@@ -371,4 +360,39 @@ class _StatBar extends StatelessWidget {
                     color: GameColors.ink,
                     fontWeight: FontWeight.w700)))
       ]);
+}
+
+/// High contrast announcements stay readable over grass, sand and bright sky.
+class HudNotice extends StatelessWidget {
+  const HudNotice(
+      {super.key,
+      required this.text,
+      this.compact = false,
+      this.warning = false});
+  final String text;
+  final bool compact, warning;
+  @override
+  Widget build(BuildContext context) => text.isEmpty
+      ? const SizedBox.shrink()
+      : Container(
+          padding:
+              EdgeInsets.symmetric(horizontal: 10, vertical: compact ? 3 : 5),
+          decoration: BoxDecoration(
+              color: const Color(0xCF112E3B),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: const Color(0x3379D9E5))),
+          child: Text(text,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: compact ? 11 : 12,
+                  fontWeight: FontWeight.w700,
+                  color: warning ? const Color(0xFFFFD294) : Colors.white,
+                  shadows: const [
+                    Shadow(
+                        color: Colors.black87,
+                        blurRadius: 2,
+                        offset: Offset(0, 1))
+                  ])));
 }

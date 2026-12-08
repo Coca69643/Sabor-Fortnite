@@ -1,27 +1,27 @@
 {
-  "island_world.glb": {
-    "bytes": 2082240,
-    "triangles_all_LODs": 10752,
-    "sha256": "69e4b7566645c909ea4f6ce55f5af0d05597a71175e77f12d393684a59051b82"
+  "benchmark_5000.glb": {
+    "bytes": 511160,
+    "triangles_all_LODs": 5000,
+    "sha256": "307a440350e4c3add987303763c287b7ebec54b06a9c1ae7230b81594559d0e6"
   },
   "character_rig.glb": {
-    "bytes": 227700,
+    "bytes": 227724,
     "triangles_all_LODs": 2060,
-    "sha256": "8a8425b153cf4e7cd636e204e69566383d4ffd939b990bc9c2e5c68b5d1e9cb5"
+    "sha256": "c6ad8c9f4538b3e6ba69502f22c04422998418875459a5ebb0f32babc266cc51"
   },
   "environment_props.glb": {
-    "bytes": 155268,
-    "triangles_all_LODs": 1424,
-    "sha256": "919991728666bb45e7b32cf721d0c031122c13e8dd69031f3b4466561b81788f"
+    "bytes": 285788,
+    "triangles_all_LODs": 2616,
+    "sha256": "595a13de4cff0d5b1fb22d08ab200cf7819a99d718b9d3b9a46de8d856a565bf"
+  },
+  "island_world.glb": {
+    "bytes": 2958688,
+    "triangles_all_LODs": 17920,
+    "sha256": "3e6e9e13939124f568a348814a58d6371e83decfc16358c5ab8a78b67ad140fb"
   },
   "weapons_and_builds.glb": {
     "bytes": 106316,
     "triangles_all_LODs": 972,
     "sha256": "e3e639fddafc62ecc96b56445195f31ebe7612dbc3a5228f6023cecac7fd120a"
-  },
-  "benchmark_5000.glb": {
-    "bytes": 511160,
-    "triangles_all_LODs": 5000,
-    "sha256": "307a440350e4c3add987303763c287b7ebec54b06a9c1ae7230b81594559d0e6"
   }
 }

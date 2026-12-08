@@ -119,6 +119,7 @@ class GameWorld {
           kind: o.kind,
           yaw: o.yaw,
           built: o.built,
+          visual: o.visual,
           stone: o.stone,
           metal: o.metal);
     }

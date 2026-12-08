@@ -5,6 +5,9 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_MENU
 adb logcat -c
+python3 tool/capture_smoke_screens.py &
+CAPTURE_PID=$!
+trap 'kill "$CAPTURE_PID" 2>/dev/null || true' EXIT
 bash tool/ci_run.sh flutter test integration_test/gpu_smoke_test.dart -d emulator-5554 2>&1 | tee artifacts/ANDROID-GLES-SMOKE.txt
 status=${PIPESTATUS[0]}
 if [ "$status" -eq 0 ]; then

@@ -370,6 +370,18 @@ def island():
                             ]
                             geo.tri(*vs, uv, ns)
                 g.node(f"terrain_{ix}_{iz}_lod{lod}", geo, mat, root)
+                skirt = Geo()
+                for edge in range(4):
+                    for t in range(0, 24, step):
+                        ends = [((x0+t,z0),(x0+t+step,z0)),
+                                ((x0+24,z0+t),(x0+24,z0+t+step)),
+                                ((x0+24-t,z0+24),(x0+24-t-step,z0+24)),
+                                ((x0,z0+24-t),(x0,z0+24-t-step))][edge]
+                        a,b=[(x,height(x,z),z) for x,z in ends]
+                        c=(b[0],b[1]-2.0,b[2]);d=(a[0],a[1]-2.0,a[2])
+                        uv=[((v[0]+96)/192,(v[2]+96)/192) for v in [a,b,c,d]]
+                        skirt.tri(a,b,c,uv[:3]);skirt.tri(a,c,d,[uv[0],uv[2],uv[3]])
+                g.node(f"seam_{ix}_{iz}_lod{lod}", skirt, mat, root)
     g.save("island_world.glb")
 
 
@@ -420,8 +432,8 @@ def character():
     # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
     # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.
     for label, shoulder, elbow, hand in [
-        ("right", (0.31, 0.29, 0.01), (0.36, -0.16, 0.15), (0.12, -0.02, 0.3)),
-        ("left", (-0.31, 0.29, 0.01), (-0.27, -0.09, 0.40), (0.10, -0.025, 0.64)),
+        ("right", (0.31, 0.29, 0.01), (0.43, -0.17, 0.15), (0.20, -0.045, 0.47)),
+        ("left", (-0.31, 0.29, 0.01), (-0.33, -0.16, 0.47), (0.18, -0.035, 0.81)),
     ]:
         arm = g.node(label + "_upper_arm", parent=chest, pos=shoulder)
         geo = Geo()
@@ -429,10 +441,10 @@ def character():
         g.node(label + "_upper_mesh", geo, fabric, arm)
         fore = g.node(label + "_elbow", parent=arm, pos=sub(elbow, shoulder))
         geo = Geo()
-        geo.capsule((0, 0, 0), sub(hand, elbow), 0.078)
-        geo.sphere(sub(hand, elbow), (0.075, 0.075, 0.08))
+        geo.capsule((0, 0, 0), sub(hand, elbow), 0.062)
+        geo.sphere(sub(hand, elbow), (0.065, 0.065, 0.075))
         g.node(label + "_fore_mesh", geo, skin, fore)
-    g.node("weapon_socket", parent=chest, pos=(0.12, 0.08, 0.3))
+    g.node("weapon_socket", parent=chest, pos=(0.20, 0.08, 0.47))
     wing = g.node("glider", parent=root)
     geo = Geo()
     for i in range(12):
@@ -476,8 +488,8 @@ def props():
     wood = g.material("wood", (0.43, 0.28, 0.15))
     green = g.material("foliage", (0.22, 0.4, 0.14))
     stone = g.material("stone", (0.47, 0.46, 0.4))
-    roof = g.material("roof", (0.49, 0.28, 0.16))
-    gold = g.material("chest", (0.65, 0.48, 0.16))
+    roof = g.material("roof", (0.78, 0.22, 0.13))
+    gold = g.material("chest_gold", (1.0, 0.70, 0.12))
     for low in [False, True]:
         root = g.node("TreeLow" if low else "Tree")
         geo = Geo()
@@ -486,7 +498,9 @@ def props():
         geo = Geo()
         for p, r in [
             ((0, 4.5, 0), (2.1, 1.5, 1.9)),
-            ((0.5, 5.9, 0.2), (1.65, 1.5, 1.6)),
+            ((0.5, 5.9, 0.2), (1.9, 1.65, 1.85)),
+            ((1.1, 4.7, -.5), (1.65, 1.4, 1.55)),
+            ((-.5, 5.8, -.7), (1.7, 1.5, 1.7)),
             ((-0.8, 5.0, 0.4), (1.5, 1.25, 1.6)),
         ]:
             geo.sphere(p, r, 6 if low else 9, 3 if low else 5)
@@ -497,7 +511,12 @@ def props():
     geo = Geo()
     geo.box((0, 0, 0), (1, 0.55, 0.75))
     geo.sphere((0, 0.55, 0), (0.5, 0.22, 0.37), 8, 3)
-    g.node("Chest", geo, gold)
+    chest=g.node("Chest")
+    g.node("golden_lid",geo,gold,chest)
+    bands=Geo()
+    for x in [-.34,.34]: bands.box((x,0,0),(.055,.65,.79))
+    bands.box((0,.22,.405),(.18,.19,.06))
+    g.node("chest_bands",bands,g.material("chest_trim",(.24,.36,.42)),chest)
     geo = Geo()
     geo.box((0, 0, 0), (1.5, 0.15, 1.5))
     geo.sphere((0, 0.18, 0), (0.6, 0.15, 0.6), 10, 3)
@@ -526,11 +545,53 @@ def props():
             geo.capsule((x, 0, z), (x, 7, z), 0.2, 6)
     geo.box((0, 6.5, 0), (8.4, 0.25, 4.8))
     geo.box((0, 8.7, 0), (8.6, 0.2, 5))
-    g.node("Watchtower", geo, wood)
+    tower=g.node("Watchtower")
+    g.node("tower_posts_decks",geo,wood,tower)
+    rails=Geo()
+    for z in [-2.2,2.2]:
+        rails.box((0,7.35,z),(8.3,.12,.12))
+        for x in [-4,-2,0,2,4]:rails.box((x,6.75,z),(.10,.7,.10))
+    g.node("tower_rails",rails,g.material("tower_paint",(.84,.88,.76)),tower)
     geo = Geo()
     for i in range(25):
         geo.box((0, 0, -12 + i), (3, 0.2, 0.9))
     g.node("Bridge", geo, wood)
+    plaster=g.material("plaster",(.91,.85,.67))
+    trim=g.material("painted_trim",(.16,.48,.61))
+    geo=Geo();geo.box((0,0,0),(1,1,1));g.node("PlasterWall",geo,plaster)
+    for label,color in [("Red",(.83,.25,.16)),("Blue",(.13,.40,.66))]:
+        tile=g.material("tile_"+label.lower(),color)
+        geo=Geo()
+        # Normalized wedge exactly follows physics ramp. Tile courses remain on
+        # the slope, not coplanar overlays that cause Z-fighting.
+        a,b,c,d,e,f=(-.5,0,-.5),(.5,0,-.5),(-.5,1,.5),(.5,1,.5),(-.5,0,.5),(.5,0,.5)
+        for face in [(a,c,b),(b,c,d),(a,e,c),(b,d,f),(c,e,f),(c,f,d),(a,b,f),(a,f,e)]:geo.tri(*face)
+        for i in range(8):
+            z=-.5+(i+.5)/8
+            geo.box((0,z+.505,z),(1.025,.012,.014))
+        g.node("Roof"+label,geo,tile)
+    # Facade frames surround actual voids in collision walls. No painted opaque
+    # window cards. Ground-floor front door is 1.6m clear width, 2.3m tall.
+    facade=Geo()
+    for x in [-.86,.86]:facade.box((x,0,-4.24),(.12,2.42,.13))
+    facade.box((0,2.3,-4.24),(1.84,.12,.13))
+    for x in [-3.23,3.23]:
+        for z in [-.86,.86]:facade.box((x,1.0,z),(.13,1.38,.12))
+        for y in [1.0,2.3]:facade.box((x,y,0),(.16,.10,1.84))
+        facade.box((x,.93,0),(.40,.12,2.02))
+    g.node("HouseFrames",facade,trim)
+    # Lobby pedestal: two matte circular stone tiers plus a thin turquoise ring.
+    pedestal=g.node("Pedestal")
+    for name,radius,y,color in [("plinth",1.0,-.16,(.25,.38,.43)),("deck",.91,0.0,(.76,.85,.82)),("inlay",.94,-.09,(.18,.78,.80))]:
+        mat=g.material(name,color);geo=Geo()
+        for i in range(48):
+            a=i*math.tau/48;b=(i+1)*math.tau/48
+            p=(radius*math.cos(a),y,radius*math.sin(a));q=(radius*math.cos(b),y,radius*math.sin(b))
+            geo.tri((0,y,0),q,p)
+            lowp=(p[0],y-.06,p[2]);lowq=(q[0],y-.06,q[2])
+            geo.tri(p,q,lowq);geo.tri(p,lowq,lowp)
+        g.node(name,geo,mat,pedestal)
+    water=g.material("ocean_water",(.12,.72,.83));geo=Geo();geo.box((0,0,0),(1,1,1));g.node("Water",geo,water)
     g.save("environment_props.glb")
 
 

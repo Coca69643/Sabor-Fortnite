@@ -58,7 +58,7 @@ final class TimberRenderer {
   private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
   private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
   private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
-  private int program, uMvp, uModel, uColor, uTex, uUseTex, uEye, uFog;
+  private int program, uMvp, uModel, uColor, uTex, uUseTex, uEye, uFog, uStyle, uAlpha, uTime;
   private int width,
     height,
     quality = 1,
@@ -80,6 +80,8 @@ final class TimberRenderer {
   private final int[] ids = new int[2];
   private final float[] terrainCenters = new float[64 * 3];
   private final int[][] terrainMeshes = new int[64][3];
+  private final int[][] terrainSeams = new int[64][3];
+  private float drawAlpha = 1;
   private static final int LootChest = 6;
   private int[] subtree; // Shared character parent indices.
   private int weaponSocket = -1;
@@ -92,7 +94,7 @@ final class TimberRenderer {
   };
   private volatile long frames;
   private long lastLog, totalDrawNs, lastResize;
-  private volatile int drawCalls, triangles, nonSkySamples;
+  private volatile int drawCalls, triangles, nonSkySamples, cornerAlpha;
   private final ByteBuffer pixel = ByteBuffer.allocateDirect(4);
   private volatile long pixelChecksum;
   private float eyeX, eyeY, eyeZ, time;
@@ -168,6 +170,9 @@ final class TimberRenderer {
     uMvp = glGetUniformLocation(program, "uMvp");
     uModel = glGetUniformLocation(program, "uModel");
     uColor = glGetUniformLocation(program, "uColor");
+    uStyle = glGetUniformLocation(program, "uStyle");
+    uAlpha = glGetUniformLocation(program, "uAlpha");
+    uTime = glGetUniformLocation(program, "uTime");
     uTex = glGetUniformLocation(program, "uTex");
     uUseTex = glGetUniformLocation(program, "uUseTex");
     uEye = glGetUniformLocation(program, "uEye");
@@ -177,7 +182,8 @@ final class TimberRenderer {
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
-    glClearColor(.58f, .71f, .71f, 1);
+    if (lobby && !benchmark) glClearColor(0, 0, 0, 0);
+    else glClearColor(.34f, .70f, .94f, 1);
     if (benchmark) bench = load("benchmark_5000.glb");
     else {
       character = load("character_rig.glb");
@@ -194,15 +200,17 @@ final class TimberRenderer {
         "Rig capacity exceeded"
       );
       weaponSocket = character.findNode("weapon_socket");
+      props = load("environment_props.glb");
       if (!lobby) {
         island = load("island_world.glb");
-        props = load("environment_props.glb");
         for (int z = 0; z < 8; z++) for (int x = 0; x < 8; x++) {
           int n = z * 8 + x;
           terrainCenters[n * 3] = -84 + x * 24;
           terrainCenters[n * 3 + 2] = -84 + z * 24;
           for (int lod = 0; lod < 3; lod++) terrainMeshes[n][lod] =
             island.findNode("terrain_" + x + "_" + z + "_lod" + lod);
+          for (int lod = 0; lod < 3; lod++) terrainSeams[n][lod] =
+            island.findNode("seam_" + x + "_" + z + "_lod" + lod);
         }
       }
     }
@@ -295,6 +303,7 @@ final class TimberRenderer {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glUseProgram(program);
     glUniform1i(uTex, 0);
+    glUniform1f(uTime, time);
     eyeX = state[3];
     eyeY = state[4];
     eyeZ = state[5];
@@ -343,6 +352,10 @@ final class TimberRenderer {
       drawNode(bench, 0, model, false);
     } else {
       if (!lobby) drawWorld();
+      else {
+        transform(model, 0, 0, 0, 0, 1, 1, 1);
+        drawNamed(props, "Pedestal", model, true, 1, 1, 1);
+      }
       int offset = 24;
       for (int i = 0; i < (int) state[9]; i++, offset += 16) drawActor(
         offset,
@@ -366,14 +379,19 @@ final class TimberRenderer {
           GL_UNSIGNED_BYTE,
           pixel
         );
+        int alpha = pixel.get(3) & 255;
         int r = pixel.get(0) & 255,
           g = pixel.get(1) & 255,
           b = pixel.get(2) & 255;
         checksum = checksum * 31 + r * 65536 + g * 256 + b;
         if (
-          Math.abs(r - 148) + Math.abs(g - 181) + Math.abs(b - 181) > 12
+          alpha > 0 &&
+          Math.abs(r - 87) + Math.abs(g - 179) + Math.abs(b - 240) > 12
         ) changed++;
       }
+      pixel.position(0);
+      glReadPixels(1, height - 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+      cornerAlpha = pixel.get(3) & 255;
       nonSkySamples = changed;
       pixelChecksum = checksum;
     }
@@ -431,15 +449,24 @@ final class TimberRenderer {
             ? 1
             : 2;
       drawNode(island, terrainMeshes[n][lod], model, false);
+      glDisable(GL_CULL_FACE);
+      drawNode(island, terrainSeams[n][lod], model, false);
+      glEnable(GL_CULL_FACE);
     }
     // Opaque water uses a depth-tested shader, never a white full-screen quad.
     transform(model, 0, -.42f, 0, 0, 440, .06f, 440);
-    drawNamed(weapons, "Floor", model, false, .19f, .40f, .43f);
+    drawNamed(props, "Water", model, false, 1, 1, 1);
     transform(model, 32, .38f, -24, 0, 22, .04f, 26);
-    drawNamed(weapons, "Floor", model, false, .23f, .48f, .49f);
+    drawNamed(props, "Water", model, false, 1, 1, 1);
+    for (int house = 0; house < 2; house++) {
+      float hx = house == 0 ? -33 : -20,
+        hz = house == 0 ? 12 : 15;
+      transform(model, hx, terrainHeight(hx, hz), hz, 0, 1, 1, 1);
+      drawNamed(props, "HouseFrames", model, false, 1, 1, 1);
+    }
     // Small tower deck is collision-backed; rift sits on its reachable roof.
     transform(model, 0, terrainHeight(0, 22), 22, 0, 1, 1, 1);
-    drawNamed(props, "Watchtower", model, false, 1, 1, 1);
+    drawNamed(props, "Watchtower", model, true, 1, 1, 1);
     transform(model, 0, terrainHeight(0, 22) + 8.9f, 22, 0, 1, 1, 1);
     drawNamed(props, "Rift", model, true, 1, 1, 1);
     for (int i = 0; i < 2; i++) {
@@ -453,6 +480,7 @@ final class TimberRenderer {
   private void drawObjects(int offset) {
     int obstacles = (int) state[10];
     float maxDist = quality == 0 ? 110 : quality == 1 ? 85 : 60;
+    int previewOffset = -1;
     for (int i = 0; i < obstacles; i++, offset += 12) {
       float x = state[offset],
         y = state[offset + 1],
@@ -461,7 +489,9 @@ final class TimberRenderer {
         sy = state[offset + 4],
         sz = state[offset + 5],
         yaw = state[offset + 6];
-      int kind = (int) state[offset + 7];
+      int encoded = (int) state[offset + 7],
+        kind = encoded % 8,
+        visual = encoded / 8;
       float dx = x - eyeX,
         dz = z - eyeZ,
         r = Math.max(sy, Math.max(sx, sz));
@@ -470,6 +500,10 @@ final class TimberRenderer {
       ) continue;
       float shake = (float) Math.sin(time * 95) * state[offset + 11] * .13f;
       boolean preview = state[offset + 8] == 2;
+      if (preview) {
+        previewOffset = offset;
+        continue;
+      }
       if (kind == 3) {
         // Organic tree template scales to collider dimensions.
         transform(model, x + shake, y, z, yaw, sx / 4.2f, sy / 7.4f, sz / 4.2f);
@@ -478,9 +512,9 @@ final class TimberRenderer {
           dx * dx + dz * dz > 1600 || quality == 2 ? "TreeLow" : "Tree",
           model,
           true,
-          1,
-          1,
-          1
+          .92f + (float) Math.sin(x * 3 + z) * .12f,
+          1.1f,
+          .87f + (float) Math.cos(z * 2) * .12f
         );
       } else if (kind == 4) {
         transform(model, x + shake, y, z, yaw, sx / 2.8f, sy / 1.7f, sz / 2.4f);
@@ -511,8 +545,18 @@ final class TimberRenderer {
               ? .69f
               : 1;
         drawNamed(
-          weapons,
-          kind == 2 ? "Ramp" : kind == 5 ? "Floor" : "Wall",
+          visual > 0 ? props : weapons,
+          visual == 1
+            ? "PlasterWall"
+            : visual == 2
+              ? "RoofRed"
+              : visual == 3
+                ? "RoofBlue"
+                : kind == 2
+                  ? "Ramp"
+                  : kind == 5
+                    ? "Floor"
+                    : "Wall",
           model,
           false,
           red,
@@ -537,7 +581,7 @@ final class TimberRenderer {
         chest ? 1 : .55f,
         chest ? 1 : .45f
       );
-      drawNamed(props, "Chest", model, false, 1, 1, 1);
+      drawNamed(props, "Chest", model, true, 1, 1, 1);
     }
     // Pooled particle transforms; same immutable box VBO shared by every particle.
     for (int i = 0; i < (int) state[12]; i++, offset += 6) {
@@ -583,6 +627,38 @@ final class TimberRenderer {
       );
       Matrix.scaleM(model, 0, .018f, .018f, len);
       drawNamed(weapons, "Wall", model, false, 1.8f, 1.55f, .65f);
+    }
+    if (previewOffset >= 0) {
+      int o = previewOffset,
+        kind = (int) state[o + 7] % 8;
+      transform(
+        model,
+        state[o],
+        state[o + 1] + .025f,
+        state[o + 2],
+        state[o + 6],
+        state[o + 3],
+        state[o + 4],
+        state[o + 5]
+      );
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      glDepthMask(false);
+      glDisable(GL_CULL_FACE);
+      drawAlpha = .36f;
+      drawNamed(
+        weapons,
+        kind == 2 ? "Ramp" : kind == 5 ? "Floor" : "Wall",
+        model,
+        false,
+        state[16] > 0 ? .4f : 2.5f,
+        state[16] > 0 ? 2.8f : .35f,
+        2.4f
+      );
+      drawAlpha = 1;
+      glDepthMask(true);
+      glEnable(GL_CULL_FACE);
+      glDisable(GL_BLEND);
     }
   }
 
@@ -749,6 +825,8 @@ final class TimberRenderer {
       mesh.color[2] * b,
       1
     );
+    glUniform1f(uStyle, mesh.style);
+    glUniform1f(uAlpha, drawAlpha);
     glUniform1f(uUseTex, mesh.texture != 0 ? 1 : 0);
     glBindTexture(GL_TEXTURE_2D, mesh.texture);
     glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
@@ -805,9 +883,18 @@ final class TimberRenderer {
 
   private int createProgram() {
     String vertex =
-      "uniform mat4 uMvp,uModel; attribute vec3 aPosition,aNormal; attribute vec2 aUv; varying vec3 vNormal,vWorld; varying vec2 vUv; void main(){ vec4 w=uModel*vec4(aPosition,1.0);vWorld=w.xyz;vNormal=normalize(mat3(uModel)*aNormal);vUv=aUv;gl_Position=uMvp*vec4(aPosition,1.0);}";
+      "uniform mat4 uMvp,uModel; attribute vec3 aPosition,aNormal; attribute vec2 aUv; varying highp vec3 vWorld; varying mediump vec3 vNormal; varying mediump vec2 vUv; void main(){vec4 w=uModel*vec4(aPosition,1.0);vWorld=w.xyz;mat3 m=mat3(uModel);vec3 inv=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));vNormal=normalize(m*(aNormal/max(inv,vec3(0.00001))));vUv=aUv;gl_Position=uMvp*vec4(aPosition,1.0);}";
     String fragment =
-      "precision mediump float; uniform vec4 uColor; uniform sampler2D uTex; uniform float uUseTex,uFog; uniform vec3 uEye; varying vec3 vNormal,vWorld; varying vec2 vUv; void main(){vec3 tex=mix(vec3(1.0),texture2D(uTex,vUv).rgb,uUseTex);float sun=max(dot(normalize(vNormal),normalize(vec3(-0.4,0.85,-0.35))),0.0);vec3 c=uColor.rgb*tex*(0.64+0.36*sun);float fog=uFog>0.0?smoothstep(uFog*.65,uFog*1.6,length(vWorld-uEye)):0.0;gl_FragColor=vec4(mix(c,vec3(0.58,0.71,0.71),fog),1.0);}";
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
+      "uniform vec4 uColor; uniform sampler2D uTex; uniform float uUseTex,uFog,uStyle,uAlpha,uTime; uniform vec3 uEye; varying highp vec3 vWorld; varying mediump vec3 vNormal; varying mediump vec2 vUv; void main(){" +
+      "vec3 tex=mix(vec3(1.0),texture2D(uTex,vUv).rgb,uUseTex);vec3 n=normalize(vNormal);vec3 view=normalize(uEye-vWorld);float sun=smoothstep(-0.15,0.85,dot(n,normalize(vec3(-0.4,0.85,-0.35))));" +
+      "vec3 ambient=mix(vec3(0.38,0.50,0.66),vec3(0.65,0.77,0.86),n.y*.5+.5);vec3 base=uColor.rgb*tex;" +
+      "if(uStyle>0.5&&uStyle<1.5){float beach=1.0-smoothstep(-0.3,1.9,vWorld.y);base=mix(base,vec3(.93,.86,.64),beach*.85);}" +
+      "vec3 c=base*(ambient+vec3(.55,.44,.28)*sun);float rim=pow(1.0-max(dot(n,view),0.0),3.0);" +
+      "if(uStyle>2.5)c+=vec3(.36,.65,.75)*rim*.22;" +
+      "if(uStyle>3.5)c+=vec3(.18,.11,.015)+vec3(.9,.65,.2)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0)*.5;" +
+      "if(uStyle>1.5&&uStyle<2.5){float ripple=sin(vWorld.x*.9+uTime*.9)*sin(vWorld.z*.7-uTime*.6);float foam=(1.0-smoothstep(.06,.20,abs(ripple)))*.035;c=vec3(.06,.61,.77)+vec3(.025,.07,.05)*ripple+foam; c+=vec3(.12,.18,.19)*pow(1.0-max(dot(n,view),0.0),3.0);}" +
+      "float fog=uFog>0.0?smoothstep(uFog*.8,uFog*2.0,length(vWorld-uEye)):0.0;gl_FragColor=vec4(mix(c,vec3(.48,.76,.92),fog*.65),uAlpha);}";
     int vs = shader(GL_VERTEX_SHADER, vertex),
       fs = shader(GL_FRAGMENT_SHADER, fragment),
       p = glCreateProgram();
@@ -947,6 +1034,19 @@ final class TimberRenderer {
         indices,
         GL_STATIC_DRAW
       );
+      String materialName = materials
+        .getJSONObject(p.getInt("material"))
+        .getString("name");
+      mesh.style = materialName.equals("organic_biome_atlas")
+        ? 1
+        : materialName.equals("ocean_water")
+          ? 2
+          : materialName.equals("chest_gold")
+            ? 4
+            : filename.equals("character_rig.glb") ||
+                filename.equals("weapons_and_builds.glb")
+              ? 3
+              : 0;
       mesh.armor = materials
         .getJSONObject(p.getInt("material"))
         .getString("name")
@@ -1004,6 +1104,7 @@ final class TimberRenderer {
   private static class Mesh {
 
     boolean armor;
+    int style;
     int vbo, ibo, indices, texture;
     final float[] color = new float[4];
   }
@@ -1058,6 +1159,7 @@ final class TimberRenderer {
     stats.put("height", height);
     stats.put("quality", quality);
     stats.put("nonSkySamples", nonSkySamples);
+    stats.put("cornerAlpha", cornerAlpha);
     stats.put("pixelChecksum", pixelChecksum);
     stats.put("lobby", lobby);
     stats.put("benchmark", benchmark);

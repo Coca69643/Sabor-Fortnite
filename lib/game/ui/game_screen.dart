@@ -228,7 +228,10 @@ class _GameScreenState extends State<GameScreen>
                                   color: _game.hitMarker > 0 &&
                                           _game.headshotMarker
                                       ? GameColors.yellow
-                                      : GameColors.ink,
+                                      : Colors.white,
+                                  shadows: const [
+                                    Shadow(color: Colors.black87, blurRadius: 3)
+                                  ],
                                   size: _game.aiming ? 18 : 24,
                                 )))),
                 Positioned.fill(

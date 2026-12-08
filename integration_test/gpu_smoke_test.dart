@@ -7,6 +7,7 @@ import 'package:sabor_royale/main.dart' as app;
 import 'package:sabor_royale/core/profile/player_profile.dart';
 import 'package:sabor_royale/game/ui/gpu_scene.dart';
 import 'package:sabor_royale/game/engine/math3d.dart';
+import 'package:sabor_royale/game/entities/entities.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -58,13 +59,21 @@ void main() {
     await wait(tester, 4);
     final reports = <Object>[];
     Future<void> Function()? disposeAudio;
-    reports.add(await stats(tester));
+    final lobbyStats = await stats(tester);
+    expect(lobbyStats['cornerAlpha'], 0,
+        reason: 'Lobby must composite alpha, no gray square');
+    reports.add(lobbyStats);
+    // ignore: avoid_print
+    print('TIMBER-SCREENSHOT lobby');
+    await wait(tester, 1);
     for (var run = 0; run < 2; run++) {
       await tester.tap(find.text('PRONTO!'));
       await wait(tester, 3);
       final scene = tester.widget<GpuScene>(find.byType(GpuScene));
       final game = scene.game!;
       disposeAudio = game.audio?.dispose;
+      // ignore: avoid_print
+      print('TIMBER-SCREENSHOT drop-$run');
       // Keep this a rendering/drop test, not a bot survival lottery.
       for (final bot in game.world.bots) {
         bot.position = const Vec3(70, 0, 70);
@@ -83,6 +92,21 @@ void main() {
       final report = await stats(tester);
       expect(report['lobby'], false);
       reports.add(report);
+      // Exercise the new transparent preview pipeline against opaque depth.
+      game.toggleMode();
+      game.selectBuild(BuildKind.ramp);
+      await wait(tester, 1);
+      reports.add(await stats(tester));
+      game.toggleMode();
+      if (run == 0) {
+        game.world.player.position = const Vec3(-27, 4, 0);
+        game.world.player.yaw = 0;
+        game.cameraRig.reset();
+        await wait(tester, 2);
+        // ignore: avoid_print
+        print('TIMBER-SCREENSHOT village');
+        await wait(tester, 1);
+      }
       game.settings.quality =
           run == 0 ? GraphicsQuality.low : GraphicsQuality.high;
       game.quality.penalty = 0;
