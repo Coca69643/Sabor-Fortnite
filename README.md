@@ -8,8 +8,9 @@ não executam mais projeção/sort de triângulos Dart nem `Canvas.drawVertices`
 
 > **100% Android.** `ios/` preservado. Nenhum build/compile/test iOS.
 > A 2.0 passou no CI mas apresentou clarão/congelamento/crash na descida no telefone
-> do usuário. A 2.1 substitui esse pipeline; **a causa exata e a correção no telefone
-> ainda precisam de logcat/reteste**, não podem ser inferidas de CI aprovado.
+> do usuário. Após a2.1, o usuário confirmou ilha visível e descida sem crash
+> no telefone. A2.2 melhora apresentação/toque; isso não vira garantia universal
+> de drivers,60FPS ou estabilidade térmica.
 
 ## O que mudou
 

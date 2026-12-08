@@ -22,6 +22,13 @@ class GameHud extends StatelessWidget {
                 .clamp(.5, 1.6)
                 .toDouble();
             final w = c.maxWidth / scale, h = c.maxHeight / scale;
+            final thumb = math.max(52.0, 44 / scale);
+            final fire = math.max(76.0, 44 / scale);
+            final aux = math.max(44.0, 44 / scale);
+            final fireBottom = thumb + 24;
+            final innerRight = 36 + fire / 2 + thumb / 2;
+            final inventoryWidth = math.max(240.0, 240 / scale);
+            final inventoryHeight = math.max(44.0, 48 / scale);
             final p = game.world.player,
                 seconds = game.world.stormCountdown.ceil();
             return FittedBox(
@@ -95,7 +102,7 @@ class GameHud extends StatelessWidget {
                               })),
                       Positioned(
                           right: 24,
-                          bottom: 72,
+                          bottom: fireBottom,
                           child: TouchAction(
                               icon: game.building
                                   ? Icons.add_box_outlined
@@ -107,50 +114,50 @@ class GameHud extends StatelessWidget {
                                   : game.slot == WeaponSlot.pickaxe
                                       ? 'EXTRAIR'
                                       : 'ATIRAR',
-                              size: 76,
+                              size: fire,
                               primary: true,
                               onDown: () => game.firing = true,
                               onUp: () => game.firing = false)),
                       Positioned(
-                          right: 116,
-                          bottom: 20,
+                          right: innerRight,
+                          bottom: 16,
                           child: TouchAction(
                               icon: Icons.arrow_upward,
                               label: 'PULAR',
-                              size: 48,
+                              size: thumb,
                               onDown: game.jump)),
                       Positioned(
-                          right: 170,
-                          bottom: 88,
+                          right: 24 + fire / 2 + 2 * (thumb + 12) - aux / 2,
+                          bottom: fireBottom + fire / 2 - aux / 2,
                           child: TouchAction(
                               icon: Icons.refresh,
                               label: 'RECARREGAR',
-                              size: 44,
+                              size: aux,
                               onDown: game.reload)),
                       Positioned(
-                          right: 108,
-                          bottom: 150,
+                          right: innerRight,
+                          bottom: fireBottom + fire + 8,
                           child: TouchAction(
                               icon: game.building
                                   ? Icons.sports_esports_outlined
                                   : Icons.construction,
                               label: game.building ? 'COMBATE' : 'CONSTRUIR',
-                              size: 50,
+                              size: thumb,
                               active: game.building,
                               onDown: game.toggleMode)),
                       Positioned(
-                          right: 24,
-                          bottom: 176,
+                          right: 24 + (fire - thumb) / 2,
+                          bottom: fireBottom + fire + 8,
                           child: TouchAction(
                               icon: Icons.center_focus_strong,
                               label: 'MIRAR',
-                              size: 52,
+                              size: thumb,
                               active: game.aiming,
                               onDown: game.toggleAim)),
                       Positioned(
-                          left: w / 2 - 120,
+                          left: w / 2 - inventoryWidth / 2,
                           bottom: 12,
-                          width: 240,
+                          width: inventoryWidth,
                           child: Row(children: [
                             for (final slot in WeaponSlot.values)
                               Expanded(
@@ -158,12 +165,14 @@ class GameHud extends StatelessWidget {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 2),
                                       child: _InventorySlot(
-                                          game: game, slot: slot)))
+                                          game: game,
+                                          slot: slot,
+                                          scale: scale)))
                           ])),
                       if (game.healRemaining > 0)
                         Positioned(
                             left: w / 2 - 90,
-                            bottom: 86,
+                            bottom: inventoryHeight + 44,
                             width: 180,
                             child: IgnorePointer(
                                 child: Column(children: [
@@ -188,30 +197,32 @@ class GameHud extends StatelessWidget {
                                         '↓ ${(p.position.y - game.world.floorAt(p.position, p.position.y)).round()} m • PLANADOR',
                                     compact: true))),
                       // Small ammunition readout alongside the bar, NEVER over the character.
-                      Positioned(
-                          left: w / 2 - 115,
-                          bottom: 60,
-                          child: IgnorePointer(
-                              child: Text(
-                                  game.slot == WeaponSlot.pickaxe
-                                      ? ''
-                                      : game.slot == WeaponSlot.heal
-                                          ? '${game.medkits} curas'
-                                          : game.reloadRemaining > 0
-                                              ? '↻ ${game.reloadRemaining.toStringAsFixed(1)}s'
-                                              : '${game.magazine} / ${game.reserve}',
-                                  style: const TextStyle(
-                                      fontSize: 13,
-                                      shadows: [
-                                        Shadow(
-                                            color: Colors.black, blurRadius: 3)
-                                      ],
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700)))),
+                      if (!game.building)
+                        Positioned(
+                            left: w / 2 - 115,
+                            bottom: inventoryHeight + 20,
+                            child: IgnorePointer(
+                                child: Text(
+                                    game.slot == WeaponSlot.pickaxe
+                                        ? ''
+                                        : game.slot == WeaponSlot.heal
+                                            ? '${game.medkits} curas'
+                                            : game.reloadRemaining > 0
+                                                ? '↻ ${game.reloadRemaining.toStringAsFixed(1)}s'
+                                                : '${game.magazine} / ${game.reserve}',
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        shadows: [
+                                          Shadow(
+                                              color: Colors.black,
+                                              blurRadius: 3)
+                                        ],
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700)))),
                       if (game.building) ...[
                         Positioned(
                             left: w / 2 - 140,
-                            bottom: 68,
+                            bottom: inventoryHeight + 48,
                             width: 280,
                             child: Row(children: [
                               for (final kind in BuildKind.values)
@@ -236,8 +247,8 @@ class GameHud extends StatelessWidget {
                                       onTap: game.toggleMaterial)),
                             ])),
                         Positioned(
-                            right: 210,
-                            bottom: 47,
+                            left: w / 2 - 130,
+                            bottom: inventoryHeight + 22,
                             child: IgnorePointer(
                                 child: Text(
                                     '${game.materialLabel.toLowerCase()} ${game.materials} / 20',
@@ -286,9 +297,11 @@ class GameHud extends StatelessWidget {
 }
 
 class _InventorySlot extends StatelessWidget {
-  const _InventorySlot({required this.game, required this.slot});
+  const _InventorySlot(
+      {required this.game, required this.slot, required this.scale});
   final GameController game;
   final WeaponSlot slot;
+  final double scale;
   @override
   Widget build(BuildContext context) => Semantics(
       button: true,
@@ -303,7 +316,7 @@ class _InventorySlot extends StatelessWidget {
       child: GestureDetector(
           onTap: () => game.selectSlot(slot),
           child: Container(
-              height: 44,
+              height: math.max(44, 48 / scale),
               decoration: BoxDecoration(
                   color: game.slot == slot
                       ? const Color(0xE6E9C96D)
@@ -321,7 +334,7 @@ class _InventorySlot extends StatelessWidget {
                           Icons.gps_fixed,
                           Icons.health_and_safety
                         ][slot.index],
-                        size: 19,
+                        size: math.max(19, 20 / scale),
                         color: GameColors.ink),
                     Text(
                         const [
@@ -331,8 +344,8 @@ class _InventorySlot extends StatelessWidget {
                           '3×',
                           'CURA'
                         ][slot.index],
-                        style: const TextStyle(
-                            fontSize: 8,
+                        style: TextStyle(
+                            fontSize: math.max(8, 9 / scale),
                             color: GameColors.ink,
                             fontWeight: FontWeight.w700))
                   ]))));

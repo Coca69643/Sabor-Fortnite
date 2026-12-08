@@ -10,6 +10,13 @@ CAPTURE_PID=$!
 trap 'kill "$CAPTURE_PID" 2>/dev/null || true' EXIT
 bash tool/ci_run.sh flutter test integration_test/gpu_smoke_test.dart -d emulator-5554 2>&1 | tee artifacts/ANDROID-GLES-SMOKE.txt
 status=${PIPESTATUS[0]}
+if [ "$status" -ne 0 ] && grep -Eq "loading .*gpu_smoke_test.dart.*failed" artifacts/ANDROID-GLES-SMOKE.txt && grep -Eq 'VmServiceDisappearedException|Connection closed before full header was received' artifacts/ANDROID-GLES-SMOKE.txt && ! grep -q 'GPU-READINESS' artifacts/ANDROID-GLES-SMOKE.txt; then
+  cp artifacts/ANDROID-GLES-SMOKE.txt artifacts/ANDROID-VM-STARTUP-ATTEMPT1.txt
+  echo '::notice title=Emulator startup retry::VM connection closed before test load. Retrying once; first attempt log retained. No assertion or GLES failure is retried.'
+  adb shell am force-stop com.sabor.royale
+  bash tool/ci_run.sh flutter test integration_test/gpu_smoke_test.dart -d emulator-5554 2>&1 | tee artifacts/ANDROID-GLES-SMOKE.txt
+  status=${PIPESTATUS[0]}
+fi
 if [ "$status" -eq 0 ]; then
   bash tool/ci_run.sh flutter test integration_test/gpu_benchmark_test.dart -d emulator-5554 --dart-define=GPU_BENCHMARK=true 2>&1 | tee artifacts/ANDROID-5000-TRIANGLES.txt
   status=${PIPESTATUS[0]}

@@ -87,7 +87,7 @@ void main() {
   });
   testWidgets('touch arc has 44px targets, no overlap, one-tap build palette',
       (tester) async {
-    tester.view.physicalSize = const Size(640, 320);
+    tester.view.physicalSize = const Size(560, 280);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -103,7 +103,7 @@ void main() {
       final rect = tester.getRect(button);
       expect(rect.width, greaterThanOrEqualTo(43.9));
       expect(rect.left, greaterThan(0));
-      expect(rect.bottom, lessThanOrEqualTo(320));
+      expect(rect.bottom, lessThanOrEqualTo(280));
       for (final other in rects) {
         expect(rect.overlaps(other), false, reason: label);
       }

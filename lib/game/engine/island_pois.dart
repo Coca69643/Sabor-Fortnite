@@ -77,9 +77,15 @@ class IslandPois {
           size: const Vec3(6.4, .2, 8.4),
           kind: ObstacleKind.floor));
       obstacles.add(Obstacle(
-          position: center + const Vec3(2.2, 0, -7),
+          position: center + const Vec3(2.2, 0, -7.8),
           size: const Vec3(1.4, 3.4, 6),
           kind: ObstacleKind.ramp));
+      // Short landing reaches roof height before the doorway header's
+      // actor-radius-expanded front face. Otherwise walking sticks on the lip.
+      obstacles.add(Obstacle(
+          position: center + const Vec3(2.2, 3.2, -4.5),
+          size: const Vec3(1.4, .2, .6),
+          kind: ObstacleKind.floor));
       loot.add(Loot(center + const Vec3(1, 0, 1), LootKind.chest,
           rarity: WeaponRarity.rare));
     }

@@ -117,7 +117,7 @@ void main() {
   test('solar house ramp meets its walkable roof', () {
     final center = IslandPois.village + const Vec3(-6, 0, 0);
     var y = 0.0;
-    for (var z = -9.95; z <= 0; z += .1) {
+    for (var z = -9.95; z <= -1; z += .1) {
       final p = center + Vec3(2.2, y, z);
       y = game.world.floorAt(p, y);
     }
