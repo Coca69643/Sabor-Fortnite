@@ -1,3 +1,5 @@
+import 'character_controller.dart';
+import 'bot_navigation.dart';
 import '../engine/quality_scaler.dart';
 import '../engine/mesh_buffer.dart';
 import '../engine/mesh.dart';
@@ -35,6 +37,8 @@ class GameController extends ChangeNotifier {
     }
   }
   final GameWorld world;
+  final characterController = CharacterController();
+  final botNavigation = BotNavigation();
   final GameSettings settings;
   final AudioManager? audio;
   final effects = Effects();
@@ -268,9 +272,8 @@ class GameController extends ChangeNotifier {
   }
 
   void jump() {
-    if (world.player.grounded && !paused && phase == MatchPhase.playing) {
-      world.player.verticalSpeed = 7;
-      world.player.grounded = false;
+    if (!world.player.gliding && !paused && phase == MatchPhase.playing) {
+      characterController.requestJump();
       effects.burst(world.player.position, const Color(0xBBD9D7AB),
           count: 4, force: 1);
       audio?.play(GameSound.jump);
@@ -495,18 +498,16 @@ class GameController extends ChangeNotifier {
     final player = world.player;
     final previous = player.position;
     final length = movement.distance;
-    if (length > .03) {
-      final input = length > 1 ? movement / length : movement;
-      final speed = player.gliding
-          ? 10.5
-          : aiming
-              ? 3.8
-              : sprint && !building
-                  ? 9.8
-                  : 7.3;
-      world.move(player,
-          Vec3(input.dx, 0, -input.dy).rotateY(player.yaw) * (speed * dt));
-    }
+    final input = length > 1 ? movement / length : movement;
+    final speed = player.gliding
+        ? 14.0
+        : aiming
+            ? 4.4
+            : sprint && !building
+                ? 11.5
+                : 8.2;
+    characterController.move(
+        world, Vec3(input.dx, 0, -input.dy).rotateY(player.yaw), speed, dt);
     player.speed =
         dt > 0 ? horizontalDistance(previous, player.position) / dt : 0;
     _orientLegs(player, player.position - previous, dt);
@@ -600,7 +601,10 @@ class GameController extends ChangeNotifier {
 
   void _orientLegs(Actor actor, Vec3 velocity, double dt) {
     final moving = horizontalDistance(velocity, Vec3.zero) > .001;
-    final target = moving ? math.atan2(velocity.x, velocity.z) : actor.yaw;
+    var target = moving ? math.atan2(velocity.x, velocity.z) : actor.yaw;
+    // Backpedal reverses the gait instead of spinning the hips by 180 degrees.
+    if (math.cos(target - actor.yaw) < -.15)
+      target = wrapAngle(target + math.pi);
     actor.legsYaw = wrapAngle(actor.legsYaw +
         wrapAngle(target - actor.legsYaw) *
             (1 - math.exp(-(moving ? 10 : 4) * dt)));
@@ -629,39 +633,11 @@ class GameController extends ChangeNotifier {
   }
 
   void _gravity(Actor actor, double dt) {
-    final floor = world.floorAt(actor.position, actor.position.y);
-    if (actor.gliding) {
-      // Preserve upward momentum from jump pads before opening the canopy.
-      actor.verticalSpeed = actor.verticalSpeed > 0
-          ? math.max(-4.8, actor.verticalSpeed - 19 * dt)
-          : -4.8;
-      final y = actor.position.y + actor.verticalSpeed * dt;
-      actor.position =
-          Vec3(actor.position.x, math.max(floor, y), actor.position.z);
-      if (y <= floor) {
-        actor.gliding = false;
-        actor.grounded = true;
-        actor.verticalSpeed = 0;
-        cameraRig.kick(.25);
-        announce('Pouso concluído');
-      }
-      return;
-    }
-    if (actor.position.y <= floor + .12 && actor.verticalSpeed <= 0) {
-      actor.position = Vec3(actor.position.x, floor, actor.position.z);
-      actor.verticalSpeed = 0;
-      actor.grounded = true;
-    } else {
-      actor.grounded = false;
-    }
-    if (!actor.grounded) {
-      actor.verticalSpeed -= 19 * dt;
-      final y = math.max(floor, actor.position.y + actor.verticalSpeed * dt);
-      actor.position = Vec3(actor.position.x, y, actor.position.z);
-      if (y <= floor) {
-        actor.grounded = true;
-        actor.verticalSpeed = 0;
-      }
+    final gliding = actor.gliding;
+    CharacterController.vertical(world, actor, dt);
+    if (gliding && !actor.gliding && actor == world.player) {
+      cameraRig.kick(.25);
+      announce('Pouso concluído');
     }
   }
 
@@ -717,7 +693,7 @@ class GameController extends ChangeNotifier {
       return;
     }
     final cam = camera;
-    var distance = world.raycastObstacles(cam.position, cam.forward, 100);
+    var distance = world.raycastObstacles(cam.position, cam.forward, 260);
     for (final bot in world.bots) {
       if (!bot.alive) continue;
       final hit = raySphere(
@@ -727,7 +703,8 @@ class GameController extends ChangeNotifier {
     final target = cam.position + cam.forward * distance;
     final muzzle = world.player.position +
         const Vec3(.4, 1.38, .8).rotateY(world.player.yaw);
-    final centerDirection = (target - muzzle).normalized;
+    final centerDirection =
+        assistedDirection(muzzle, (target - muzzle).normalized);
     final pellets = WeaponStats.pellets(slot);
     final damage = <Bot, int>{};
     final criticalHits = <Bot, bool>{};
@@ -759,7 +736,7 @@ class GameController extends ChangeNotifier {
         continue;
       }
       var bulletDistance = world.raycastObstacles(
-          muzzle, direction, slot == WeaponSlot.sniper ? 150 : 70);
+          muzzle, direction, slot == WeaponSlot.sniper ? 300 : 190);
       final obstruction = _obstruction(muzzle, direction, bulletDistance);
       Bot? victim;
       bool critical = false;
@@ -804,6 +781,27 @@ class GameController extends ChangeNotifier {
     hud.value++;
   }
 
+  /// Small touch cone, limited correction; LOS from muzzle prevents wall locks.
+  Vec3 assistedDirection(Vec3 origin, Vec3 direction) {
+    Bot? best;
+    var alignment = math.cos(.035);
+    for (final bot in world.bots) {
+      if (!bot.alive) continue;
+      final delta = bot.position + const Vec3(0, 1.15, 0) - origin;
+      if (delta.length > 100 || delta.length < 3) continue;
+      final dot = delta.normalized.dot(direction);
+      if (dot > alignment &&
+          world.raycastObstacles(origin, delta.normalized, delta.length) >=
+              delta.length - .7) {
+        best = bot;
+        alignment = dot;
+      }
+    }
+    if (best == null) return direction;
+    final toward = (best.position + const Vec3(0, 1.15, 0) - origin).normalized;
+    return (direction * .72 + toward * .28).normalized;
+  }
+
   Obstacle? _obstruction(Vec3 origin, Vec3 direction, double distance) {
     Obstacle? nearest;
     var best = distance + .001;
@@ -824,7 +822,7 @@ class GameController extends ChangeNotifier {
   }
 
   bool _advancePellet(Pellet pellet, double dt) {
-    final step = math.min(180 * dt, 36 - pellet.traveled);
+    final step = math.min(320 * dt, 60 - pellet.traveled);
     if (step <= 0) return true;
     var distance =
         world.raycastObstacles(pellet.position, pellet.direction, step);
@@ -959,7 +957,7 @@ class GameController extends ChangeNotifier {
     final distance = horizontalDistance(bot.position, player.position);
     final eye = bot.position + const Vec3(0, 1.4, 0);
     final line = player.position + const Vec3(0, 1.1, 0) - eye;
-    final visible = distance < 32 &&
+    final visible = distance < 58 &&
         world.raycastObstacles(eye, line.normalized, line.length) >=
             line.length - .5;
     bot.heardRemaining -= dt;
@@ -1022,7 +1020,8 @@ class GameController extends ChangeNotifier {
       case BotState.openChest:
         if (nearestLoot != null) {
           target = nearestLoot.position;
-          if (lootDistance < 2.1) {
+          if (lootDistance < 2.1 &&
+              (nearestLoot.position.y - bot.position.y).abs() < 2) {
             final chest = nearestLoot.kind == LootKind.chest;
             if (chest) bot.chestProgress += dt;
             if (!chest || bot.chestProgress >= .8) {
@@ -1047,11 +1046,11 @@ class GameController extends ChangeNotifier {
         if (horizontalDistance(bot.position, target) < 2) {
           bot.patrolTarget = Vec3(
               (bot.position.x + _random.nextDouble() * 18 - 9)
-                  .clamp(-48.0, 48.0)
+                  .clamp(-145.0, 145.0)
                   .toDouble(),
               0,
               (bot.position.z + _random.nextDouble() * 18 - 9)
-                  .clamp(-48.0, 48.0)
+                  .clamp(-145.0, 145.0)
                   .toDouble());
         }
       case BotState.investigate:
@@ -1109,22 +1108,10 @@ class GameController extends ChangeNotifier {
         ? math.atan2(delta.x, delta.z)
         : math.atan2(direction.x, direction.z);
     if (horizontalDistance(target, bot.position) > .3) {
-      world.move(
-          bot, Vec3(direction.x, 0, direction.z).normalized * (dt * moveSpeed));
-      if (horizontalDistance(old, bot.position) < dt * .5) {
-        bot.stuckTime += dt;
-        world.move(
-            bot,
-            Vec3(math.cos(bot.yaw), 0, -math.sin(bot.yaw)) *
-                (dt * 3.5 * (bot.id.isEven ? 1 : -1)));
-        if (bot.stuckTime > 1.2 && bot.grounded) {
-          bot.verticalSpeed = 7;
-          bot.grounded = false;
-          bot.stuckTime = 0;
-        }
-      } else {
-        bot.stuckTime = 0;
-      }
+      final steering = botNavigation.steer(world, bot, target, dt);
+      world.move(bot, steering * (dt * moveSpeed));
+    } else {
+      botNavigation.rest(bot);
     }
     _gravity(bot, dt);
     bot.speed = dt > 0 ? horizontalDistance(old, bot.position) / dt : 0;
@@ -1133,10 +1120,12 @@ class GameController extends ChangeNotifier {
         bot.brain.state == BotState.strafe;
     if (player.alive &&
         visible &&
-        distance < 29 &&
+        distance < 55 &&
         firingState &&
         bot.shotCooldown <= 0) {
-      bot.shotCooldown = 1.5 + _random.nextDouble() * 1.3;
+      bot.burstShots++;
+      bot.shotCooldown =
+          bot.burstShots % 3 == 0 ? 1.2 + _random.nextDouble() * .5 : .18;
       final accurate = _random.nextDouble() < .52;
       final end = accurate
           ? player.position + const Vec3(0, 1.1, 0)
@@ -1148,7 +1137,7 @@ class GameController extends ChangeNotifier {
       if (accurate) {
         final amount = bot.weapon == WeaponSlot.shotgun
             ? (24 * (1 - distance / 40).clamp(.2, 1)).toDouble()
-            : 7.0 + bot.rarity.index * 2;
+            : 3.5 + bot.rarity.index;
         _damage(player, amount, source: bot.position);
         if (!player.alive) {
           killFeed.insert(

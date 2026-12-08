@@ -5,6 +5,7 @@ import 'math3d.dart';
 import 'mesh.dart';
 import 'render_resources.dart';
 import 'terrain.dart';
+import 'world_regions.dart';
 
 /// Small, deterministic POI recipes. Collision and visual geometry share bases.
 class IslandPois {
@@ -12,12 +13,25 @@ class IslandPois {
   static const forest = Vec3(-30, 0, -29);
   static const tower = Vec3(0, 0, 22);
   static const lagoon = Vec3(32, 0, -24);
-  static const centers = [village, forest, tower, lagoon];
+  static const centers = [
+    village,
+    forest,
+    tower,
+    lagoon,
+    WorldRegions.city,
+    WorldRegions.farm,
+    WorldRegions.rifts,
+    WorldRegions.forest
+  ];
   static const names = [
     'VILA SOLAR',
     'BOSQUE ANTIGO',
     'TORRE DO VIGIA',
-    'LAGOA CRISTALINA'
+    'LAGOA CRISTALINA',
+    'CIDADE CENTRAL',
+    'FAZENDA DOS CELEIROS',
+    'TORRES DA FENDA',
+    'FLORESTA E PONTE'
   ];
 
   static String nameAt(Vec3 p) {
@@ -172,6 +186,7 @@ class IslandPois {
         yaw: math.pi));
     loot.add(Loot(lagoon + const Vec3(0, .95, 0), LootKind.chest,
         rarity: WeaponRarity.epic));
+    WorldRegions.populate(obstacles, loot);
   }
 
   static List<Face3> scenery(

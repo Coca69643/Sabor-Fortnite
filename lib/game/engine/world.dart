@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import '../entities/entities.dart';
 import 'math3d.dart';
 import 'island_pois.dart';
+import 'world_regions.dart';
 
 class GameWorld {
   GameWorld({int seed = 42, this.quick = false}) {
@@ -123,6 +124,16 @@ class GameWorld {
           stone: o.stone,
           metal: o.metal);
     }
+    for (var i = 3; i < bots.length; i++) {
+      final region = const [
+        WorldRegions.city,
+        WorldRegions.farm,
+        WorldRegions.rifts,
+        WorldRegions.forest
+      ][i - 3];
+      bots[i].position = region + const Vec3(0, 0, -23);
+      bots[i].patrolTarget = region;
+    }
     for (final bot in bots) {
       bot.position = Vec3(bot.position.x,
           terrainHeight(bot.position.x, bot.position.z), bot.position.z);
@@ -174,9 +185,9 @@ class GameWorld {
 
   double elapsed = 0;
   double get stormRadius => quick
-      ? 48 - 40 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
-      : 73 - 65 * ((elapsed - 20) / 200).clamp(0.0, 1.0).toDouble();
-  double get stormCountdown => math.max(0, (quick ? 100 : 220) - elapsed);
+      ? 150 - 142 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
+      : 150 - 142 * ((elapsed - 35) / 385).clamp(0.0, 1.0).toDouble();
+  double get stormCountdown => math.max(0, (quick ? 100 : 420) - elapsed);
   int get aliveBots {
     var alive = 0;
     for (var i = 0; i < bots.length; i++) {
@@ -213,7 +224,7 @@ class GameWorld {
   }
 
   bool blocked(Vec3 point, {double radius = 0.48}) {
-    if (point.x.abs() > 79 || point.z.abs() > 79) return true;
+    if (point.x.abs() > 158 || point.z.abs() > 158) return true;
     for (final o in obstacles) {
       final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
           sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
@@ -249,11 +260,65 @@ class GameWorld {
     return false;
   }
 
+  Vec3 groundNormal(Vec3 p) {
+    final surface = floorAt(p, p.y);
+    for (final o in obstacles) {
+      if (o.kind != ObstacleKind.ramp) continue;
+      final local = (p - o.position).rotateY(-o.yaw);
+      final y = o.position.y + (local.z / o.size.z + .5) * o.size.y;
+      if (local.x.abs() <= o.size.x / 2 + .25 &&
+          local.z.abs() <= o.size.z / 2 &&
+          (y - surface).abs() < .03) {
+        return Vec3(0, 1, -o.size.y / o.size.z).normalized.rotateY(o.yaw);
+      }
+    }
+    return (surface - terrainHeight(p.x, p.z)).abs() < .03
+        ? Terrain.normal(p.x, p.z)
+        : const Vec3(0, 1, 0);
+  }
+
+  double ceilingAt(Actor actor) {
+    var ceiling = double.infinity;
+    for (final o in obstacles) {
+      if (o.kind == ObstacleKind.ramp || o.position.y <= actor.position.y + .15)
+        continue;
+      final local = (actor.position - o.position).rotateY(-o.yaw);
+      if (local.x.abs() < o.size.x / 2 + .3 &&
+          local.z.abs() < o.size.z / 2 + .3)
+        ceiling = math.min(ceiling, o.position.y - 1.85);
+    }
+    return ceiling;
+  }
+
+  bool traversable(Actor actor, Vec3 destination) {
+    final floor = floorAt(destination, actor.position.y);
+    final rise = floor - actor.position.y;
+    if (rise > .6) return false;
+    if (actor.grounded && rise > .02 && groundNormal(destination).y < .64)
+      return false;
+    final feet = actor.grounded && rise >= 0
+        ? Vec3(destination.x, floor, destination.z)
+        : destination;
+    return !blocked(feet);
+  }
+
   void move(Actor actor, Vec3 delta) {
-    final x = actor.position + Vec3(delta.x, 0, 0);
-    if (!blocked(x)) actor.position = x;
-    final z = actor.position + Vec3(0, 0, delta.z);
-    if (!blocked(z)) actor.position = z;
+    // Swept substeps prevent tunnelling through thin walls or ramp risers.
+    final steps = math.max(1, (delta.length / .2).ceil());
+    for (var i = 0; i < steps; i++) {
+      for (final axis in [
+        Vec3(delta.x / steps, 0, 0),
+        Vec3(0, 0, delta.z / steps)
+      ]) {
+        final next = actor.position + axis;
+        if (!traversable(actor, next)) continue;
+        final floor = floorAt(next, actor.position.y);
+        actor.position =
+            actor.grounded && (floor - actor.position.y).abs() <= .6
+                ? Vec3(next.x, floor, next.z)
+                : next;
+      }
+    }
   }
 
   double? obstacleHit(Vec3 origin, Vec3 direction, Obstacle obstacle) {

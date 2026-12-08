@@ -64,7 +64,7 @@ class BotFsm extends StateMachine<BotState> {
       next = safeToHeal ? BotState.heal : BotState.flee;
     } else if (recentlyHurt || (state == BotState.takeCover && elapsed < 1.4)) {
       next = BotState.takeCover;
-    } else if (visible && distance < 32) {
+    } else if (visible && distance < 58) {
       // Alternate tactical firing/movement phases without per-frame flapping.
       next = state == BotState.strafe && elapsed < 1.8
           ? BotState.strafe

@@ -34,6 +34,7 @@ class Actor {
   double speed = 0;
   double dissolve = 0;
   double shield = 0;
+  Vec3 velocity = Vec3.zero, groundNormal = const Vec3(0, 1, 0);
   double verticalSpeed = 0;
   bool grounded = true;
   bool get alive => health > 0;
@@ -53,7 +54,10 @@ class Bot extends Actor {
   final int id;
   Vec3 patrolTarget;
   double shotCooldown = 1.8;
-  double stuckTime = 0;
+  double stuckTime = 0, avoidRemaining = 0;
+  Vec3 avoidDirection = Vec3.zero;
+  Vec3? progressAnchor;
+  int unstuckCount = 0, burstShots = 0;
 }
 
 class Obstacle {

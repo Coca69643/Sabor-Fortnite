@@ -12,7 +12,7 @@ import '../engine/math3d.dart';
 /// Bounded scene-state transport, not a geometry/projection buffer. Meshes,
 /// indices, textures, transforms, clipping and depth live in native GLES.
 class GpuScenePacket {
-  static const capacity = 16384, header = 24, actorStride = 16;
+  static const capacity = 16768, header = 24, actorStride = 16;
   final Float32List values = Float32List(capacity);
   late final Uint8List bytes = Uint8List.view(values.buffer);
   int length = header;
@@ -60,17 +60,17 @@ class GpuScenePacket {
     values[9] = actors.toDouble();
     var obstacles = 0;
     for (final o in game.world.obstacles) {
-      if (obstacles >= 384) break;
+      if (obstacles >= 768) break;
       _obstacle(o, game.structureShake(o));
       obstacles++;
     }
-    for (var i = 0; i < game.fallingStructures.length && obstacles < 383; i++) {
+    for (var i = 0; i < game.fallingStructures.length && obstacles < 767; i++) {
       final falling = game.fallingStructures[i];
       _obstacle(falling.source!, 0);
       values[length - 11] = falling.y;
       obstacles++;
     }
-    if (game.building && obstacles < 384) {
+    if (game.building && obstacles < 768) {
       _obstacle(game.buildPreview, 0);
       values[length - 4] = 2; // Preview, never collidable on native side.
       values[16] = game.validBuild ? 1 : -1;

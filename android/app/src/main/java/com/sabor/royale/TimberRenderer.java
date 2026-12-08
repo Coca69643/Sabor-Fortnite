@@ -205,8 +205,8 @@ final class TimberRenderer {
         island = load("island_world.glb");
         for (int z = 0; z < 8; z++) for (int x = 0; x < 8; x++) {
           int n = z * 8 + x;
-          terrainCenters[n * 3] = -84 + x * 24;
-          terrainCenters[n * 3 + 2] = -84 + z * 24;
+          terrainCenters[n * 3] = -168 + x * 48;
+          terrainCenters[n * 3 + 2] = -168 + z * 48;
           for (int lod = 0; lod < 3; lod++) terrainMeshes[n][lod] =
             island.findNode("terrain_" + x + "_" + z + "_lod" + lod);
           for (int lod = 0; lod < 3; lod++) terrainSeams[n][lod] =
@@ -276,7 +276,7 @@ final class TimberRenderer {
       ac >= 1 &&
         ac <= 9 &&
         oc >= 0 &&
-        oc <= 384 &&
+        oc <= 768 &&
         lc >= 0 &&
         lc <= 96 &&
         pc >= 0 &&
@@ -321,7 +321,7 @@ final class TimberRenderer {
       2 * Math.atan(.5 / Math.max(.3f, state[8]))
     );
     // Identical horizontal handedness to Dart camera; +Z is forward.
-    Matrix.perspectiveM(projection, 0, fov, width / (float) height, .20f, 260f);
+    Matrix.perspectiveM(projection, 0, fov, width / (float) height, .20f, 500f);
     Matrix.setLookAtM(
       view,
       0,
@@ -437,10 +437,10 @@ final class TimberRenderer {
       float dist = (float) Math.sqrt(dx * dx + dz * dz);
       // While gliding retain the whole silhouette. Distance LOD, then GPU clipping.
       if (
-        dist > (eyeY > 15 ? 190 : quality == 2 ? 85 : quality == 1 ? 115 : 155)
+        dist > (eyeY > 15 ? 370 : quality == 2 ? 125 : quality == 1 ? 165 : 230)
       ) continue;
       if (
-        !visible(terrainCenters[n * 3], 0, terrainCenters[n * 3 + 2], 23)
+        !visible(terrainCenters[n * 3], 0, terrainCenters[n * 3 + 2], 44)
       ) continue;
       int lod =
         dist < (quality == 0 ? 65 : quality == 1 ? 45 : 30)
@@ -454,8 +454,10 @@ final class TimberRenderer {
       glEnable(GL_CULL_FACE);
     }
     // Opaque water uses a depth-tested shader, never a white full-screen quad.
-    transform(model, 0, -.42f, 0, 0, 440, .06f, 440);
+    transform(model, 0, -.42f, 0, 0, 880, .06f, 880);
     drawNamed(props, "Water", model, false, 1, 1, 1);
+    Matrix.setIdentityM(model, 0);
+    drawNamed(island, "Roads", model, false, 1, 1, 1);
     transform(model, 32, .38f, -24, 0, 22, .04f, 26);
     drawNamed(props, "Water", model, false, 1, 1, 1);
     for (int house = 0; house < 2; house++) {
@@ -479,7 +481,7 @@ final class TimberRenderer {
 
   private void drawObjects(int offset) {
     int obstacles = (int) state[10];
-    float maxDist = quality == 0 ? 110 : quality == 1 ? 85 : 60;
+    float maxDist = quality == 0 ? 180 : quality == 1 ? 130 : 90;
     int previewOffset = -1;
     for (int i = 0; i < obstacles; i++, offset += 12) {
       float x = state[offset],
@@ -552,11 +554,21 @@ final class TimberRenderer {
               ? "RoofRed"
               : visual == 3
                 ? "RoofBlue"
-                : kind == 2
-                  ? "Ramp"
-                  : kind == 5
-                    ? "Floor"
-                    : "Wall",
+                : visual == 4
+                  ? "BarnWood"
+                  : visual == 5
+                    ? "RiftMetal"
+                    : visual == 6
+                      ? "Silo"
+                      : visual == 7
+                        ? "HayBale"
+                        : visual == 8
+                          ? "Fence"
+                          : kind == 2
+                            ? "Ramp"
+                            : kind == 5
+                              ? "Floor"
+                              : "Wall",
           model,
           false,
           red,

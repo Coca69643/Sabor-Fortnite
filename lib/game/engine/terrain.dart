@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'math3d.dart';
 
 /// Canonical continuous, piecewise-linear collision surface. Sampling the same
 /// lattice in every chunk guarantees shared edges and deterministic physics.
 abstract final class Terrain {
-  static const cell = 3.0, extent = 96.0, chunkSize = 24.0;
+  static const cell = 6.0, extent = 192.0, chunkSize = 48.0;
   static double smooth(double a, double b, double x) {
     final t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     return t * t * (3 - 2 * t);
@@ -26,7 +27,17 @@ abstract final class Terrain {
     final lake = math.max(((x - 32) / 13).abs(), ((z + 24) / 18).abs());
     h *= smooth(1, 1.45, lake);
     // Coast drops through a sand belt to seabed; island surrounded by ocean.
-    final coast = smooth(65, 85, r);
+    for (final center in const [
+      [0.0, -55.0],
+      [85.0, 35.0],
+      [65.0, 100.0],
+      [-85.0, -65.0]
+    ]) {
+      final d = math.max((x - center[0]).abs(), (z - center[1]).abs());
+      final blend = smooth(29, 39, d);
+      h = h * blend + 3 * (1 - blend);
+    }
+    final coast = smooth(138, 174, r);
     return h * (1 - coast) - 3.5 * coast;
   }
 
@@ -39,6 +50,19 @@ abstract final class Terrain {
       }
     }
     return data;
+  }
+
+  static Vec3 normal(double x, double z) {
+    final xx = (x + extent) / cell, zz = (z + extent) / cell;
+    final ix = xx.floor(), iz = zz.floor();
+    final a = _sample(ix, iz),
+        b = _sample(ix + 1, iz),
+        c = _sample(ix, iz + 1),
+        d = _sample(ix + 1, iz + 1);
+    return (xx - ix + zz - iz <= 1
+            ? Vec3((a - b) / cell, 1, (a - c) / cell)
+            : Vec3((c - d) / cell, 1, (b - d) / cell))
+        .normalized;
   }
 
   static double _sample(int x, int z) => x >= 0 && x < 65 && z >= 0 && z < 65

@@ -63,7 +63,7 @@ jobs:
             OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/timberfall-v1.5.0-android.apk)
             NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
-              echo 'v1.5.0 and v2.2.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'v1.5.0 and v2.3.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
             else
               echo 'ERROR: previous v1.5 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
               exit 1
@@ -76,7 +76,7 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: timberfall-v2.2.0-android
+          name: timberfall-v2.3.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14

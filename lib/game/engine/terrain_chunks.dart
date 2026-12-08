@@ -6,14 +6,14 @@ import 'terrain.dart';
 class TerrainChunk {
   TerrainChunk(this.x, this.z)
       : levels = List<MeshBuffer>.generate(
-            3, (lod) => _mesh(x, z, 3.0 * (1 << lod)),
+            3, (lod) => _mesh(x, z, Terrain.cell * (1 << lod)),
             growable: false);
   final double x, z;
   final List<MeshBuffer> levels;
-  double get centerX => x + 12;
-  double get centerZ => z + 12;
+  double get centerX => x + 24;
+  double get centerZ => z + 24;
   static MeshBuffer _mesh(double x, double z, double step) {
-    final cells = (24 / step).round();
+    final cells = (48 / step).round();
     final mesh = MeshBuffer(cells * cells * 2 + cells * 8);
     void triangle(
         double ax, double az, double bx, double bz, double cx, double cz,
@@ -39,8 +39,8 @@ class TerrainChunk {
         mesh.xyz[a] = xx;
         mesh.xyz[a + 1] = Terrain.height(xx, zz) - drop;
         mesh.xyz[a + 2] = zz;
-        mesh.uv[b] = (xx + 96) / 192 * 1024;
-        mesh.uv[b + 1] = (zz + 96) / 192 * 1024;
+        mesh.uv[b] = (xx + 192) / 384 * 1024;
+        mesh.uv[b + 1] = (zz + 192) / 384 * 1024;
       }
       mesh.materials[t] = SurfaceMaterial.terrain.index;
       mesh.computeNormal(t);
@@ -72,8 +72,8 @@ class TerrainChunk {
     // Overlapping skirts close mixed-LOD seams, not white wireframe edges.
     for (var i = 0; i < cells; i++) {
       for (var side = 0; side < 4; side++) {
-        final ax = side < 2 ? x + i * step : x + (side == 2 ? 0 : 24);
-        final az = side < 2 ? z + (side == 0 ? 0 : 24) : z + i * step;
+        final ax = side < 2 ? x + i * step : x + (side == 2 ? 0 : 48);
+        final az = side < 2 ? z + (side == 0 ? 0 : 48) : z + i * step;
         final bx = ax + (side < 2 ? step : 0), bz = az + (side >= 2 ? step : 0);
         triangle(ax, az, bx, bz, ax, az, dropC: 1.2);
         mesh.twoSided[mesh.count - 1] = 1;
@@ -81,16 +81,16 @@ class TerrainChunk {
         mesh.twoSided[mesh.count - 1] = 1;
       }
     }
-    mesh.cx = x + 12;
-    mesh.cz = z + 12;
+    mesh.cx = x + 24;
+    mesh.cz = z + 24;
     mesh.cy = Terrain.height(mesh.cx, mesh.cz);
-    mesh.radius = 22;
+    mesh.radius = 44;
     return mesh;
   }
 }
 
 class TerrainChunks {
   final List<TerrainChunk> chunks = List<TerrainChunk>.generate(
-      64, (i) => TerrainChunk(-96 + (i % 8) * 24.0, -96 + (i ~/ 8) * 24.0),
+      64, (i) => TerrainChunk(-192 + (i % 8) * 48.0, -192 + (i ~/ 8) * 48.0),
       growable: false);
 }

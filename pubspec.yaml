@@ -1,7 +1,7 @@
 name: sabor_royale
 description: TIMBERFALL — combate tático diurno e construção em madeira e pedra.
 publish_to: none
-version: 2.2.0+8
+version: 2.3.0+9
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

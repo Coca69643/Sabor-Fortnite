@@ -34,20 +34,23 @@ def elevation(x, z):
     h = h * v + 4 * (1 - v)
     lake = max(abs((x - 32) / 13), abs((z + 24) / 18))
     h *= smooth(1, 1.45, lake)
-    coast = smooth(65, 85, r)
+    for cx, cz in [(0, -55), (85, 35), (65, 100), (-85, -65)]:
+        blend = smooth(29, 39, max(abs(x - cx), abs(z - cz)))
+        h = h * blend + 3 * (1 - blend)
+    coast = smooth(138, 174, r)
     return h * (1 - coast) - 3.5 * coast
 
 
 def height(x, z):
-    x0 = math.floor(x / 3) * 3
-    z0 = math.floor(z / 3) * 3
-    u = (x - x0) / 3
-    v = (z - z0) / 3
+    x0 = math.floor(x / 6) * 6
+    z0 = math.floor(z / 6) * 6
+    u = (x - x0) / 6
+    v = (z - z0) / 6
     a, b, c, d = (
         elevation(x0, z0),
-        elevation(x0 + 3, z0),
-        elevation(x0, z0 + 3),
-        elevation(x0 + 3, z0 + 3),
+        elevation(x0 + 6, z0),
+        elevation(x0, z0 + 6),
+        elevation(x0 + 6, z0 + 6),
     )
     return (
         a + (b - a) * u + (c - a) * v
@@ -335,12 +338,12 @@ def island():
     for iz in range(8):
         for ix in range(8):
             root = g.node(f"chunk_{ix}_{iz}")
-            x0 = -96 + ix * 24
-            z0 = -96 + iz * 24
-            for lod, step in enumerate([3, 6, 12]):
+            x0 = -192 + ix * 48
+            z0 = -192 + iz * 48
+            for lod, step in enumerate([6, 12, 24]):
                 geo = Geo()
-                for z in range(z0, z0 + 24, step):
-                    for x in range(x0, x0 + 24, step):
+                for z in range(z0, z0 + 48, step):
+                    for x in range(x0, x0 + 48, step):
                         v = [
                             (x, height(x, z), z),
                             (x + step, height(x + step, z), z),
@@ -349,7 +352,7 @@ def island():
                         ]
                         for ids in [(0, 2, 1), (3, 1, 2)]:
                             vs = [v[k] for k in ids]
-                            uv = [((p[0] + 96) / 192, (p[2] + 96) / 192) for p in vs]
+                            uv = [((p[0] + 192) / 384, (p[2] + 192) / 384) for p in vs]
                             ns = [
                                 norm(
                                     (
@@ -372,18 +375,19 @@ def island():
                 g.node(f"terrain_{ix}_{iz}_lod{lod}", geo, mat, root)
                 skirt = Geo()
                 for edge in range(4):
-                    for t in range(0, 24, step):
+                    for t in range(0, 48, step):
                         ends = [
                             ((x0 + t, z0), (x0 + t + step, z0)),
-                            ((x0 + 24, z0 + t), (x0 + 24, z0 + t + step)),
-                            ((x0 + 24 - t, z0 + 24), (x0 + 24 - t - step, z0 + 24)),
-                            ((x0, z0 + 24 - t), (x0, z0 + 24 - t - step)),
+                            ((x0 + 48, z0 + t), (x0 + 48, z0 + t + step)),
+                            ((x0 + 48 - t, z0 + 48), (x0 + 48 - t - step, z0 + 48)),
+                            ((x0, z0 + 48 - t), (x0, z0 + 48 - t - step)),
                         ][edge]
                         a, b = [(x, height(x, z), z) for x, z in ends]
-                        c = (b[0], b[1] - 4.0, b[2])
-                        d = (a[0], a[1] - 4.0, a[2])
+                        c = (b[0], b[1] - 10.0, b[2])
+                        d = (a[0], a[1] - 10.0, a[2])
                         uv = [
-                            ((v[0] + 96) / 192, (v[2] + 96) / 192) for v in [a, b, c, d]
+                            ((v[0] + 192) / 384, (v[2] + 192) / 384)
+                            for v in [a, b, c, d]
                         ]
                         ns = [
                             norm(
@@ -400,6 +404,26 @@ def island():
                         skirt.tri(a, b, c, uv[:3], ns[:3])
                         skirt.tri(a, c, d, [uv[0], uv[2], uv[3]], [ns[0], ns[2], ns[3]])
                 g.node(f"seam_{ix}_{iz}_lod{lod}", skirt, mat, root)
+    roads = Geo()
+    nodes = [(0, -55), (85, 35), (65, 100), (-85, -65), (0, -55)]
+    for (ax, az), (bx, bz) in zip(nodes, nodes[1:]):
+        dx, dz = bx - ax, bz - az
+        length = math.hypot(dx, dz)
+        nx, nz = -dz / length * 2.5, dx / length * 2.5
+        count = math.ceil(length / 2)
+        for i in range(count):
+            points = []
+            for t, side in [
+                (i / count, -1),
+                (i / count, 1),
+                ((i + 1) / count, -1),
+                ((i + 1) / count, 1),
+            ]:
+                x, z = ax + dx * t + nx * side, az + dz * t + nz * side
+                points.append((x, height(x, z) + 0.06, z))
+            roads.tri(points[0], points[2], points[1])
+            roads.tri(points[3], points[1], points[2])
+    g.node("Roads", roads, g.material("road_sand", (0.65, 0.57, 0.41)))
     g.save("island_world.glb")
 
 
@@ -650,6 +674,36 @@ def props():
     geo = Geo()
     geo.box((0, 0, 0), (1, 1, 1))
     g.node("Water", geo, water)
+    for name, color in [
+        ("BarnWood", (0.56, 0.32, 0.17)),
+        ("RiftMetal", (0.40, 0.51, 0.59)),
+        ("HayBale", (0.88, 0.69, 0.24)),
+    ]:
+        geo = Geo()
+        geo.box((0, 0.5, 0), (1, 1, 1))
+        if name == "BarnWood":
+            for y in [0.15, 0.35, 0.55, 0.75, 0.95]:
+                geo.box((0, y, -0.506), (1.01, 0.018, 0.018))
+        g.node(name, geo, g.material(name.lower(), color))
+    geo = Geo()
+    for i in range(20):
+        a, b = i * math.tau / 20, (i + 1) * math.tau / 20
+        p, q = (0.5 * math.cos(a), 0, 0.5 * math.sin(a)), (
+            0.5 * math.cos(b),
+            0,
+            0.5 * math.sin(b),
+        )
+        up, uq = (p[0], 1, p[2]), (q[0], 1, q[2])
+        geo.tri(p, up, uq)
+        geo.tri(p, uq, q)
+        geo.tri((0, 1.12, 0), uq, up)
+    g.node("Silo", geo, g.material("silo", (0.67, 0.72, 0.73)))
+    geo = Geo()
+    for x in [-0.47, 0.47]:
+        geo.box((x, 0.5, 0), (0.06, 1, 0.8))
+    for y in [0.35, 0.78]:
+        geo.box((0, y, 0), (1, 0.09, 0.3))
+    g.node("Fence", geo, wood)
     g.save("environment_props.glb")
 
 
