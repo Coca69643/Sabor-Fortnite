@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import '../fsm/player_fsm.dart';
+import '../fsm/actor_hfsm.dart';
 
 double damp(double current, double target, double rate, double dt) =>
     current + (target - current) * (1 - math.exp(-rate * dt));
@@ -19,8 +20,11 @@ class ActorPose {
       required bool grounded,
       required double turn,
       required PlayerState state,
-      bool backpedal = false}) {
-    if (!wasGrounded && grounded) landing = 1;
+      bool backpedal = false,
+      ActorHfsm? hfsm}) {
+    if ((!wasGrounded && grounded) || hfsm?.motion.state == Motion.landing) {
+      landing = 1;
+    }
     wasGrounded = grounded;
     stride = damp(
         stride, grounded ? (speed / 9).clamp(0.0, 1.0).toDouble() : 0, 12, dt);
@@ -30,11 +34,28 @@ class ActorPose {
     crouch = damp(crouch, !grounded ? .24 : landing * .18, 15, dt);
     combat = damp(
         combat,
-        state == PlayerState.aiming || state == PlayerState.shooting ? 1 : 0,
+        hfsm != null
+            ? (hfsm.action.isIn(Action.combat) ? 1 : 0)
+            : state == PlayerState.aiming || state == PlayerState.shooting
+                ? 1
+                : 0,
         12,
         dt);
-    build = damp(build, state == PlayerState.building ? 1 : 0, 10, dt);
-    reload = damp(reload, state == PlayerState.reloading ? 1 : 0, 8, dt);
+    build = damp(
+        build,
+        (hfsm?.action.state == Action.building || state == PlayerState.building)
+            ? 1
+            : 0,
+        10,
+        dt);
+    reload = damp(
+        reload,
+        (hfsm?.action.state == Action.reloading ||
+                state == PlayerState.reloading)
+            ? 1
+            : 0,
+        8,
+        dt);
     recoil = damp(recoil, 0, 19, dt);
     landing = damp(landing, 0, 10, dt);
   }

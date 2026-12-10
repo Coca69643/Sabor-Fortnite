@@ -15,6 +15,8 @@ import '../engine/world.dart';
 import '../engine/island_pois.dart';
 import '../entities/entities.dart';
 import '../fsm/player_fsm.dart';
+import '../fsm/actor_hfsm.dart';
+import '../engine/world_regions.dart';
 import '../fsm/bot_fsm.dart';
 import '../vfx/effects.dart';
 
@@ -34,6 +36,34 @@ class GameController extends ChangeNotifier {
     if (aerialDrop) {
       world.player.position += const Vec3(0, 42, 0);
       world.player.gliding = true;
+      world.player.skydiving = true;
+      for (final bot in world.bots) {
+        final region = const [
+          WorldRegions.city,
+          WorldRegions.farm,
+          WorldRegions.rifts,
+          WorldRegions.forest
+        ][bot.id % 4];
+        Loot? best;
+        var score = double.infinity;
+        for (final item in world.loot) {
+          if (item.kind != LootKind.chest) {
+            continue;
+          }
+          final distance = horizontalDistance(item.position, region);
+          if (distance < score) {
+            score = distance;
+            best = item;
+          }
+        }
+        bot.dropTarget = best?.position ?? region;
+        bot.position = bot.dropTarget! +
+            Vec3(bot.id.isEven ? -12 : 12, 46 + bot.id * 2.0, -10);
+        bot.gliding = true;
+        bot.skydiving = true;
+        bot.grounded = false;
+        bot.outfit = bot.id % 8;
+      }
       world.player.grounded = false;
       message = 'Escolha seu pouso com o direcional';
     }
@@ -651,6 +681,12 @@ class GameController extends ChangeNotifier {
       {bool aiming = false, bool shooting = false}) {
     actor.fsm.step(
         gliding: actor.gliding,
+        skydiving: actor.skydiving,
+        harvesting:
+            actor == world.player && slot == WeaponSlot.pickaxe && firing,
+        healing: actor == world.player
+            ? healRemaining > 0
+            : actor is Bot && actor.brain.hfsm.tactical.state == Tactic.healing,
         alive: actor.alive,
         grounded: actor.grounded,
         verticalSpeed: actor.verticalSpeed,
@@ -667,6 +703,7 @@ class GameController extends ChangeNotifier {
         grounded: actor.grounded,
         turn: actor == world.player ? movement.dx * .15 : 0,
         state: actor.fsm.state,
+        hfsm: actor.fsm.hfsm,
         backpedal:
             actor.velocity.dot(const Vec3(0, 0, 1).rotateY(actor.yaw)) < -.2);
   }
@@ -1024,6 +1061,30 @@ class GameController extends ChangeNotifier {
   }
 
   void _updateBot(Bot bot, double dt) {
+    if (bot.gliding) {
+      final target = bot.dropTarget ?? bot.patrolTarget;
+      final delta =
+          Vec3(target.x - bot.position.x, 0, target.z - bot.position.z);
+      final oldX = bot.position.x, oldZ = bot.position.z;
+      if (delta.length > .6) {
+        final velocity = delta.normalized * (bot.skydiving ? 9.0 : 7.0);
+        world.move(bot, velocity * dt);
+        bot.yaw = math.atan2(delta.x, delta.z);
+        bot.legsYaw = bot.yaw;
+      }
+      _gravity(bot, dt);
+      bot.speed = math.sqrt(math.pow(bot.position.x - oldX, 2) +
+              math.pow(bot.position.z - oldZ, 2)) /
+          dt;
+      bot.brain.step(
+          health: bot.health,
+          distance: 999,
+          visible: false,
+          airDrop: true,
+          dt: dt);
+      _animate(bot, dt);
+      return;
+    }
     final player = world.player;
     final old = bot.position;
     final delta = player.position - bot.position;
@@ -1172,6 +1233,7 @@ class GameController extends ChangeNotifier {
         target = bot.position * .4;
         moveSpeed = 6;
       case BotState.eliminated:
+      case BotState.airDrop:
         return;
     }
     if (nearestLoot != null &&

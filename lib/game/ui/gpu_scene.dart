@@ -35,7 +35,9 @@ class GpuScenePacket {
       values[8] = .95;
       values[9] = 1;
       values[17] = 1;
-      if (appearance != null) _lobby.appearance = appearance;
+      if (appearance != null) {
+        _lobby.appearance = appearance;
+      }
       _lobby.yaw = lobbyYaw;
       _lobby.legsYaw = lobbyYaw;
       _lobby.pose.breath = math.sin(time * 2.3) * .018;
@@ -53,14 +55,18 @@ class GpuScenePacket {
     _actor(game.world.player, time);
     var actors = 1;
     for (final bot in game.world.bots) {
-      if (!bot.alive || actors >= 9) continue;
+      if (!bot.alive || actors >= 9) {
+        continue;
+      }
       _actor(bot, time);
       actors++;
     }
     values[9] = actors.toDouble();
     var obstacles = 0;
     for (final o in game.world.obstacles) {
-      if (obstacles >= 768) break;
+      if (obstacles >= 768) {
+        break;
+      }
       _obstacle(o, game.structureShake(o));
       obstacles++;
     }
@@ -79,7 +85,9 @@ class GpuScenePacket {
     values[10] = obstacles.toDouble();
     var loot = 0;
     for (final item in game.world.loot) {
-      if (item.collected || loot >= 96) continue;
+      if (item.collected || loot >= 96) {
+        continue;
+      }
       values[length++] = item.position.x;
       values[length++] = item.position.y;
       values[length++] = item.position.z;
@@ -124,15 +132,20 @@ class GpuScenePacket {
     values[length++] = a.pose.gait;
     values[length++] = a.pose.crouch;
     values[length++] = a.pose.recoil;
-    values[length++] = a.gliding ? 1 : 0;
+    values[length++] = a.skydiving
+        ? 2
+        : a.gliding
+            ? 1
+            : 0;
     values[length++] = a.alive ? 1 : 0;
     values[length++] = a.weapon.index.toDouble();
     values[length++] = a.pose.breath;
-    values[length++] = a.pose.reload;
+    values[length++] = a.fsm.hfsm.action.state.index * 2.0 + a.pose.reload;
     values[length++] = a.grounded ? 1 : 0;
     values[length++] = (a.appearance.skin +
             a.appearance.backpack * 4 +
-            a.appearance.weapon * 16)
+            a.appearance.weapon * 16 +
+            (a.outfit + 1) * 64)
         .toDouble();
   }
 
@@ -204,7 +217,9 @@ class _GpuSceneState extends State<GpuScene>
   }
 
   Future<void> _create(Size size) async {
-    if (_creating || _texture != null || !_android || _error != null) return;
+    if (_creating || _texture != null || !_android || _error != null) {
+      return;
+    }
     _creating = true;
     try {
       final id = await _channel.invokeMethod<int>('create', {
@@ -213,7 +228,9 @@ class _GpuSceneState extends State<GpuScene>
         'lobby': widget.game == null,
         'benchmark': const bool.fromEnvironment('GPU_BENCHMARK'),
       });
-      if (id == null) throw StateError('Native texture unavailable');
+      if (id == null) {
+        throw StateError('Native texture unavailable');
+      }
       if (!mounted) {
         await _channel.invokeMethod<void>('dispose', id);
         return;
@@ -224,9 +241,13 @@ class _GpuSceneState extends State<GpuScene>
         await _channel.invokeMethod<void>('pause', {'id': id, 'paused': true});
       }
     } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
+      if (mounted) {
+        setState(() => _error = e.message ?? e.code);
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       _creating = false;
     }
@@ -247,10 +268,14 @@ class _GpuSceneState extends State<GpuScene>
       });
     } on PlatformException catch (e) {
       widget.game?.setPaused(true);
-      if (mounted) setState(() => _error = e.message ?? e.code);
+      if (mounted) {
+        setState(() => _error = e.message ?? e.code);
+      }
     } catch (e) {
       widget.game?.setPaused(true);
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       _busy = false;
     }
@@ -273,7 +298,9 @@ class _GpuSceneState extends State<GpuScene>
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         _pixelRatio = MediaQuery.devicePixelRatioOf(context);
         _size = Size(c.maxWidth, c.maxHeight);
-        if (_size.width > 0 && _size.height > 0) unawaited(_create(_size));
+        if (_size.width > 0 && _size.height > 0) {
+          unawaited(_create(_size));
+        }
         if (!_android) {
           return const ColoredBox(
               color: Color(0xff94b3b0),

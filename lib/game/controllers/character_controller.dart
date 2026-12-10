@@ -29,7 +29,13 @@ class CharacterController {
   static void vertical(GameWorld world, Actor actor, double dt) {
     final floor = world.floorAt(actor.position, actor.position.y);
     actor.groundNormal = world.groundNormal(actor.position);
-    if (actor.gliding) {
+    if (actor.skydiving && actor.position.y - floor < 22) {
+      actor.skydiving = false;
+      actor.verticalSpeed = -4.8;
+    }
+    if (actor.skydiving) {
+      actor.verticalSpeed = math.max(-20, actor.verticalSpeed - 36 * dt);
+    } else if (actor.gliding) {
       actor.verticalSpeed = actor.verticalSpeed > 0
           ? math.max(-4.8, actor.verticalSpeed - 19 * dt)
           : -4.8;
@@ -55,6 +61,7 @@ class CharacterController {
     if (actor.grounded) {
       actor.verticalSpeed = 0;
       actor.gliding = false;
+      actor.skydiving = false;
     }
   }
 }

@@ -44,10 +44,14 @@ final class TimberRenderer {
   private final boolean lobby, benchmark;
   private final boolean diagnostics;
   private static final float[][] skinColors = {
-    { .54f, .60f, .40f },
-    { .72f, .46f, .32f },
-    { .45f, .58f, .63f },
-    { .82f, .68f, .35f },
+    { .12f, .43f, .64f },
+    { .75f, .23f, .16f },
+    { .27f, .56f, .35f },
+    { .56f, .31f, .70f },
+    { .86f, .53f, .13f },
+    { .16f, .65f, .64f },
+    { .72f, .25f, .47f },
+    { .25f, .32f, .43f },
   };
   private static final float[][] weaponColors = {
     { .72f, .61f, .38f },
@@ -92,6 +96,7 @@ final class TimberRenderer {
     "Sniper",
     "Medkit",
   };
+  private int contextVersion = 2;
   private volatile long frames;
   private long lastLog, totalDrawNs, lastResize;
   private volatile int drawCalls, triangles, nonSkySamples, cornerAlpha;
@@ -137,7 +142,14 @@ final class TimberRenderer {
       24,
       EGL14.EGL_NONE,
     };
+    // Request an ES3 + ES2 capable config, then explicitly retain ES2 on old drivers.
+    attrs[1] = 0x0040 | EGL14.EGL_OPENGL_ES2_BIT;
     EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0);
+    if (count[0] > 0) contextVersion = 3;
+    else {
+      attrs[1] = EGL14.EGL_OPENGL_ES2_BIT;
+      EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0);
+    }
     if (count[0] == 0) {
       attrs[13] = 16;
       EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0);
@@ -147,10 +159,24 @@ final class TimberRenderer {
       display,
       configs[0],
       EGL14.EGL_NO_CONTEXT,
-      new int[] { EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE },
+      new int[] {
+        EGL14.EGL_CONTEXT_CLIENT_VERSION,
+        contextVersion,
+        EGL14.EGL_NONE,
+      },
       0
     );
-    check(eglContext != EGL14.EGL_NO_CONTEXT, "EGL GLES2 context");
+    if (eglContext == EGL14.EGL_NO_CONTEXT && contextVersion == 3) {
+      contextVersion = 2;
+      eglContext = EGL14.eglCreateContext(
+        display,
+        configs[0],
+        EGL14.EGL_NO_CONTEXT,
+        new int[] { EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE },
+        0
+      );
+    }
+    check(eglContext != EGL14.EGL_NO_CONTEXT, "EGL GLES context");
     resize(w, h, true);
     surface = new Surface(texture);
     eglSurface = EGL14.eglCreateWindowSurface(
@@ -468,6 +494,23 @@ final class TimberRenderer {
       transform(model, hx, terrainHeight(hx, hz), hz, 0, 1, 1, 1);
       drawNamed(props, "HouseFrames", model, false, 1, 1, 1);
     }
+    for (int hx = -12; hx <= 12; hx += 24) for (
+      int hz = -73;
+      hz <= -37;
+      hz += 18
+    ) {
+      if (!visible(hx, 6, hz, 10)) continue;
+      float dx = hx - eyeX,
+        dz = hz - eyeZ;
+      if (dx * dx + dz * dz > (quality == 2 ? 8100 : 22500)) continue;
+      transform(model, hx, terrainHeight(hx, hz), hz, 0, 1, 1, 1);
+      drawNamed(props, "CityFrames", model, false, 1, 1, 1);
+    }
+    for (int hx = 53; hx <= 77; hx += 24) {
+      if (!visible(hx, 9, 100, 12)) continue;
+      transform(model, hx, terrainHeight(hx, 100), 100, 0, 1, 1, 1);
+      drawNamed(props, "RiftBraces", model, false, 1, 1, 1);
+    }
     // Small tower deck is collision-backed; rift sits on its reachable roof.
     transform(model, 0, terrainHeight(0, 22), 22, 0, 1, 1, 1);
     drawNamed(props, "Watchtower", model, true, 1, 1, 1);
@@ -661,7 +704,7 @@ final class TimberRenderer {
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       glDepthMask(false);
       glDisable(GL_CULL_FACE);
-      drawAlpha = .36f;
+      drawAlpha = .34f + .05f * (float) Math.sin(time * 5);
       drawNamed(
         weapons,
         kind == 2 ? "Ramp" : kind == 5 ? "Floor" : "Wall",
@@ -684,23 +727,25 @@ final class TimberRenderer {
       z = state[o + 2],
       yaw = state[o + 3],
       legsYaw = state[o + 4];
-    if (!player && !visible(x, y + 1, z, 3)) return;
+    if (!player && !visible(x, y + 2, z, 6)) return;
     float dx = x - eyeX,
       dz = z - eyeZ;
     boolean distant = !player && (dx * dx + dz * dz > 1600 || quality == 2);
-    if (!player && dx * dx + dz * dz > (quality == 2 ? 2500 : 6400)) return;
+    if (!player && dx * dx + dz * dz > (quality == 2 ? 40000 : 102400)) return;
     transform(root, x, y, z, yaw, 1, 1, 1);
     // Math.floorMod requires Android API 24; keep native path API 21-safe.
     int appearance = Math.max(0, (int) state[o + 15]),
-      skin = appearance % 4,
+      skin = appearance >= 64 ? (appearance / 64 - 1) % 8 : appearance % 4,
       backpack = (appearance / 4) % 4,
       finish = (appearance / 16) % 3;
     float gait = state[o + 6],
       stride = state[o + 5],
       crouch = state[o + 7],
       recoil = state[o + 8];
-    boolean gliding = state[o + 9] > 0,
+    boolean gliding = state[o + 9] == 1,
       grounded = state[o + 14] > 0;
+    int action = (int) (state[o + 13] / 2);
+    float reloadPose = state[o + 13] - action * 2;
     for (int i = 0; i < character.nodes.length; i++) {
       Node n = character.nodes[i];
       int parent = subtree[i];
@@ -747,6 +792,19 @@ final class TimberRenderer {
           : .45f;
         Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
       }
+      if (name.endsWith("upper_arm") || name.endsWith("elbow")) {
+        float pose =
+          action == 7
+            ? reloadPose * (name.startsWith("left") ? 35 : -12)
+            : action == 8
+              ? (float) Math.sin(time * 13) * 32
+              : action == 9
+                ? 15
+                : action == 10
+                  ? 28
+                  : 0;
+        Matrix.rotateM(local, 0, pose, 1, 0, 0);
+      }
       Matrix.multiplyMM(
         nodeWorld[i],
         0,
@@ -768,8 +826,7 @@ final class TimberRenderer {
         distant &&
         (name.contains("fore") ||
           name.contains("upper") ||
-          name.contains("backpack") ||
-          name.equals("canopy"))
+          name.contains("backpack"))
       ) continue;
       // Canopy is a cloth sheet; all opaque body meshes retain backface culling.
       if (name.equals("canopy")) glDisable(GL_CULL_FACE);
@@ -790,7 +847,7 @@ final class TimberRenderer {
         weapons,
         weaponNames[weapon],
         nodeWorld[weaponSocket],
-        false,
+        true,
         weaponColors[finish][0] / .55f,
         weaponColors[finish][1] / .55f,
         weaponColors[finish][2] / .55f
@@ -908,7 +965,8 @@ final class TimberRenderer {
       "if(uStyle>0.5&&uStyle<1.5){float beach=1.0-smoothstep(-0.3,1.9,vWorld.y);base=mix(base,vec3(.93,.86,.64),beach*.85);}" +
       "vec3 c=base*(ambient+vec3(.55,.44,.28)*sun);float rim=pow(1.0-max(dot(n,view),0.0),3.0);" +
       "if(uStyle>2.5)c+=vec3(.36,.65,.75)*rim*.22;" +
-      "if(uStyle>3.5)c+=vec3(.18,.11,.015)+vec3(.9,.65,.2)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0)*.5;" +
+      "if(uStyle>2.5&&uStyle<3.5)c+=vec3(.10,.15,.18)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0);" +
+      "if(uStyle>3.5)c+=vec3(.18,.11,.015)*(1.0+.15*sin(uTime*3.0))+vec3(.9,.65,.2)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0)*.5;" +
       "if(uStyle>1.5&&uStyle<2.5){float ripple=sin(vWorld.x*.9+uTime*.9)*sin(vWorld.z*.7-uTime*.6);float foam=(1.0-smoothstep(.06,.20,abs(ripple)))*.035;c=vec3(.06,.61,.77)+vec3(.025,.07,.05)*ripple+foam; c+=vec3(.12,.18,.19)*pow(1.0-max(dot(n,view),0.0),3.0);}" +
       "float fog=uFog>0.0?smoothstep(uFog*.8,uFog*2.0,length(vWorld-uEye)):0.0;gl_FragColor=vec4(mix(c,vec3(.48,.76,.92),fog*.65),uAlpha);}";
     int vs = shader(GL_VERTEX_SHADER, vertex),

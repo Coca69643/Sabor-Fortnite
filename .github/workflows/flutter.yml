@@ -43,6 +43,8 @@ jobs:
       - run: python3 -m pip install -r tool/model-requirements.txt
       - run: python3 tool/generate_models.py --check
       - run: mkdir -p artifacts && ls -lh assets/models/*.glb | tee artifacts/GLB-FILES.txt
+      - run: bash tool/ci_run.sh flutter --version
+      - run: flutter pub add vector_math:^2.1.4
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test integration_test
       - run: bash tool/ci_run.sh flutter analyze | tee artifacts/FLUTTER-ANALYZE.txt
@@ -63,7 +65,7 @@ jobs:
             OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/timberfall-v1.5.0-android.apk)
             NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
-              echo 'v1.5.0 and v2.3.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo 'v1.5.0 and v2.4.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
             else
               echo 'ERROR: previous v1.5 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
               exit 1
@@ -76,7 +78,7 @@ jobs:
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: timberfall-v2.3.0-android
+          name: timberfall-v2.4.0-android
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
@@ -107,6 +109,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - run: bash tool/ci_run.sh flutter --version
+      - run: flutter pub add vector_math:^2.1.4
       - run: flutter pub get
       - run: python3 -m pip install Pillow==11.3.0
       - name: Execute native GPU regression on Android x86_64

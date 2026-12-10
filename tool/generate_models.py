@@ -451,6 +451,11 @@ def island():
 def character():
     g = GLB()
     fabric = g.material("armor", (0.35, 0.43, 0.28))
+    cargo = g.material("cargo_fabric", (0.10, 0.19, 0.24))
+    gloves = g.material("reinforced_gloves", (0.07, 0.11, 0.14))
+    shirt = g.material("undershirt", (0.09, 0.20, 0.30))
+    webbing = g.material("webbing", (0.18, 0.24, 0.21))
+    trim = g.material("reflective_trim", (0.82, 0.74, 0.35))
     dark = g.material("boots", (0.14, 0.19, 0.17))
     skin = g.material("skin", (0.65, 0.46, 0.31))
     visor = g.material("visor", (0.18, 0.39, 0.43))
@@ -462,7 +467,22 @@ def character():
     chest = g.node("chest", parent=pelvis, pos=(0, 0.28, 0))
     geo = Geo()
     geo.sphere((0, 0.14, 0), (0.33, 0.33, 0.21))
+    geo.box((0, 0.05, 0), (0.60, 0.44, 0.40))
     g.node("vest", geo, fabric, chest)
+    geo = Geo()
+    geo.box((0, 0.35, 0.08), (0.36, 0.13, 0.28))
+    g.node("shirt_collar", geo, shirt, chest)
+    geo = Geo()
+    for x in [-0.22, 0.22]:
+        geo.box((x, 0.12, 0.235), (0.13, 0.33, 0.065))
+        geo.box((x, 0.12, -0.27), (0.075, 0.51, 0.08))
+    geo.box((0, -0.02, 0.23), (0.5, 0.07, 0.075))
+    g.node("tactical_webbing", geo, webbing, chest)
+    geo = Geo()
+    for x in [-0.16, 0, 0.16]:
+        geo.box((x, -0.045, 0.285), (0.12, 0.18, 0.085))
+    geo.box((0, 0.24, 0.235), (0.045, 0.09, 0.025))
+    g.node("vest_pouches", geo, trim, chest)
     geo = Geo()
     geo.sphere((0, 0.17, -0.24), (0.22, 0.29, 0.14))
     g.node("backpack", geo, fabric, chest)
@@ -482,12 +502,16 @@ def character():
         upper = g.node(label + "_thigh", parent=pelvis, pos=(side * 0.16, -0.04, 0))
         geo = Geo()
         geo.capsule((0, -0.03, 0), (0, -0.35, 0), 0.115)
-        g.node(label + "_thigh_mesh", geo, fabric, upper)
+        geo.box((side * 0.10, -0.22, 0.025), (0.10, 0.16, 0.18))
+        g.node(label + "_thigh_mesh", geo, cargo, upper)
         thighs.append(upper)
         lower = g.node(label + "_knee", parent=upper, pos=(0, -0.37, 0))
         geo = Geo()
         geo.capsule((0, 0, 0), (0, -0.34, 0), 0.09)
-        g.node(label + "_shin", geo, dark, lower)
+        g.node(label + "_shin", geo, cargo, lower)
+        geo = Geo()
+        geo.box((0, -0.08, 0.09), (0.15, 0.17, 0.055))
+        g.node(label + "_kneepad", geo, dark, lower)
         knees.append(lower)
         geo = Geo()
         geo.sphere((0, -0.42, 0.055), (0.105, 0.09, 0.19))
@@ -502,11 +526,18 @@ def character():
         geo = Geo()
         geo.capsule((0, 0, 0), sub(elbow, shoulder), 0.095)
         g.node(label + "_upper_mesh", geo, fabric, arm)
+        pad = Geo()
+        pad.box((0, -0.035, 0), (0.18, 0.14, 0.20))
+        g.node(label + "_shoulderpad", pad, fabric, arm)
         fore = g.node(label + "_elbow", parent=arm, pos=sub(elbow, shoulder))
         geo = Geo()
         geo.capsule((0, 0, 0), sub(hand, elbow), 0.062)
         geo.sphere(sub(hand, elbow), (0.065, 0.065, 0.075))
-        g.node(label + "_fore_mesh", geo, skin, fore)
+        g.node(label + "_fore_mesh", geo, gloves, fore)
+    geo = Geo()
+    geo.box((0, 0.21, -0.29), (0.34, 0.36, 0.20))
+    geo.box((0, 0.0, -0.29), (0.28, 0.12, 0.18))
+    g.node("pack_pockets", geo, webbing, chest)
     g.node("weapon_socket", parent=chest, pos=(0.20, 0.08, 0.47))
     wing = g.node("glider", parent=root)
     geo = Geo()
@@ -730,6 +761,30 @@ def props():
         top = (i + 1) / 20
         geo.box((0, top / 2, -0.5 + (i + 0.5) / 20), (1, top, 1 / 20))
     g.node("Stairs", geo, wood)
+    # Frame geometry surrounds the physical door/window voids of the six city houses.
+    frames = Geo()
+    for level in [0, 3.4]:
+        for x in [-1.04, 1.04]:
+            frames.box((x, level + 1.25, -6.19), (0.10, 2.5, 0.10))
+        frames.box((0, level + 2.52, -6.19), (2.2, 0.10, 0.10))
+        for x in [-5.19, 5.19]:
+            for z in [-2.5, 2.5]:
+                frames.box((x, level + 1.6, z), (0.13, 1.45, 0.13))
+            for y in [0.9, 2.3]:
+                frames.box((x, level + y, 0), (0.18, 0.11, 5.15))
+    for x in [-5.2, 5.2]:
+        for z in [-6.16, 6.16]:
+            frames.box((x, 3.3, z), (0.16, 6.7, 0.16))
+    for y in [0.12, 3.27, 6.65]:
+        frames.box((0, y, -6.18), (10.45, 0.12, 0.16))
+        frames.box((0, y, 6.18), (10.45, 0.12, 0.16))
+    g.node("CityFrames", frames, g.material("city_wood_beams", (0.25, 0.36, 0.42)))
+    lattice = Geo()
+    for x in [-4, 4]:
+        for y in [0, 4, 8]:
+            lattice.capsule((x, y, -4), (x, y + 4, 4), 0.065, 5)
+            lattice.capsule((x, y, 4), (x, y + 4, -4), 0.065, 5)
+    g.node("RiftBraces", lattice, g.material("brushed_steel", (0.38, 0.52, 0.58)))
     g.save("environment_props.glb")
 
 
@@ -803,7 +858,33 @@ def weapons():
             ]:
                 geo.tri(*v)
             material = wood
-        g.node(name, geo, material)
+        root = g.node(name, geo, material)
+        if name in ["Rifle", "Shotgun", "Sniper", "Extractor"]:
+            detail = Geo()
+            if name == "Extractor":
+                detail.box((0, 0.52, 0), (0.58, 0.08, 0.11))
+                detail.box((0.24, 0.47, 0), (0.10, 0.15, 0.10))
+            else:
+                detail.box((0, 0.12, 0.34), (0.06, 0.045, 0.30))
+                detail.box((0.085, 0.045, 0.13), (0.045, 0.055, 0.09))
+                for z in [0.30, 0.37, 0.44, 0.51]:
+                    detail.box((0, 0.145, z), (0.075, 0.016, 0.023))
+                detail.capsule(
+                    (0, 0.06, 0.57),
+                    (0, 0.06, 0.94 if name == "Sniper" else 0.71),
+                    0.035,
+                    8,
+                )
+                if name == "Shotgun":
+                    detail.box((0, -0.02, 0.49), (0.19, 0.11, 0.25))
+                if name == "Sniper":
+                    detail.capsule((0, 0.21, 0.31), (0, 0.21, 0.35), 0.075, 10)
+            g.node(
+                name + "_steel_detail",
+                detail,
+                g.material(name + "_steel", (0.44, 0.57, 0.63)),
+                root,
+            )
     g.save("weapons_and_builds.glb")
 
 

@@ -1,4 +1,5 @@
 import 'state_machine.dart';
+import 'actor_hfsm.dart';
 
 enum BotState {
   patrol,
@@ -11,7 +12,8 @@ enum BotState {
   takeCover,
   flee,
   heal,
-  eliminated
+  eliminated,
+  airDrop
 }
 
 class BotSignals {
@@ -33,6 +35,7 @@ class BotSignals {
 class BotFsm extends StateMachine<BotState> {
   BotFsm() : super(BotState.patrol, terminal: BotState.eliminated);
 
+  final hfsm = BotHfsm();
   void update(BotSignals s, double dt) => step(
       health: s.health,
       distance: s.distance,
@@ -54,31 +57,43 @@ class BotFsm extends StateMachine<BotState> {
       bool atChest = false,
       bool stormThreat = false,
       bool safeToHeal = false,
+      bool airDrop = false,
       required double dt}) {
-    BotState next;
-    if (health <= 0) {
-      next = BotState.eliminated;
-    } else if (stormThreat) {
-      next = BotState.evadeStorm;
-    } else if (health < 32) {
-      next = safeToHeal ? BotState.heal : BotState.flee;
-    } else if (recentlyHurt || (state == BotState.takeCover && elapsed < 1.4)) {
-      next = BotState.takeCover;
-    } else if (visible && distance < 58) {
-      // Alternate tactical firing/movement phases without per-frame flapping.
-      next = state == BotState.strafe && elapsed < 1.8
-          ? BotState.strafe
-          : state == BotState.engage && elapsed > 0.8
-              ? BotState.strafe
-              : BotState.engage;
-    } else if (heardShot) {
-      next = BotState.investigate;
-    } else if (atChest) {
-      next = BotState.openChest;
-    } else if (lootAvailable) {
-      next = BotState.seekLoot;
-    } else {
-      next = BotState.patrol;
+    hfsm.step(
+        dt: dt,
+        alive: health > 0,
+        airDrop: airDrop,
+        storm: stormThreat,
+        hurt: recentlyHurt || (state == BotState.takeCover && elapsed < 1.4),
+        combat: visible || heardShot || health < 32,
+        looting: lootAvailable || atChest,
+        healing: health < 32 && safeToHeal);
+    final BotState next;
+    switch (hfsm.tactical.state) {
+      case Tactic.eliminated:
+        next = BotState.eliminated;
+      case Tactic.airDrop:
+        next = BotState.airDrop;
+      case Tactic.stormEscape:
+        next = BotState.evadeStorm;
+      case Tactic.defensiveBuild:
+        next = health < 32 ? BotState.flee : BotState.takeCover;
+      case Tactic.healing:
+        next = BotState.heal;
+      case Tactic.looting:
+        next = atChest ? BotState.openChest : BotState.seekLoot;
+      case Tactic.combatStrafe:
+        next = health < 32
+            ? BotState.flee
+            : !visible
+                ? BotState.investigate
+                : state == BotState.strafe && elapsed < 1.8
+                    ? BotState.strafe
+                    : state == BotState.engage && elapsed > .8
+                        ? BotState.strafe
+                        : BotState.engage;
+      default:
+        next = BotState.patrol;
     }
     transition(next);
     tick(dt);

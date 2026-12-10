@@ -29,7 +29,9 @@ class Actor {
   final fsm = PlayerFsm();
   final pose = ActorPose();
   Appearance appearance = Appearance();
-  bool extracting = false, gliding = false;
+  bool extracting = false, gliding = false, skydiving = false;
+  int outfit = -1;
+  Vec3? dropTarget;
   WeaponSlot weapon = WeaponSlot.rifle;
   double speed = 0;
   double dissolve = 0;

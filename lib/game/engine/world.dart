@@ -1,4 +1,5 @@
 import 'fixed_pool.dart';
+import 'spatial_index.dart';
 import 'terrain.dart';
 import 'dart:math' as math;
 
@@ -170,7 +171,8 @@ class GameWorld {
   static double terrainHeight(double x, double z) => Terrain.height(x, z);
 
   final player = Actor(const Vec3(0, 0, -5))..shield = 50;
-  final List<Obstacle> obstacles = [];
+  final obstacles = ObstacleList();
+  final spatial = SpatialIndex();
   final List<Bot> bots = [];
   final List<Loot> loot = [];
   final tracers = FixedPool<Tracer>(96, (_) => Tracer.pooled());
@@ -204,7 +206,9 @@ class GameWorld {
   /// for bullets and their inclined plane is used for grounded movement.
   double floorAt(Vec3 point, double currentY) {
     var floor = terrainHeight(point.x, point.z);
-    for (final o in obstacles) {
+    final candidates = spatial.query(obstacles, point.x, point.z);
+    for (var index = 0; index < candidates; index++) {
+      final o = spatial[index];
       final extent = (o.size.x + o.size.z) * .5 + 1;
       if ((point.x - o.position.x).abs() > extent ||
           (point.z - o.position.z).abs() > extent) {
@@ -238,7 +242,9 @@ class GameWorld {
     if (point.x.abs() > 158 || point.z.abs() > 158) {
       return true;
     }
-    for (final o in obstacles) {
+    final candidates = spatial.query(obstacles, point.x, point.z);
+    for (var index = 0; index < candidates; index++) {
+      final o = spatial[index];
       final extent = (o.size.x + o.size.z) * .5 + 1;
       if ((point.x - o.position.x).abs() > extent ||
           (point.z - o.position.z).abs() > extent) {
@@ -338,11 +344,11 @@ class GameWorld {
     // Swept substeps prevent tunnelling through thin walls or ramp risers.
     final steps = math.max(1, (delta.length / .2).ceil());
     for (var i = 0; i < steps; i++) {
-      for (final axis in [
-        Vec3(delta.x / steps, 0, 0),
-        Vec3(0, 0, delta.z / steps)
-      ]) {
-        final next = actor.position + axis;
+      for (var axis = 0; axis < 2; axis++) {
+        final next = Vec3(
+            actor.position.x + (axis == 0 ? delta.x / steps : 0),
+            actor.position.y,
+            actor.position.z + (axis == 1 ? delta.z / steps : 0));
         if (!traversable(actor, next)) {
           continue;
         }

@@ -62,6 +62,12 @@ abstract final class WorldRegions {
             yaw: side > 0 ? -math.pi / 2 : math.pi / 2,
             visual: index.isEven ? 2 : 3);
       }
+      for (final side in [-1.0, 1.0]) {
+        piece(c + Vec3(side * 2.6, 6.8, -4.6), const Vec3(3, 1.25, 5.2),
+            kind: ObstacleKind.ramp,
+            yaw: side > 0 ? -math.pi / 2 : math.pi / 2,
+            visual: index.isEven ? 2 : 3);
+      }
       chest(c + const Vec3(-1.5, 0, 1));
       chest(c + const Vec3(1.5, 3.4, 3));
       chest(c + const Vec3(0, 6.8, -2));

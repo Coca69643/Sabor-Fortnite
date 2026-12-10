@@ -1,4 +1,5 @@
 import 'state_machine.dart';
+import 'actor_hfsm.dart';
 
 enum PlayerState {
   idle,
@@ -31,6 +32,7 @@ class PlayerSignals {
 class PlayerFsm extends StateMachine<PlayerState> {
   PlayerFsm() : super(PlayerState.idle, terminal: PlayerState.eliminated);
 
+  final hfsm = ActorHfsm();
   LocomotionState locomotion = LocomotionState.grounded;
   PlayerAction action = PlayerAction.none;
   void update(PlayerSignals s, double dt) => step(
@@ -49,11 +51,28 @@ class PlayerFsm extends StateMachine<PlayerState> {
       required double verticalSpeed,
       required double speed,
       bool gliding = false,
+      bool skydiving = false,
+      bool harvesting = false,
+      bool healing = false,
       bool aiming = false,
       bool shooting = false,
       bool building = false,
       bool reloading = false,
       required double dt}) {
+    hfsm.step(
+        alive: alive,
+        grounded: grounded,
+        verticalSpeed: verticalSpeed,
+        speed: speed,
+        gliding: gliding,
+        skydiving: skydiving,
+        aiming: aiming,
+        firing: shooting,
+        reloading: reloading,
+        harvesting: harvesting,
+        building: building,
+        healing: healing,
+        dt: dt);
     if (state == PlayerState.eliminated) {
       tick(dt);
       return;
