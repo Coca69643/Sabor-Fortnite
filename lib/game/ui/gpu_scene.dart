@@ -41,7 +41,7 @@ class GpuScenePacket {
       if (appearance != null) {
         _lobby.appearance = appearance;
       }
-      _lobby.position=Vec3(0,previewKind>=0?.45:0,0);
+      _lobby.position = Vec3(0, previewKind >= 0 ? 0.45 : 0, 0);
       _lobby.yaw = lobbyYaw;
       _lobby.legsYaw = lobbyYaw;
       _lobby.weapon = previewKind == 2 ? WeaponSlot.pickaxe : WeaponSlot.rifle;
