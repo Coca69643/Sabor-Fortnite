@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Original, seamless world-space biome splat atlas for the 192m island."""
+"""Original, seamless world-space biome splat atlas for the 384m island."""
 from pathlib import Path
 import math
 import hashlib
@@ -12,13 +12,18 @@ out=Image.new('RGB',(1024,1024)); px=out.load()
 def smooth(a,b,x):
     t=max(0,min(1,(x-a)/(b-a))); return t*t*(3-2*t)
 for j in range(1024):
-    z=j/1024*192-96
+    z=j/1024*384-192
     for i in range(1024):
-        x=i/1024*192-96; r=math.hypot(x,z)
+        x=i/1024*384-192; r=math.hypot(x,z)
         path=abs(z-12-3*math.sin((x+27)*.07))
         dirt=(1-smooth(.7,2.6,path))*(1-smooth(42,52,abs(x+12)))
-        lake=max(abs((x-32)/13),abs((z+24)/18))
-        sand=max(smooth(64,75,r), (1-smooth(1,1.4,lake))*.9)
+        # Same 384m world UVs as the GLB; old atlas still assumed a 192m map,
+        # so the painted sandy lagoon was displaced to twice its real position.
+        lake=math.hypot((x-32)/15,(z+24)/20)
+        lagoon_sand=(1-smooth(1.15,1.6,lake))*smooth(18,24,x)
+        river_sand=(1-smooth(7,12,abs(z+40)))*(1-smooth(27,39,abs(x+85)))
+        winding=(1-smooth(6,11,abs(z+7+7*math.sin(x*.045))))*smooth(-60,-40,x)*(1-smooth(105,135,abs(x)))*smooth(18,30,r)
+        sand=max(smooth(138,174,r),lagoon_sand,river_sand,winding)
         rock=smooth(.5,.9,math.sin(x*.062)*math.cos(z*.048))*(1-sand)*.7
         p=[t.getpixel(((i*3)%128,(j*3)%128)) for t in tiles]
         color=[]
