@@ -26,14 +26,14 @@ class ObstacleList extends ListBase<Obstacle> {
   }
 
   @override
-  void add(Obstacle value) {
-    _items.add(value);
+  void add(Obstacle element) {
+    _items.add(element);
     revision++;
   }
 
   @override
-  void addAll(Iterable<Obstacle> values) {
-    _items.addAll(values);
+  void addAll(Iterable<Obstacle> iterable) {
+    _items.addAll(iterable);
     revision++;
   }
 
@@ -66,7 +66,7 @@ class SpatialIndex {
   bool _overflow = false;
   late ObstacleList _source;
   int rebuilds = 0, count = 0;
-  int _cell(double p) => ((p + 256) / 16).floor().clamp(0, side - 1);
+  int _cell(double p) => ((p + 256) / 16).floor().clamp(0, side - 1).toInt();
   Obstacle operator [](int index) => _source[_overflow ? index : _ids[index]];
   void _ensure(ObstacleList source) {
     if (_revision == source.revision && identical(source, _source)) {

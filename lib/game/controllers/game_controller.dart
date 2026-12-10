@@ -63,6 +63,20 @@ class GameController extends ChangeNotifier {
         bot.skydiving = true;
         bot.grounded = false;
         bot.outfit = bot.id % 8;
+        bot.brain.step(
+            health: bot.health,
+            distance: 999,
+            visible: false,
+            airDrop: true,
+            dt: 1 / 60);
+        bot.fsm.step(
+            alive: true,
+            grounded: false,
+            speed: 0,
+            verticalSpeed: 0,
+            gliding: true,
+            skydiving: true,
+            dt: 1 / 60);
       }
       world.player.grounded = false;
       message = 'Escolha seu pouso com o direcional';
@@ -654,6 +668,12 @@ class GameController extends ChangeNotifier {
     }
     if (!player.alive) {
       phase = MatchPhase.eliminated;
+      player.fsm.step(
+          alive: false,
+          grounded: player.grounded,
+          verticalSpeed: 0,
+          speed: 0,
+          dt: dt);
       player.fsm.transition(PlayerState.eliminated);
     } else if (world.aliveBots == 0) {
       phase = MatchPhase.victory;
@@ -679,6 +699,7 @@ class GameController extends ChangeNotifier {
 
   void _animate(Actor actor, double dt,
       {bool aiming = false, bool shooting = false}) {
+    final previousMotion = actor.fsm.hfsm.motion.state;
     actor.fsm.step(
         gliding: actor.gliding,
         skydiving: actor.skydiving,
@@ -696,6 +717,13 @@ class GameController extends ChangeNotifier {
         building: actor == world.player && building,
         reloading: actor == world.player && reloadRemaining > 0,
         dt: dt);
+    if (actor == world.player &&
+        previousMotion != Motion.landing &&
+        actor.fsm.hfsm.motion.state == Motion.landing) {
+      cameraRig.kick(.18);
+      effects.burst(actor.position, const Color(0x99DDD6AD),
+          count: 4, force: 1);
+    }
     actor.pose.update(
         dt: dt,
         time: world.elapsed,
@@ -794,8 +822,6 @@ class GameController extends ChangeNotifier {
     final centerDirection =
         assistedDirection(muzzle, (target - muzzle).normalized);
     final pellets = WeaponStats.pellets(slot);
-    final damage = <Bot, int>{};
-    final criticalHits = <Bot, bool>{};
     for (var pellet = 0; pellet < pellets; pellet++) {
       // Evenly distributed concentric cone; center pellet follows the reticle.
       final angle =
@@ -861,12 +887,8 @@ class GameController extends ChangeNotifier {
         final amount =
             (WeaponStats.damage(slot, rarity) * falloff * (critical ? 1.6 : 1))
                 .round();
-        damage[victim] = (damage[victim] ?? 0) + amount;
-        criticalHits[victim] = (criticalHits[victim] ?? false) || critical;
+        _hitBot(victim, amount, critical);
       }
-    }
-    for (final entry in damage.entries) {
-      _hitBot(entry.key, entry.value, criticalHits[entry.key]!);
     }
     hud.value++;
   }
@@ -1048,6 +1070,13 @@ class GameController extends ChangeNotifier {
     if (killFeed.length > 4) {
       killFeed.removeLast();
     }
+    bot.fsm.step(
+        alive: false,
+        grounded: bot.grounded,
+        verticalSpeed: 0,
+        speed: 0,
+        dt: 1 / 60);
+    bot.brain.step(health: 0, distance: 0, visible: false, dt: 1 / 60);
     bot.fsm.transition(PlayerState.eliminated);
     bot.brain.transition(BotState.eliminated);
     effects.burst(bot.position + const Vec3(0, 1, 0), const Color(0xFFC6B794),

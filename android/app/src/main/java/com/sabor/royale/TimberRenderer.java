@@ -792,6 +792,10 @@ final class TimberRenderer {
           : .45f;
         Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
       }
+      if (name.endsWith("upper_arm") && state[o + 9] > 0) {
+        Matrix.rotateM(local, 0, name.startsWith("left") ? -40 : 40, 0, 0, 1);
+        Matrix.rotateM(local, 0, gliding ? -35 : -65, 1, 0, 0);
+      }
       if (name.endsWith("upper_arm") || name.endsWith("elbow")) {
         float pose =
           action == 7
@@ -840,7 +844,7 @@ final class TimberRenderer {
       );
       if (name.equals("canopy")) glEnable(GL_CULL_FACE);
     }
-    if (!gliding && weaponSocket >= 0) {
+    if (state[o + 9] == 0 && weaponSocket >= 0) {
       // Exact shared chest-space grip. No detached cartridge or floating barrel.
       int weapon = Math.max(0, Math.min(4, (int) state[o + 11]));
       drawNamed(
@@ -1225,6 +1229,7 @@ final class TimberRenderer {
 
   Map<String, Object> stats() {
     Map<String, Object> stats = new HashMap<>();
+    stats.put("glesContextVersion", contextVersion);
     stats.put("hasState", hasState);
     stats.put("frames", frames);
     stats.put("triangles", triangles);

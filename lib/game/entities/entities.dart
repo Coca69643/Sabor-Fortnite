@@ -2,6 +2,7 @@ import '../../core/profile/player_profile.dart';
 import '../animation/actor_pose.dart';
 import '../fsm/player_fsm.dart';
 import '../fsm/bot_fsm.dart';
+import '../fsm/actor_hfsm.dart';
 import '../engine/math3d.dart';
 
 enum ObstacleKind { crate, wall, ramp, tree, rock, floor }
@@ -29,7 +30,25 @@ class Actor {
   final fsm = PlayerFsm();
   final pose = ActorPose();
   Appearance appearance = Appearance();
-  bool extracting = false, gliding = false, skydiving = false;
+  bool extracting = false;
+  bool get gliding => fsm.hfsm.motion.state == Motion.gliding || skydiving;
+  set gliding(bool value) {
+    if (value) {
+      fsm.hfsm.motion.enter(Motion.gliding);
+    } else if (gliding) {
+      fsm.hfsm.motion.enter(grounded ? Motion.landing : Motion.fall);
+    }
+  }
+
+  bool get skydiving => fsm.hfsm.motion.state == Motion.skydiving;
+  set skydiving(bool value) {
+    if (value) {
+      fsm.hfsm.motion.enter(Motion.skydiving);
+    } else if (skydiving) {
+      fsm.hfsm.motion.enter(Motion.gliding);
+    }
+  }
+
   int outfit = -1;
   Vec3? dropTarget;
   WeaponSlot weapon = WeaponSlot.rifle;

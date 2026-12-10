@@ -3,7 +3,9 @@ import 'dart:typed_data';
 /// Each region walks the least common ancestor on transition. Paths are fixed
 /// buffers allocated at actor creation, not lists created on a simulation tick.
 class HfsmRegion<S extends Enum> {
-  HfsmRegion(this.values, this.parents, this.state);
+  HfsmRegion(this.values, this.parents, this.state,
+      {this.onEnter, this.onExit});
+  final void Function(S)? onEnter, onExit;
   final List<S> values;
   final List<int> parents;
   final Int32List _entries = Int32List(16);
@@ -34,6 +36,7 @@ class HfsmRegion<S extends Enum> {
       if (candidate == ancestor) {
         break;
       }
+      onExit?.call(values[ancestor]);
       ancestor = parents[ancestor];
       exits++;
     }
@@ -44,7 +47,8 @@ class HfsmRegion<S extends Enum> {
     }
     while (count > 0) {
       entries++;
-      count--;
+      final node = _entries[--count];
+      onEnter?.call(values[node]);
     }
     state = next;
     elapsed = 0;

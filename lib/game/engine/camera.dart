@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../animation/actor_pose.dart';
 import 'math3d.dart';
+import '../fsm/actor_hfsm.dart';
 import 'world.dart';
 
 class GameCamera {
@@ -68,9 +69,13 @@ class CameraRig {
             old.focalScale,
             aiming
                 ? 1.04 * zoom
-                : sprinting
-                    ? .80
-                    : .94,
+                : world.player.fsm.hfsm.motion.state == Motion.skydiving
+                    ? .78
+                    : world.player.fsm.hfsm.motion.state == Motion.gliding
+                        ? .87
+                        : sprinting
+                            ? .80
+                            : .94,
             9,
             dt));
   }

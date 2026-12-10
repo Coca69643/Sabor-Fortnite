@@ -62,6 +62,8 @@ void main() {
     final lobbyStats = await stats(tester);
     expect(lobbyStats['cornerAlpha'], 0,
         reason: 'Lobby must composite alpha, no gray square');
+    expect(lobbyStats['glesContextVersion'], 3,
+        reason: 'API29 SwiftShader must exercise the ES3 path');
     reports.add(lobbyStats);
     await native.invokeMethod<void>('evidenceMarker', 'lobby');
     await wait(tester, 1);
@@ -71,6 +73,9 @@ void main() {
       final scene = tester.widget<GpuScene>(find.byType(GpuScene));
       final game = scene.game!;
       disposeAudio = game.audio?.dispose;
+      expect(game.world.bots.where((b) => b.gliding).length, greaterThan(0),
+          reason: 'Squad must actually be airborne during the drop');
+      expect(game.world.bots.every((b) => b.dropTarget != null), isTrue);
       await native.invokeMethod<void>('evidenceMarker', 'drop-$run');
       // Keep this a rendering/drop test, not a bot survival lottery.
       for (final bot in game.world.bots) {
