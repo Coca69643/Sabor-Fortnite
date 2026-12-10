@@ -259,18 +259,25 @@ class _MainMenuState extends State<MainMenu> {
                                   top: 78,
                                   right: 24,
                                   child: Row(children: [
-                                    _glass(Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text('PASSE DE CAMPO',
-                                              style: TextStyle(
-                                                  fontSize: 22,
-                                                  fontWeight: FontWeight.bold)),
+                                    Expanded(
+                                        child: _glass(Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          const FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text('PASSE DE CAMPO',
+                                                  style: TextStyle(
+                                                      fontSize: 22,
+                                                      fontWeight:
+                                                          FontWeight.bold))),
                                           Text(
-                                              'TEMPORADA ZERO • ${_profile.passLevel}/20 • 250 XP por nível')
-                                        ])),
-                                    const Spacer(),
+                                              'TEMPORADA ZERO • ${_profile.passLevel}/20 • 250 XP por nível',
+                                              maxLines: 2,
+                                              style: const TextStyle(
+                                                  fontSize: 11)),
+                                        ]))),
+                                    const SizedBox(width: 12),
                                     SizedBox(
                                         width: 218,
                                         child: GameButton(
@@ -599,10 +606,11 @@ class _MainMenuState extends State<MainMenu> {
                             },
                             child: Padding(
                                 padding: const EdgeInsets.all(14),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
+                                child: SingleChildScrollView(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
                                       Icon(
                                           const [
                                             Icons.terrain,
@@ -611,7 +619,7 @@ class _MainMenuState extends State<MainMenu> {
                                           ][i],
                                           size: 46,
                                           color: GameColors.mint),
-                                      const Spacer(),
+                                      const SizedBox(height: 12),
                                       Text(_modes[i],
                                           style: const TextStyle(
                                               fontSize: 19,
@@ -628,7 +636,7 @@ class _MainMenuState extends State<MainMenu> {
                                       const Text('SELECIONAR →',
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold))
-                                    ]))))))
+                                    ])))))))
         ])),
       ]));
   Widget _career() =>

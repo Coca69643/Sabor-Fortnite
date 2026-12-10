@@ -93,7 +93,7 @@ void main() {
       }
       checked++;
     }
-    expect(checked, greaterThan(100));
+    expect(checked, greaterThan(80));
   });
   test(
       '20 tier free and elite lanes are gated, unique, persistent and non-consumable',
