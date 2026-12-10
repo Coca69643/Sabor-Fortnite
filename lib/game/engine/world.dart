@@ -1,0 +1,476 @@
+import 'fixed_pool.dart';
+import 'spatial_index.dart';
+import 'terrain.dart';
+import 'dart:math' as math;
+
+import '../entities/entities.dart';
+import 'math3d.dart';
+import 'island_pois.dart';
+import 'world_regions.dart';
+
+class GameWorld {
+  GameWorld({int seed = 42, this.quick = false, this.training = false}) {
+    final random = math.Random(seed);
+    // A readable central combat arena; no random obstruction at spawn.
+    obstacles.addAll(const [
+      Obstacle(
+        position: Vec3(-8, 0, 13),
+        size: Vec3(5, 2.7, 1),
+        kind: ObstacleKind.wall,
+      ),
+      Obstacle(
+        position: Vec3(9, 0, 19),
+        size: Vec3(5, 3, 7),
+        kind: ObstacleKind.ramp,
+        yaw: -0.4,
+      ),
+      Obstacle(
+        position: Vec3(-14, 0, 26),
+        size: Vec3(3, 3, 3),
+        kind: ObstacleKind.crate,
+      ),
+      Obstacle(
+        position: Vec3(17, 0, -9),
+        size: Vec3(4, 2, 3),
+        kind: ObstacleKind.rock,
+      ),
+      Obstacle(
+        position: Vec3(-5, 0, -12),
+        size: Vec3(3, 2.5, 3),
+        kind: ObstacleKind.crate,
+      ),
+    ]);
+    for (var i = 0; i < 48; i++) {
+      final angle = random.nextDouble() * math.pi * 2;
+      final radius = 23 + random.nextDouble() * 48;
+      final tree = i % 3 != 0;
+      obstacles.add(
+        Obstacle(
+          position: Vec3(math.sin(angle) * radius, 0, math.cos(angle) * radius),
+          size: tree
+              ? Vec3(3.5, 6 + random.nextDouble() * 3, 3.5)
+              : const Vec3(3, 2, 3),
+          kind: tree ? ObstacleKind.tree : ObstacleKind.rock,
+          yaw: random.nextDouble() * math.pi,
+        ),
+      );
+    }
+    for (var i = 0; i < 7; i++) {
+      final angle = (i / 7) * math.pi * 2;
+      final radius = i == 0 ? 22.0 : 29.0 + random.nextDouble() * 18;
+      var p = Vec3(math.sin(angle) * radius, 0, math.cos(angle) * radius);
+      for (var attempt = 0; attempt < 20 && blocked(p); attempt++) {
+        p = p + const Vec3(2, 0, -2);
+      }
+      bots.add(Bot(p, id: i, patrolTarget: p + const Vec3(5, 0, 4)));
+    }
+    loot.addAll([
+      Loot(const Vec3(-3, 0, 5), LootKind.shield),
+      Loot(const Vec3(4, 0, 9), LootKind.ammo),
+      Loot(const Vec3(7, 0, 5), LootKind.wood),
+      Loot(const Vec3(-7, 0, -4), LootKind.health),
+      Loot(const Vec3(12, 0, 2), LootKind.stone),
+    ]);
+    for (var i = 0; i < 15; i++) {
+      final angle = i * 2.4;
+      final radius = 12.0 + (i % 4) * 8;
+      loot.add(
+        Loot(
+          Vec3(math.sin(angle) * radius, 0, math.cos(angle) * radius),
+          LootKind.values[i % LootKind.values.length],
+        ),
+      );
+    }
+    // Navigable ruins: broken walls, an entry gap and a ramp to a terrace.
+    for (final center in ruinCenters) {
+      obstacles.removeWhere((o) => horizontalDistance(o.position, center) < 7);
+      for (final dx in [-4.0, 4.0]) {
+        obstacles.add(Obstacle(
+            position: center + Vec3(dx, 0, 0),
+            size: const Vec3(.7, 4, 8),
+            kind: ObstacleKind.wall,
+            stone: true));
+      }
+      obstacles.add(Obstacle(
+          position: center + const Vec3(0, 0, 4),
+          size: const Vec3(8, 3, .7),
+          kind: ObstacleKind.wall,
+          stone: true));
+      obstacles.add(Obstacle(
+          position: center + const Vec3(3, 0, -7),
+          size: const Vec3(3, 3.2, 6),
+          kind: ObstacleKind.ramp,
+          stone: true));
+      loot.add(Loot(center, LootKind.chest, rarity: WeaponRarity.epic));
+    }
+    loot.addAll([
+      Loot(const Vec3(2, 0, 4), LootKind.weapon, rarity: WeaponRarity.rare),
+      Loot(const Vec3(-10, 0, 17), LootKind.weapon,
+          rarity: WeaponRarity.legendary),
+      Loot(const Vec3(8, 0, -2), LootKind.chest, rarity: WeaponRarity.rare),
+    ]);
+    IslandPois.populate(obstacles, loot);
+    for (var i = 0; i < obstacles.length; i++) {
+      final o = obstacles[i];
+      // Static foundations preserve the wall's top but reach below the lowest
+      // rotated footprint corner. Physics and rendered geometry use this same box.
+      var sink = 0.0;
+      if (o.kind == ObstacleKind.wall && o.position.y <= .05 && !o.built) {
+        final center = terrainHeight(o.position.x, o.position.z);
+        var low = center;
+        for (final dx in [-o.size.x / 2, 0.0, o.size.x / 2]) {
+          for (final dz in [-o.size.z / 2, 0.0, o.size.z / 2]) {
+            final corner = Vec3(dx, 0, dz).rotateY(o.yaw) + o.position;
+            low = math.min(low, terrainHeight(corner.x, corner.z));
+          }
+        }
+        sink = center - low + .4;
+      }
+      obstacles[i] = Obstacle(
+          position: Vec3(
+              o.position.x,
+              terrainHeight(o.position.x, o.position.z) + o.position.y - sink,
+              o.position.z),
+          size: Vec3(o.size.x, o.size.y + sink, o.size.z),
+          kind: o.kind,
+          yaw: o.yaw,
+          built: o.built,
+          visual: o.visual,
+          stone: o.stone,
+          metal: o.metal);
+    }
+    for (var i = 3; i < bots.length; i++) {
+      final region = const [
+        WorldRegions.city,
+        WorldRegions.farm,
+        WorldRegions.rifts,
+        WorldRegions.forest
+      ][i - 3];
+      bots[i].position = region + const Vec3(0, 0, -23);
+      bots[i].patrolTarget = region;
+    }
+    for (final bot in bots) {
+      bot.position = Vec3(bot.position.x,
+          terrainHeight(bot.position.x, bot.position.z), bot.position.z);
+      if (blocked(bot.position)) {
+        for (var attempt = 0;
+            attempt < 40 && blocked(bot.position);
+            attempt++) {
+          final x = bot.position.x + 1.5, z = bot.position.z + 1;
+          bot.position = Vec3(x, terrainHeight(x, z), z);
+        }
+      }
+      bot.shield = 25;
+    }
+    for (var i = 0; i < loot.length; i++) {
+      final l = loot[i];
+      loot[i] = Loot(
+          Vec3(
+              l.position.x,
+              terrainHeight(l.position.x, l.position.z) + l.position.y,
+              l.position.z),
+          l.kind,
+          rarity: l.rarity);
+    }
+  }
+
+  final bool quick, training;
+  static const ruinCenters = [
+    Vec3(-23, 0, 7),
+    Vec3(24, 0, 31),
+    Vec3(-17, 0, -29)
+  ];
+  String poiAt(Vec3 p) => IslandPois.nameAt(p);
+  static const terrainCell = Terrain.cell;
+  static double terrainHeight(double x, double z) => Terrain.height(x, z);
+
+  final player = Actor(const Vec3(0, 0, -5))..shield = 50;
+  final obstacles = ObstacleList();
+  final spatial = SpatialIndex();
+  final List<Bot> bots = [];
+  final List<Loot> loot = [];
+  final tracers = FixedPool<Tracer>(96, (_) => Tracer.pooled());
+  void trace(Vec3 start, Vec3 end, {bool enemy = false}) {
+    final tracer = tracers.acquire();
+    if (tracer == null) {
+      return;
+    }
+    tracer.start.copy(start);
+    tracer.end.copy(end);
+    tracer.enemy = enemy;
+    tracer.remaining = .12;
+  }
+
+  double elapsed = 0;
+  double get stormRadius => training
+      ? 1000
+      : quick
+          ? 150 - 142 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
+          : 150 - 142 * ((elapsed - 35) / 385).clamp(0.0, 1.0).toDouble();
+  double get stormCountdown =>
+      training ? 0 : math.max(0, (quick ? 100 : 420) - elapsed);
+  int get aliveBots {
+    var alive = 0;
+    for (var i = 0; i < bots.length; i++) {
+      if (bots[i].alive) {
+        alive++;
+      }
+    }
+    return alive;
+  }
+
+  /// Ramps rise from local -Z to +Z. Their actual triangular volume is used
+  /// for bullets and their inclined plane is used for grounded movement.
+  double floorAt(Vec3 point, double currentY) {
+    var floor = terrainHeight(point.x, point.z);
+    final candidates = spatial.query(obstacles, point.x, point.z);
+    for (var index = 0; index < candidates; index++) {
+      final o = spatial[index];
+      final extent = (o.size.x + o.size.z) * .5 + 1;
+      if ((point.x - o.position.x).abs() > extent ||
+          (point.z - o.position.z).abs() > extent) {
+        continue;
+      }
+      final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
+          sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
+      final xx = point.x - o.position.x, zz = point.z - o.position.z;
+      final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
+      if (o.kind != ObstacleKind.ramp) {
+        final top = o.position.y + o.size.y;
+        if (o.kind != ObstacleKind.tree &&
+            px.abs() <= o.size.x / 2 &&
+            pz.abs() <= o.size.z / 2 &&
+            currentY >= top - 0.12) {
+          floor = math.max(floor, top);
+        }
+        continue;
+      }
+      if (px.abs() <= o.size.x / 2 + 0.25 && pz.abs() <= o.size.z / 2) {
+        final height = o.position.y + (pz / o.size.z + 0.5) * o.size.y;
+        if (height <= currentY + 0.65) {
+          floor = math.max(floor, height);
+        }
+      }
+    }
+    return floor;
+  }
+
+  bool blocked(Vec3 point, {double radius = 0.48}) {
+    if (point.x.abs() > 158 || point.z.abs() > 158) {
+      return true;
+    }
+    final candidates = spatial.query(obstacles, point.x, point.z);
+    for (var index = 0; index < candidates; index++) {
+      final o = spatial[index];
+      final extent = (o.size.x + o.size.z) * .5 + 1;
+      if ((point.x - o.position.x).abs() > extent ||
+          (point.z - o.position.z).abs() > extent) {
+        continue;
+      }
+      final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
+          sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
+      final xx = point.x - o.position.x, zz = point.z - o.position.z;
+      final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
+      // Walls/headers/decks above the head must not block the entire column.
+      // Required for real doorways and entering houses beneath a walkable roof.
+      if (point.y + 1.85 <= o.position.y) {
+        continue;
+      }
+      if (o.kind == ObstacleKind.ramp) {
+        if (px.abs() < o.size.x / 2 + radius &&
+            pz.abs() < o.size.z / 2 + radius) {
+          final surface = (pz / o.size.z + 0.5).clamp(0.0, 1.0) * o.size.y;
+          if (surface + o.position.y > point.y + 0.65) {
+            return true;
+          }
+        }
+        continue;
+      }
+      if (point.y >= o.size.y + o.position.y) {
+        continue;
+      }
+      // Thin roof/bridge lips are walkable steps, not full-height walls.
+      if (o.kind == ObstacleKind.floor &&
+          point.y >= o.position.y + o.size.y - .3) {
+        continue;
+      }
+      final tree = o.kind == ObstacleKind.tree;
+      final halfX = tree ? 0.38 : o.size.x / 2;
+      final halfZ = tree ? 0.38 : o.size.z / 2;
+      // Do not expand thin platform edges: a ramp joins the actual edge, not
+      // the actor-radius-inflated side. Expanding it blocks feet prematurely.
+      final padding = o.kind == ObstacleKind.floor ? 0.0 : radius;
+      if (px.abs() < halfX + padding && pz.abs() < halfZ + padding) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Vec3 groundNormal(Vec3 p) {
+    final surface = floorAt(p, p.y);
+    for (final o in obstacles) {
+      if (o.kind != ObstacleKind.ramp) {
+        continue;
+      }
+      final local = (p - o.position).rotateY(-o.yaw);
+      final y = o.position.y + (local.z / o.size.z + .5) * o.size.y;
+      if (local.x.abs() <= o.size.x / 2 + .25 &&
+          local.z.abs() <= o.size.z / 2 &&
+          (y - surface).abs() < .03) {
+        return Vec3(0, 1, -o.size.y / o.size.z).normalized.rotateY(o.yaw);
+      }
+    }
+    return (surface - terrainHeight(p.x, p.z)).abs() < .03
+        ? Terrain.normal(p.x, p.z)
+        : const Vec3(0, 1, 0);
+  }
+
+  double ceilingAt(Actor actor) {
+    var ceiling = double.infinity;
+    for (final o in obstacles) {
+      if (o.kind == ObstacleKind.ramp ||
+          o.position.y <= actor.position.y + .15) {
+        continue;
+      }
+      final local = (actor.position - o.position).rotateY(-o.yaw);
+      if (local.x.abs() < o.size.x / 2 + .3 &&
+          local.z.abs() < o.size.z / 2 + .3) {
+        ceiling = math.min(ceiling, o.position.y - 1.85);
+      }
+    }
+    return ceiling;
+  }
+
+  bool traversable(Actor actor, Vec3 destination) {
+    final floor = floorAt(destination, actor.position.y);
+    final rise = floor - actor.position.y;
+    if (rise > .6) {
+      return false;
+    }
+    if (actor.grounded && rise > .02 && groundNormal(destination).y < .64) {
+      return false;
+    }
+    final feet = actor.grounded && rise >= 0
+        ? Vec3(destination.x, floor, destination.z)
+        : destination;
+    return !blocked(feet);
+  }
+
+  void move(Actor actor, Vec3 delta) {
+    // Swept substeps prevent tunnelling through thin walls or ramp risers.
+    final steps = math.max(1, (delta.length / .2).ceil());
+    for (var i = 0; i < steps; i++) {
+      for (var axis = 0; axis < 2; axis++) {
+        final next = Vec3(
+            actor.position.x + (axis == 0 ? delta.x / steps : 0),
+            actor.position.y,
+            actor.position.z + (axis == 1 ? delta.z / steps : 0));
+        if (!traversable(actor, next)) {
+          continue;
+        }
+        final floor = floorAt(next, actor.position.y);
+        actor.position =
+            actor.grounded && (floor - actor.position.y).abs() <= .6
+                ? Vec3(next.x, floor, next.z)
+                : next;
+      }
+    }
+  }
+
+  double? obstacleHit(Vec3 origin, Vec3 direction, Obstacle obstacle) {
+    final o = obstacle;
+    if (o.kind == ObstacleKind.ramp) {
+      // Clip a ray against five half-spaces of a triangular prism.
+      final cy = math.cos(o.yaw), sy = math.sin(o.yaw);
+      final x = origin.x - o.position.x, z = origin.z - o.position.z;
+      final lx = x * cy - z * sy,
+          ly = origin.y - o.position.y,
+          lz = x * sy + z * cy;
+      final dx = direction.x * cy - direction.z * sy,
+          dy = direction.y,
+          dz = direction.x * sy + direction.z * cy;
+      var enter = 0.0, exit = double.infinity;
+      final slope = o.size.y / o.size.z;
+      for (var plane = 0; plane < 5; plane++) {
+        final denominator = plane == 0
+            ? dx
+            : plane == 1
+                ? -dx
+                : plane == 2
+                    ? -dy
+                    : plane == 3
+                        ? dz
+                        : dy - slope * dz;
+        final distance = plane == 0
+            ? o.size.x / 2 - lx
+            : plane == 1
+                ? o.size.x / 2 + lx
+                : plane == 2
+                    ? ly
+                    : plane == 3
+                        ? o.size.z / 2 - lz
+                        : o.size.y / 2 - ly + slope * lz;
+        if (denominator.abs() < 1e-6) {
+          if (distance < 0) {
+            return null;
+          }
+        } else {
+          final t = distance / denominator;
+          if (denominator < 0) {
+            enter = math.max(enter, t);
+          } else {
+            exit = math.min(exit, t);
+          }
+          if (enter > exit) {
+            return null;
+          }
+        }
+      }
+      return exit < 0 ? null : enter;
+    }
+    final tree = o.kind == ObstacleKind.tree;
+    return rayBoxAt(
+        origin,
+        direction,
+        o.position.x,
+        o.position.y + o.size.y / 2,
+        o.position.z,
+        tree ? .8 : o.size.x,
+        o.size.y,
+        tree ? .8 : o.size.z,
+        o.yaw);
+  }
+
+  double raycastObstacles(Vec3 origin, Vec3 direction, double maxDistance) {
+    var closest = maxDistance;
+    for (final o in obstacles) {
+      final hit = obstacleHit(origin, direction, o);
+      if (hit != null && hit < closest) {
+        closest = hit;
+      }
+    }
+    if (direction.y < .1) {
+      for (var t = .25; t < closest; t += .5) {
+        if (origin.y + direction.y * t <=
+            terrainHeight(
+                origin.x + direction.x * t, origin.z + direction.z * t)) {
+          var low = math.max(0.0, t - .5), high = t;
+          for (var i = 0; i < 7; i++) {
+            final mid = (low + high) / 2;
+            if (origin.y + direction.y * mid <=
+                terrainHeight(origin.x + direction.x * mid,
+                    origin.z + direction.z * mid)) {
+              high = mid;
+            } else {
+              low = mid;
+            }
+          }
+          closest = high;
+          break;
+        }
+      }
+    }
+    return closest;
+  }
+}
