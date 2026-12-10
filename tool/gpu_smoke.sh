@@ -19,6 +19,9 @@ if [ "$status" -ne 0 ] && grep -Eq "loading .*gpu_smoke_test.dart.*failed" artif
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -eq 0 ]; then
+  # Each flutter test starts a new VM with different dart-defines. Do not attach
+  # the benchmark runner to the smoke app left alive by the integration driver.
+  adb shell am force-stop com.sabor.royale
   bash tool/ci_run.sh flutter test integration_test/gpu_benchmark_test.dart -d emulator-5554 --dart-define=GPU_BENCHMARK=true 2>&1 | tee artifacts/ANDROID-5000-TRIANGLES.txt
   status=${PIPESTATUS[0]}
 fi
