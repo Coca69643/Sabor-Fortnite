@@ -64,7 +64,9 @@ class PlayerProfile extends ChangeNotifier {
       ? unlocked.contains(item.variant)
       : owned.contains(item.id);
   bool buyElite() {
-    if (elite || coins < 500) return false;
+    if (elite || coins < 500) {
+      return false;
+    }
     coins -= 500;
     elite = true;
     return true;
@@ -75,7 +77,9 @@ class PlayerProfile extends ChangeNotifier {
         reward.tier > 20 ||
         reward.tier > passLevel ||
         (reward.elite && !elite) ||
-        claimed.contains(reward.id)) return false;
+        claimed.contains(reward.id)) {
+      return false;
+    }
     // Resolve from the canonical table, never trust a UI-provided item or amount.
     final canonical = FieldReward.at(reward.tier, reward.elite);
     claimed.add(canonical.id);
@@ -83,13 +87,17 @@ class PlayerProfile extends ChangeNotifier {
     final item = canonical.item;
     if (item != null) {
       owned.add(item.id);
-      if (item.kind == CosmeticKind.outfit) unlocked.add(item.variant);
+      if (item.kind == CosmeticKind.outfit) {
+        unlocked.add(item.variant);
+      }
     }
     return true;
   }
 
   bool equip(CosmeticItem item) {
-    if (!cosmeticCatalog.contains(item) || !owns(item)) return false;
+    if (!cosmeticCatalog.contains(item) || !owns(item)) {
+      return false;
+    }
     switch (item.kind) {
       case CosmeticKind.outfit:
         appearance.skin = item.variant;
@@ -111,9 +119,13 @@ class PlayerProfile extends ChangeNotifier {
       required int shots,
       required int hits,
       required double seconds}) {
-    if (mode == ArenaMode.training) return;
+    if (mode == ArenaMode.training) {
+      return;
+    }
     matches++;
-    if (victory) wins++;
+    if (victory) {
+      wins++;
+    }
     totalKills += eliminations;
     totalShots += shots;
     totalHits += hits.clamp(0, shots).toInt();
@@ -126,7 +138,9 @@ class PlayerProfile extends ChangeNotifier {
       'hits': hits.clamp(0, shots),
       'seconds': seconds.round()
     });
-    if (history.length > 30) history.removeRange(30, history.length);
+    if (history.length > 30) {
+      history.removeRange(30, history.length);
+    }
   }
 
   Future<void> load() async {
@@ -144,7 +158,9 @@ class PlayerProfile extends ChangeNotifier {
         }
         migrating = raw != null;
       }
-      if (raw == null || _disposed) return;
+      if (raw == null || _disposed) {
+        return;
+      }
       final data = jsonDecode(raw) as Map<String, dynamic>;
       xp = ((data['xp'] as num?)?.toInt() ?? 0).clamp(0, 10000000).toInt();
       coins =
@@ -172,23 +188,30 @@ class PlayerProfile extends ChangeNotifier {
       totalHits =
           ((data['hits'] as num?)?.toInt() ?? 0).clamp(0, totalShots).toInt();
       final savedOwned = data['owned'];
-      if (savedOwned is List<dynamic>)
+      if (savedOwned is List<dynamic>) {
         owned.addAll(savedOwned
             .whereType<String>()
             .where((id) => cosmeticCatalog.any((item) => item.id == id)));
+      }
       final savedClaims = data['claimed'];
-      if (savedClaims is List<dynamic>)
+      if (savedClaims is List<dynamic>) {
         claimed.addAll(savedClaims.whereType<String>());
+      }
       final savedHistory = data['history'];
       if (savedHistory is List<dynamic>) {
         history.clear();
         for (final entry in savedHistory.take(30)) {
-          if (entry is Map<String, dynamic>) history.add(entry);
+          if (entry is Map<String, dynamic>) {
+            history.add(entry);
+          }
         }
       }
-      if (!owned.contains('extractor:${appearance.extractor}'))
+      if (!owned.contains('extractor:${appearance.extractor}')) {
         appearance.extractor = 0;
-      if (!owned.contains('emote:${appearance.emote}')) appearance.emote = 0;
+      }
+      if (!owned.contains('emote:${appearance.emote}')) {
+        appearance.emote = 0;
+      }
       settings.cameraSensitivity =
           ((data['camera'] as num?)?.toDouble() ?? 1).clamp(.3, 2.5).toDouble();
       settings.aimSensitivity =
@@ -200,14 +223,20 @@ class PlayerProfile extends ChangeNotifier {
       settings.sound = data['sound'] != false;
       settings.quality = GraphicsQuality.values[
           ((data['quality'] as num?)?.toInt() ?? 1).clamp(0, 2).toInt()];
-      final owned = data['unlocked'];
-      if (owned is List<Object?>) {
-        unlocked
-            .addAll(owned.whereType<int>().where((id) => id >= 0 && id < 4));
+      final legacyOwned = data['unlocked'];
+      if (legacyOwned is List<Object?>) {
+        unlocked.addAll(
+            legacyOwned.whereType<int>().where((id) => id >= 0 && id < 4));
       }
-      if (!unlocked.contains(appearance.skin)) appearance.skin = 0;
-      if (migrating) await prefs.setString(storageKey, jsonEncode(data));
-      if (!_disposed) notifyListeners();
+      if (!unlocked.contains(appearance.skin)) {
+        appearance.skin = 0;
+      }
+      if (migrating) {
+        await prefs.setString(storageKey, jsonEncode(data));
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
     } on MissingPluginException {
       return;
     } on PlatformException {
@@ -220,7 +249,9 @@ class PlayerProfile extends ChangeNotifier {
   }
 
   Future<void> save() async {
-    if (_disposed) return;
+    if (_disposed) {
+      return;
+    }
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -261,7 +292,9 @@ class PlayerProfile extends ChangeNotifier {
   }
 
   bool unlock(int id) {
-    if (id < 2 || id > 3 || unlocked.contains(id) || coins < 150) return false;
+    if (id < 2 || id > 3 || unlocked.contains(id) || coins < 150) {
+      return false;
+    }
     coins -= 150;
     unlocked.add(id);
     return true;

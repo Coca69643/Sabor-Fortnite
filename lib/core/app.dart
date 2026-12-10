@@ -83,11 +83,12 @@ class _MainMenuState extends State<MainMenu> {
       builder: (context, _) {
         _audio.enabled = _profile.settings.sound;
         _audio.masterVolume = _profile.settings.volume;
-        if (_playing)
+        if (_playing) {
           return GameScreen(
               profile: _profile,
               audio: _audio,
               onExit: () => setState(() => _playing = false));
+        }
         return Scaffold(
             body: SafeArea(child: LayoutBuilder(builder: (context, c) {
           final scale = math.min(c.maxWidth / 900, c.maxHeight / 420);

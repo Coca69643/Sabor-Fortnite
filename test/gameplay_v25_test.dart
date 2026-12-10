@@ -71,7 +71,9 @@ void main() {
     for (final o in world.obstacles
         .where((o) => !o.built && o.kind == ObstacleKind.wall)) {
       final center = Terrain.height(o.position.x, o.position.z);
-      if (o.position.y > center + .05) continue;
+      if (o.position.y > center + .05) {
+        continue;
+      }
       for (final dx in [-o.size.x / 2, 0.0, o.size.x / 2]) {
         for (final dz in [-o.size.z / 2, 0.0, o.size.z / 2]) {
           final corner = Vec3(dx, 0, dz).rotateY(o.yaw) + o.position;
