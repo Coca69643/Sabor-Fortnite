@@ -457,6 +457,8 @@ final class TimberRenderer {
   }
 
   private void drawCamp() {
+    transform(model, 0, -3.10f, -50, 0, 300, .06f, 300);
+    drawNamed(props, "Water", model, false, 1, 1, 1);
     transform(model, 0, -.25f, 0, 0, 1, 1, 1);
     drawNamed(props, "CampDeck", model, true, 1, 1, 1);
     for (int i = 0; i < 7; i++) {
