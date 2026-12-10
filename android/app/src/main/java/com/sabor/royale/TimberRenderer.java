@@ -756,6 +756,9 @@ final class TimberRenderer {
   private final float[] armBlend = new float[9],
     poseTime = new float[9];
 
+  private final float[] thighBlend = new float[18],
+    kneeBlend = new float[18];
+
   private void drawActor(int o, boolean player) {
     float x = state[o],
       y = state[o + 1],
@@ -859,7 +862,17 @@ final class TimberRenderer {
           : gliding
             ? .22f
             : -.4f;
-        Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
+        int leg = actorIndex * 2 + (name.startsWith("left") ? 0 : 1);
+        thighBlend[leg] +=
+          (angle - thighBlend[leg]) * (1 - (float) Math.exp(-18 * poseDt));
+        Matrix.rotateM(
+          local,
+          0,
+          (float) Math.toDegrees(thighBlend[leg]),
+          1,
+          0,
+          0
+        );
       }
       if (name.equals("left_knee") || name.equals("right_knee")) {
         float angle = grounded
@@ -870,7 +883,17 @@ final class TimberRenderer {
             stride *
             .8f
           : .45f;
-        Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
+        int leg = actorIndex * 2 + (name.startsWith("left") ? 0 : 1);
+        kneeBlend[leg] +=
+          (angle - kneeBlend[leg]) * (1 - (float) Math.exp(-18 * poseDt));
+        Matrix.rotateM(
+          local,
+          0,
+          (float) Math.toDegrees(kneeBlend[leg]),
+          1,
+          0,
+          0
+        );
       }
       if (lobby && name.endsWith("upper_arm") && gesture >= 0) {
         boolean left = name.startsWith("left");

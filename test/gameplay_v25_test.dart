@@ -63,6 +63,16 @@ void main() {
     expect(Terrain.height(8, -24), greaterThan(-.55));
     expect(Terrain.height(32, 12), greaterThan(-.55));
   });
+  test('city frame posts terminate below the pitched roof', () {
+    final b = File('assets/models/environment_props.glb').readAsBytesSync();
+    final length = ByteData.sublistView(b).getUint32(12, Endian.little);
+    final dynamic glb = jsonDecode(utf8.decode(b.sublist(20, 20 + length)));
+    final dynamic node = (glb['nodes'] as List<dynamic>)
+        .firstWhere((dynamic n) => n['name'] == 'CityFrames');
+    final dynamic accessor = glb['accessors'][glb['meshes'][node['mesh']]
+        ['primitives'][0]['attributes']['POSITION']];
+    expect((accessor['max'][1] as num).toDouble(), lessThan(6.6));
+  });
   test(
       'static foundations meet rotated footprint terrain without changing wall tops',
       () {

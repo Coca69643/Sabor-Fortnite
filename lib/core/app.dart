@@ -162,7 +162,7 @@ class _MainMenuState extends State<MainMenu> {
                                                 color: GameColors.ink,
                                                 backgroundColor:
                                                     const Color(0xFFB9C7AD),
-                                                minHeight: 4)
+                                                minHeight: 7)
                                           ])),
                                     ]))),
                             Positioned(

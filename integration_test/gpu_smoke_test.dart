@@ -67,6 +67,24 @@ void main() {
     reports.add(lobbyStats);
     await native.invokeMethod<void>('evidenceMarker', 'lobby');
     await wait(tester, 1);
+    for (final entry in [
+      ('PASSE DE CAMPO', 'pass'),
+      ('VESTIÁRIO', 'locker'),
+      ('MODOS DE JOGO', 'modes'),
+      ('CARREIRA', 'career')
+    ]) {
+      await tester.tap(find.text(entry.$1).first);
+      await wait(tester, 1);
+      if (entry.$2 == 'pass') {
+        await tester.tap(find.byKey(const ValueKey('reward-elite-1')));
+        await wait(tester, 1);
+      }
+      await native.invokeMethod<void>('evidenceMarker', entry.$2);
+      await wait(tester, 1);
+      reports.add(await stats(tester));
+    }
+    await tester.tap(find.text('JOGAR'));
+    await wait(tester, 1);
     for (var run = 0; run < 2; run++) {
       await tester.tap(find.text('PRONTO!'));
       await wait(tester, 3);
@@ -107,6 +125,19 @@ void main() {
         game.cameraRig.reset();
         await wait(tester, 2);
         await native.invokeMethod<void>('evidenceMarker', 'village');
+        await wait(tester, 1);
+        game.world.player.position = const Vec3(32, 3, 7);
+        game.world.player.yaw = 3.141592653589793;
+        game.pitch = -.2;
+        game.cameraRig.reset();
+        await wait(tester, 2);
+        await native.invokeMethod<void>('evidenceMarker', 'lagoon');
+        await wait(tester, 1);
+        game.world.player.position = const Vec3(-85, 3, -22);
+        game.world.player.yaw = 3.141592653589793;
+        game.cameraRig.reset();
+        await wait(tester, 2);
+        await native.invokeMethod<void>('evidenceMarker', 'river');
         await wait(tester, 1);
       }
       game.settings.quality =

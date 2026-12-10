@@ -11,7 +11,7 @@ for line in iter(
     ).stdout.readline,
     "",
 ):
-    match = re.search(r"TIMBER-SCREENSHOT (lobby|drop-[01]|village)", line)
+    match = re.search(r"TIMBER-SCREENSHOT (lobby|drop-[01]|village|lagoon|river|locker|pass|modes|career)", line)
     if match:
         path = Path("artifacts") / ("SCREEN-" + match[1] + ".png")
         image = subprocess.run(
