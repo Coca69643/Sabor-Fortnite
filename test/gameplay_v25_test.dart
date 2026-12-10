@@ -210,9 +210,7 @@ void main() {
         tester.widget<LobbyCharacter>(find.byType(LobbyCharacter)).previewKind,
         2);
     expect(find.text('REQUER ELITE'), findsOneWidget);
-    final scroll = find.ancestor(
-        of: find.byKey(const ValueKey('reward-free-1')),
-        matching: find.byType(ListView));
+    final scroll = find.byKey(const ValueKey('pass-track'));
     await tester.drag(scroll, const Offset(-3500, 0));
     await tester.pump();
     // Bounded lazy list exposes the end of the complete 20-level progression.

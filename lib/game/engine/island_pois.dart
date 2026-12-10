@@ -172,19 +172,22 @@ class IslandPois {
         rarity: WeaponRarity.legendary));
     // Low broad bridge; short ramps connect its ends to the bank.
     obstacles.add(Obstacle(
-        position: lagoon + const Vec3(0, .75, 0),
+        position: lagoon + Vec3(0, .75 - Terrain.height(lagoon.x, lagoon.z), 0),
         size: const Vec3(3, .2, 25),
         kind: ObstacleKind.floor));
     obstacles.add(Obstacle(
-        position: lagoon + const Vec3(0, 0, -14.5),
+        position:
+            lagoon + Vec3(0, -Terrain.height(lagoon.x, lagoon.z - 14.5), -14.5),
         size: const Vec3(3, .95, 4),
         kind: ObstacleKind.ramp));
     obstacles.add(Obstacle(
-        position: lagoon + const Vec3(0, 0, 14.5),
+        position:
+            lagoon + Vec3(0, -Terrain.height(lagoon.x, lagoon.z + 14.5), 14.5),
         size: const Vec3(3, .95, 4),
         kind: ObstacleKind.ramp,
         yaw: math.pi));
-    loot.add(Loot(lagoon + const Vec3(0, .95, 0), LootKind.chest,
+    loot.add(Loot(lagoon + Vec3(0, .95 - Terrain.height(lagoon.x, lagoon.z), 0),
+        LootKind.chest,
         rarity: WeaponRarity.epic));
     WorldRegions.populate(obstacles, loot);
   }

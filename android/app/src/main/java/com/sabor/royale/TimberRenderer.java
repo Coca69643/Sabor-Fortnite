@@ -1444,7 +1444,7 @@ final class TimberRenderer {
       h = h * blend + 3 * (1 - blend);
     }
     double lake = Math.hypot((x - 32) / 15, (z + 24) / 20);
-    double basin = smooth(.72, 1.5, lake);
+    double basin = 1 - (1 - smooth(.72, 1.5, lake)) * smooth(18, 24, x);
     h = -2.4 * (1 - basin) + h * basin;
     double bank = smooth(2, 10, Math.abs(z + 40)),
       reach = 1 - smooth(27, 38, Math.abs(x + 85));
@@ -1455,7 +1455,8 @@ final class TimberRenderer {
     double carve =
       riverBlend *
       smooth(18, 30, r) *
-      smooth(17, 25, Math.max(Math.abs(x + 27), Math.abs(z - 12)));
+      smooth(17, 25, Math.max(Math.abs(x + 27), Math.abs(z - 12))) *
+      smooth(-60, -40, x);
     h = h * (1 - carve) - 1.6 * carve;
     double c = smooth(138, 174, r);
     return (float) (h * (1 - c) - 3.5 * c);

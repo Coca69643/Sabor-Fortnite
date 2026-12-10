@@ -150,7 +150,20 @@ class _MainMenuState extends State<MainMenu> {
                                               fontSize: 16,
                                               fontWeight: FontWeight.bold)),
                                       const SizedBox(width: 16),
-                                      Text('${_profile.xp % 250} / 250 XP'),
+                                      SizedBox(
+                                          width: 110,
+                                          child: Column(children: [
+                                            Text(
+                                                '${_profile.xp % 250} / 250 XP'),
+                                            const SizedBox(height: 4),
+                                            LinearProgressIndicator(
+                                                value:
+                                                    (_profile.xp % 250) / 250,
+                                                color: GameColors.ink,
+                                                backgroundColor:
+                                                    const Color(0xFFB9C7AD),
+                                                minHeight: 4)
+                                          ])),
                                     ]))),
                             Positioned(
                                 left: 22,
@@ -165,23 +178,59 @@ class _MainMenuState extends State<MainMenu> {
                                         Padding(
                                             padding: const EdgeInsets.only(
                                                 bottom: 6),
-                                            child: GameButton(
-                                                label: const [
-                                                  'JOGAR',
-                                                  'VESTIÁRIO',
-                                                  'PASSE DE CAMPO',
-                                                  'MODOS DE JOGO',
-                                                  'CARREIRA'
-                                                ][i],
-                                                icon: const [
-                                                  Icons.play_arrow,
-                                                  Icons.checkroom,
-                                                  Icons.route,
-                                                  Icons.explore,
-                                                  Icons.bar_chart
-                                                ][i],
-                                                selected: _page == i,
-                                                onTap: () => _go(i))),
+                                            child: SizedBox(
+                                                height: 44,
+                                                child: Material(
+                                                    color: _page == i
+                                                        ? const Color(
+                                                            0xFFCFDCC4)
+                                                        : const Color(
+                                                            0xF0F0E6CF),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            5),
+                                                    child: InkWell(
+                                                        onTap: () => _go(i),
+                                                        child: Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .symmetric(
+                                                                    horizontal:
+                                                                        10),
+                                                            child: Row(
+                                                                children: [
+                                                                  Icon(
+                                                                      const [
+                                                                        Icons
+                                                                            .play_arrow,
+                                                                        Icons
+                                                                            .checkroom,
+                                                                        Icons
+                                                                            .route,
+                                                                        Icons
+                                                                            .explore,
+                                                                        Icons
+                                                                            .bar_chart
+                                                                      ][i],
+                                                                      size: 18),
+                                                                  const SizedBox(
+                                                                      width: 8),
+                                                                  Expanded(
+                                                                      child: Text(
+                                                                          const [
+                                                                            'JOGAR',
+                                                                            'VESTIÁRIO',
+                                                                            'PASSE DE CAMPO',
+                                                                            'MODOS DE JOGO',
+                                                                            'CARREIRA'
+                                                                          ][i],
+                                                                          maxLines:
+                                                                              2,
+                                                                          style: const TextStyle(
+                                                                              fontSize: 12,
+                                                                              height: 1.1,
+                                                                              fontWeight: FontWeight.bold)))
+                                                                ])))))),
                                       const Spacer(),
                                       GameButton(
                                           label: 'CONFIGURAÇÕES',
@@ -308,29 +357,45 @@ class _MainMenuState extends State<MainMenu> {
       child: child);
   Widget _heading(String title, String subtitle) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 23)),
+        FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(title,
+                maxLines: 1,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, fontSize: 23))),
         Text(subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12, color: GameColors.blue)),
         const SizedBox(height: 8)
       ]);
   Widget _play() =>
       _glass(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _heading('SUA EXPEDIÇÃO', 'ILHA DO ECO • TEMPORADA ZERO'),
-        const Expanded(
-            child: Center(
-                child: Icon(Icons.terrain, size: 70, color: GameColors.mint))),
-        Text(_modes[_profile.mode.index],
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
-        Text(
-            _profile.mode == ArenaMode.solo
-                ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
-                : _profile.mode == ArenaMode.quick
-                    ? 'Círculo veloz • tempestade em 1:40.'
-                    : 'Sem tempestade ou dano dos alvos.\nMunição e materiais livres. Sem XP/CR.',
-            style: const TextStyle(fontSize: 12, height: 1.4)),
-        const SizedBox(height: 8),
-        GameButton(label: 'MUDAR MODO', compact: true, onTap: () => _go(3)),
+        Expanded(
+            child: SingleChildScrollView(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+              _heading('SUA EXPEDIÇÃO', 'ILHA DO ECO • TEMPORADA ZERO'),
+              FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(_modes[_profile.mode.index],
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 20))),
+              const SizedBox(height: 10),
+              Text(
+                  _profile.mode == ArenaMode.solo
+                      ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
+                      : _profile.mode == ArenaMode.quick
+                          ? 'Círculo veloz • tempestade em 1:40.'
+                          : 'Sem tempestade ou dano dos alvos.\nMunição e materiais livres. Sem XP/CR.',
+                  style: const TextStyle(fontSize: 12, height: 1.4)),
+              const SizedBox(height: 8),
+              GameButton(
+                  label: 'MUDAR MODO', compact: true, onTap: () => _go(3)),
+            ]))),
         const SizedBox(height: 8),
         GameButton(
             label: 'PRONTO!',
@@ -422,6 +487,7 @@ class _MainMenuState extends State<MainMenu> {
               }),
       ]));
   Widget _pass() => _glass(ListView.separated(
+      key: const ValueKey("pass-track"),
       scrollDirection: Axis.horizontal,
       itemCount: 20,
       separatorBuilder: (_, __) => const SizedBox(width: 7),

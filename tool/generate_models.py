@@ -36,14 +36,16 @@ def elevation(x, z):
         blend = smooth(29, 39, max(abs(x - cx), abs(z - cz)))
         h = h * blend + 3 * (1 - blend)
     lake = math.hypot((x - 32) / 15, (z + 24) / 20)
-    basin = smooth(0.72, 1.5, lake)
+    basin = 1 - (1 - smooth(0.72, 1.5, lake)) * smooth(18, 24, x)
     h = -2.4 * (1 - basin) + h * basin
     bank = smooth(2, 10, abs(z + 40))
     reach = 1 - smooth(27, 38, abs(x + 85))
     h = h * (1 - reach * (1 - bank)) - 1.5 * reach * (1 - bank)
     winding = abs(z + 7 + 7 * math.sin(x * 0.045))
     river_blend = (1 - smooth(2, 9, winding)) * (1 - smooth(105, 135, abs(x)))
-    carve = river_blend * smooth(18, 30, r) * smooth(17, 25, village)
+    carve = (
+        river_blend * smooth(18, 30, r) * smooth(17, 25, village) * smooth(-60, -40, x)
+    )
     h = h * (1 - carve) - 1.6 * carve
     coast = smooth(138, 174, r)
     return h * (1 - coast) - 3.5 * coast
@@ -839,16 +841,16 @@ def props():
     frames = Geo()
     for level in [0, 3.4]:
         for x in [-1.04, 1.04]:
-            frames.box((x, level + 1.25, -6.19), (0.10, 2.5, 0.10))
+            frames.box((x, level, -6.19), (0.10, 2.5, 0.10))
         frames.box((0, level + 2.52, -6.19), (2.2, 0.10, 0.10))
         for x in [-5.19, 5.19]:
             for z in [-2.5, 2.5]:
-                frames.box((x, level + 1.6, z), (0.13, 1.45, 0.13))
+                frames.box((x, level + 0.9, z), (0.13, 1.45, 0.13))
             for y in [0.9, 2.3]:
                 frames.box((x, level + y, 0), (0.18, 0.11, 5.15))
     for x in [-5.2, 5.2]:
         for z in [-6.16, 6.16]:
-            frames.box((x, 3.2, z), (0.16, 6.4, 0.16))
+            frames.box((x, 0, z), (0.16, 6.4, 0.16))
     for y in [0.12, 3.27]:
         frames.box((0, y, -6.18), (10.45, 0.12, 0.16))
         frames.box((0, y, 6.18), (10.45, 0.12, 0.16))

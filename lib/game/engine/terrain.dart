@@ -38,7 +38,7 @@ abstract final class Terrain {
     // Elliptical sandy basin, carved AFTER regional plateaus. Bed below water.
     final lake =
         math.sqrt(math.pow((x - 32) / 15, 2) + math.pow((z + 24) / 20, 2));
-    final basin = smooth(.72, 1.5, lake);
+    final basin = 1 - (1 - smooth(.72, 1.5, lake)) * smooth(18, 24, x);
     h = -2.4 * (1 - basin) + h * basin;
     final channel = z + 40;
     final bank = smooth(2, 10, channel.abs()) * 1.0;
@@ -48,7 +48,10 @@ abstract final class Terrain {
     final riverBlend =
         (1 - smooth(2, 9, winding)) * (1 - smooth(105, 135, x.abs()));
     // Keep central landing and village collision fixtures dry.
-    final carve = riverBlend * smooth(18, 30, r) * (smooth(17, 25, village));
+    final carve = riverBlend *
+        smooth(18, 30, r) *
+        smooth(17, 25, village) *
+        smooth(-60, -40, x);
     h = h * (1 - carve) - 1.6 * carve;
     final coast = smooth(138, 174, r);
     return h * (1 - coast) - 3.5 * coast;
