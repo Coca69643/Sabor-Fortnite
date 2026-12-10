@@ -60,8 +60,8 @@ void main() {
     final reports = <Object>[];
     Future<void> Function()? disposeAudio;
     final lobbyStats = await stats(tester);
-    expect(lobbyStats['cornerAlpha'], 0,
-        reason: 'Lobby must composite alpha, no gray square');
+    expect(lobbyStats['cornerAlpha'], 255,
+        reason: 'Living camp now renders an opaque sky across the full lobby');
     expect(lobbyStats['glesContextVersion'], 3,
         reason: 'API29 SwiftShader must exercise the ES3 path');
     reports.add(lobbyStats);

@@ -52,8 +52,14 @@ class _GameScreenState extends State<GameScreen>
           _last == null ? 0.0 : (elapsed - _last!).inMicroseconds / 1000000;
       _last = elapsed;
       if (_gpuReady) _game.update(dt);
-      if (!_rewarded && _game.phase != MatchPhase.playing) {
+      if (!_rewarded && !_game.training && _game.phase != MatchPhase.playing) {
         _rewarded = true;
+        widget.profile.recordMatch(
+            eliminations: _game.eliminations,
+            victory: _game.phase == MatchPhase.victory,
+            shots: _game.shotsFired,
+            hits: _game.shotsHit,
+            seconds: _game.world.elapsed);
         _reward = widget.profile.reward(
             eliminations: _game.eliminations,
             victory: _game.phase == MatchPhase.victory);

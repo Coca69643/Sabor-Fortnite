@@ -27,13 +27,25 @@ class GameController extends ChangeNotifier {
       Appearance? appearance,
       this.audio,
       bool aerialDrop = true,
-      ArenaMode mode = ArenaMode.solo})
+      this.mode = ArenaMode.solo})
       : settings = settings ?? GameSettings(),
-        world = GameWorld(seed: seed, quick: mode == ArenaMode.quick) {
+        world = GameWorld(
+            seed: seed,
+            quick: mode == ArenaMode.quick,
+            training: mode == ArenaMode.training) {
+    if (mode == ArenaMode.training) {
+      message = 'TREINO • recursos e munição livres • alvos sem ataque';
+      for (final bot in world.bots) {
+        bot.position = Vec3(-9 + bot.id * 3.0, 0, 18);
+        bot.position = Vec3(
+            bot.position.x, world.floorAt(bot.position, 100), bot.position.z);
+        bot.patrolTarget = bot.position;
+      }
+    }
     if (appearance != null) {
       world.player.appearance = appearance;
     }
-    if (aerialDrop) {
+    if (aerialDrop && mode != ArenaMode.training) {
       world.player.position += const Vec3(0, 42, 0);
       world.player.gliding = true;
       world.player.skydiving = true;
@@ -82,6 +94,9 @@ class GameController extends ChangeNotifier {
       message = 'Escolha seu pouso com o direcional';
     }
   }
+  final ArenaMode mode;
+  bool get training => mode == ArenaMode.training;
+  int shotsFired = 0, shotsHit = 0;
   final GameWorld world;
   final characterController = CharacterController();
   final botNavigation = BotNavigation();
@@ -308,6 +323,7 @@ class GameController extends ChangeNotifier {
           ? 8
           : 30;
   bool get outsideStorm =>
+      !training &&
       horizontalDistance(world.player.position, Vec3.zero) > world.stormRadius;
   bool get canBuild =>
       !world.player.gliding &&
@@ -540,6 +556,13 @@ class GameController extends ChangeNotifier {
 
   void _step(double dt) {
     world.elapsed += dt;
+    if (training) {
+      wood = 999;
+      stone = 999;
+      metal = 999;
+      reserve = 999;
+      if (magazine < 1) magazine = 30;
+    }
     if (audio != null) {
       audio!.enabled = settings.sound;
       audio!.masterVolume = settings.volume;
@@ -634,7 +657,12 @@ class GameController extends ChangeNotifier {
     _animate(player, dt, aiming: aiming, shooting: firing && _shotCooldown > 0);
     for (final bot in world.bots) {
       if (bot.alive) {
-        _updateBot(bot, dt);
+        if (training) {
+          _gravity(bot, dt);
+          _animate(bot, dt);
+        } else {
+          _updateBot(bot, dt);
+        }
       } else {
         bot.dissolve = math.min(1, bot.dissolve + dt * 1.8);
       }
@@ -652,7 +680,8 @@ class GameController extends ChangeNotifier {
       }
     }
     for (final bot in world.bots) {
-      if (bot.alive &&
+      if (!training &&
+          bot.alive &&
           horizontalDistance(bot.position, Vec3.zero) > world.stormRadius) {
         bot.health = math.max(0, bot.health - dt * 10);
         if (!bot.alive) {
@@ -675,7 +704,7 @@ class GameController extends ChangeNotifier {
           speed: 0,
           dt: dt);
       player.fsm.transition(PlayerState.eliminated);
-    } else if (world.aliveBots == 0) {
+    } else if (!training && world.aliveBots == 0) {
       phase = MatchPhase.victory;
     }
     _hudElapsed += dt;
@@ -797,7 +826,7 @@ class GameController extends ChangeNotifier {
         }
       }
       if (nearest != null) {
-        _hitBot(nearest, 35, false);
+        _hitBot(nearest, 35, false, ranged: false);
       }
       if (nearest == null) {
         gather();
@@ -823,6 +852,7 @@ class GameController extends ChangeNotifier {
         assistedDirection(muzzle, (target - muzzle).normalized);
     final pellets = WeaponStats.pellets(slot);
     for (var pellet = 0; pellet < pellets; pellet++) {
+      shotsFired++;
       // Evenly distributed concentric cone; center pellet follows the reticle.
       final angle =
           pellets == 1 ? _random.nextDouble() * math.pi * 2 : pellet * 2.399963;
@@ -1040,7 +1070,12 @@ class GameController extends ChangeNotifier {
     ][resource.index]}');
   }
 
-  void _hitBot(Bot bot, int amount, bool critical) {
+  void _hitBot(Bot bot, int amount, bool critical, {bool ranged = true}) {
+    if (ranged) shotsHit++;
+    if (training) {
+      bot.health = 100000;
+      bot.shield = 0;
+    }
     damageDealt += math.min(amount.toDouble(), bot.health + bot.shield);
     headshotMarker = critical;
     final shield = bot.shield > 0;

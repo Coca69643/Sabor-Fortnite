@@ -1,11 +1,12 @@
 import 'dart:convert';
+import 'cosmetics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum GraphicsQuality { low, medium, high }
 
-enum ArenaMode { solo, quick }
+enum ArenaMode { solo, quick, training }
 
 class GameSettings {
   double volume = .7;
@@ -20,6 +21,14 @@ class Appearance {
   int skin = 0;
   int backpack = 0;
   int weapon = 0;
+  int extractor = 0;
+  int emote = 0;
+  Appearance copy() => Appearance()
+    ..skin = skin
+    ..backpack = backpack
+    ..weapon = weapon
+    ..extractor = extractor
+    ..emote = emote;
   static const skinColors = [0xFF8A9A65, 0xFFB77552, 0xFF7394A0, 0xFFD1AE5A];
   static const weaponColors = [0xFFB79B60, 0xFF7B8C8D, 0xFF986C4E];
 }
@@ -36,6 +45,89 @@ class PlayerProfile extends ChangeNotifier {
   static const _legacyChannel = MethodChannel('zerivolt/platform');
   static const storageKey = 'zerivolt.profile.v3';
   int get level => 1 + xp ~/ 250;
+  int get passLevel => level.clamp(1, 20).toInt();
+  bool elite = false;
+  int matches = 0, wins = 0, totalKills = 0, totalShots = 0, totalHits = 0;
+  double get accuracy => totalShots == 0 ? 0 : 100 * totalHits / totalShots;
+  final List<Map<String, dynamic>> history = [];
+  final Set<String> claimed = {};
+  final Set<String> owned = {
+    for (final item in cosmeticCatalog)
+      if (item.variant == 0 ||
+          (item.kind != CosmeticKind.extractor &&
+              item.kind != CosmeticKind.emote &&
+              item.kind != CosmeticKind.outfit))
+        item.id,
+    'outfit:1'
+  };
+  bool owns(CosmeticItem item) => item.kind == CosmeticKind.outfit
+      ? unlocked.contains(item.variant)
+      : owned.contains(item.id);
+  bool buyElite() {
+    if (elite || coins < 500) return false;
+    coins -= 500;
+    elite = true;
+    return true;
+  }
+
+  bool claim(FieldReward reward) {
+    if (reward.tier < 1 ||
+        reward.tier > 20 ||
+        reward.tier > passLevel ||
+        (reward.elite && !elite) ||
+        claimed.contains(reward.id)) return false;
+    // Resolve from the canonical table, never trust a UI-provided item or amount.
+    final canonical = FieldReward.at(reward.tier, reward.elite);
+    claimed.add(canonical.id);
+    coins += canonical.credits;
+    final item = canonical.item;
+    if (item != null) {
+      owned.add(item.id);
+      if (item.kind == CosmeticKind.outfit) unlocked.add(item.variant);
+    }
+    return true;
+  }
+
+  bool equip(CosmeticItem item) {
+    if (!cosmeticCatalog.contains(item) || !owns(item)) return false;
+    switch (item.kind) {
+      case CosmeticKind.outfit:
+        appearance.skin = item.variant;
+      case CosmeticKind.backpack:
+        appearance.backpack = item.variant;
+      case CosmeticKind.extractor:
+        appearance.extractor = item.variant;
+      case CosmeticKind.wrap:
+        appearance.weapon = item.variant;
+      case CosmeticKind.emote:
+        appearance.emote = item.variant;
+    }
+    return true;
+  }
+
+  void recordMatch(
+      {required int eliminations,
+      required bool victory,
+      required int shots,
+      required int hits,
+      required double seconds}) {
+    if (mode == ArenaMode.training) return;
+    matches++;
+    if (victory) wins++;
+    totalKills += eliminations;
+    totalShots += shots;
+    totalHits += hits.clamp(0, shots).toInt();
+    history.insert(0, {
+      'date': DateTime.now().toUtc().toIso8601String(),
+      'mode': mode.index,
+      'kills': eliminations,
+      'victory': victory,
+      'shots': shots,
+      'hits': hits.clamp(0, shots),
+      'seconds': seconds.round()
+    });
+    if (history.length > 30) history.removeRange(30, history.length);
+  }
 
   Future<void> load() async {
     try {
@@ -63,6 +155,40 @@ class PlayerProfile extends ChangeNotifier {
           ((data['backpack'] as num?)?.toInt() ?? 0).clamp(0, 2).toInt();
       appearance.weapon =
           ((data['weapon'] as num?)?.toInt() ?? 0).clamp(0, 2).toInt();
+      appearance.extractor =
+          ((data['extractor'] as num?)?.toInt() ?? 0).clamp(0, 3).toInt();
+      appearance.emote =
+          ((data['emote'] as num?)?.toInt() ?? 0).clamp(0, 3).toInt();
+      elite = data['elite'] == true;
+      mode = ArenaMode
+          .values[((data['mode'] as num?)?.toInt() ?? 0).clamp(0, 2).toInt()];
+      matches =
+          ((data['matches'] as num?)?.toInt() ?? 0).clamp(0, 10000000).toInt();
+      wins = ((data['wins'] as num?)?.toInt() ?? 0).clamp(0, matches).toInt();
+      totalKills =
+          ((data['kills'] as num?)?.toInt() ?? 0).clamp(0, 100000000).toInt();
+      totalShots =
+          ((data['shots'] as num?)?.toInt() ?? 0).clamp(0, 100000000).toInt();
+      totalHits =
+          ((data['hits'] as num?)?.toInt() ?? 0).clamp(0, totalShots).toInt();
+      final savedOwned = data['owned'];
+      if (savedOwned is List<dynamic>)
+        owned.addAll(savedOwned
+            .whereType<String>()
+            .where((id) => cosmeticCatalog.any((item) => item.id == id)));
+      final savedClaims = data['claimed'];
+      if (savedClaims is List<dynamic>)
+        claimed.addAll(savedClaims.whereType<String>());
+      final savedHistory = data['history'];
+      if (savedHistory is List<dynamic>) {
+        history.clear();
+        for (final entry in savedHistory.take(30)) {
+          if (entry is Map<String, dynamic>) history.add(entry);
+        }
+      }
+      if (!owned.contains('extractor:${appearance.extractor}'))
+        appearance.extractor = 0;
+      if (!owned.contains('emote:${appearance.emote}')) appearance.emote = 0;
       settings.cameraSensitivity =
           ((data['camera'] as num?)?.toDouble() ?? 1).clamp(.3, 2.5).toDouble();
       settings.aimSensitivity =
@@ -101,7 +227,19 @@ class PlayerProfile extends ChangeNotifier {
       await prefs.setString(
           storageKey,
           jsonEncode({
-            'schema': 3,
+            'schema': 4,
+            'extractor': appearance.extractor,
+            'emote': appearance.emote,
+            'elite': elite,
+            'owned': owned.toList(),
+            'claimed': claimed.toList(),
+            'mode': mode.index,
+            'matches': matches,
+            'wins': wins,
+            'kills': totalKills,
+            'shots': totalShots,
+            'hits': totalHits,
+            'history': history,
             'volume': settings.volume,
             'xp': xp,
             'coins': coins,

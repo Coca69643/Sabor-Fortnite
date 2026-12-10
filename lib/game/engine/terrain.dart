@@ -24,8 +24,6 @@ abstract final class Terrain {
     // Smooth plateau, not a discontinuous pad at a village boundary.
     final village = math.max((x + 27).abs(), (z - 12).abs());
     h = h * (smooth(17, 24, village)) + 4 * (1 - smooth(17, 24, village));
-    final lake = math.max(((x - 32) / 13).abs(), ((z + 24) / 18).abs());
-    h *= smooth(1, 1.45, lake);
     // Coast drops through a sand belt to seabed; island surrounded by ocean.
     for (final center in const [
       [0.0, -55.0],
@@ -37,12 +35,21 @@ abstract final class Terrain {
       final blend = smooth(29, 39, d);
       h = h * blend + 3 * (1 - blend);
     }
-    // Preserve the legacy lagoon without carving under the new eastern houses.
-    h *= 1 - (1 - smooth(1, 1.45, lake)) * smooth(18, 22, x);
+    // Elliptical sandy basin, carved AFTER regional plateaus. Bed below water.
+    final lake =
+        math.sqrt(math.pow((x - 32) / 15, 2) + math.pow((z + 24) / 20, 2));
+    final basin = smooth(.72, 1.5, lake);
+    h = -2.4 * (1 - basin) + h * basin;
     final channel = z + 40;
-    h -= 4 *
-        math.exp(-channel * channel / 15) *
-        (1 - smooth(24, 34, (x + 85).abs()));
+    final bank = smooth(2, 10, channel.abs()) * 1.0;
+    final reach = 1 - smooth(27, 38, (x + 85).abs());
+    h = h * (1 - reach * (1 - bank)) - 1.5 * reach * (1 - bank);
+    final winding = (z + 7 + 7 * math.sin(x * .045)).abs();
+    final riverBlend =
+        (1 - smooth(2, 9, winding)) * (1 - smooth(105, 135, x.abs()));
+    // Keep central landing and village collision fixtures dry.
+    final carve = riverBlend * smooth(18, 30, r) * (smooth(17, 25, village));
+    h = h * (1 - carve) - 1.6 * carve;
     final coast = smooth(138, 174, r);
     return h * (1 - coast) - 3.5 * coast;
   }

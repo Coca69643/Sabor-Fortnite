@@ -32,13 +32,19 @@ def elevation(x, z):
     village = max(abs(x + 27), abs(z - 12))
     v = smooth(17, 24, village)
     h = h * v + 4 * (1 - v)
-    lake = max(abs((x - 32) / 13), abs((z + 24) / 18))
-    h *= smooth(1, 1.45, lake)
     for cx, cz in [(0, -55), (85, 35), (65, 100), (-85, -65)]:
         blend = smooth(29, 39, max(abs(x - cx), abs(z - cz)))
         h = h * blend + 3 * (1 - blend)
-    h *= 1 - (1 - smooth(1, 1.45, lake)) * smooth(18, 22, x)
-    h -= 4 * math.exp(-((z + 40) ** 2) / 15) * (1 - smooth(24, 34, abs(x + 85)))
+    lake = math.hypot((x - 32) / 15, (z + 24) / 20)
+    basin = smooth(0.72, 1.5, lake)
+    h = -2.4 * (1 - basin) + h * basin
+    bank = smooth(2, 10, abs(z + 40))
+    reach = 1 - smooth(27, 38, abs(x + 85))
+    h = h * (1 - reach * (1 - bank)) - 1.5 * reach * (1 - bank)
+    winding = abs(z + 7 + 7 * math.sin(x * 0.045))
+    river_blend = (1 - smooth(2, 9, winding)) * (1 - smooth(105, 135, abs(x)))
+    carve = river_blend * smooth(18, 30, r) * smooth(17, 25, village)
+    h = h * (1 - carve) - 1.6 * carve
     coast = smooth(138, 174, r)
     return h * (1 - coast) - 3.5 * coast
 
@@ -406,6 +412,56 @@ def island():
                         skirt.tri(a, b, c, uv[:3], ns[:3])
                         skirt.tri(a, c, d, [uv[0], uv[2], uv[3]], [ns[0], ns[2], ns[3]])
                 g.node(f"seam_{ix}_{iz}_lod{lod}", skirt, mat, root)
+    water_mat = g.material("inland_water", (0.09, 0.65, 0.76))
+    for name, level, bounds, predicate in [
+        (
+            "LagoonWater",
+            -0.55,
+            (6, 60, -54, 6),
+            lambda x, z: math.hypot((x - 32) / 15, (z + 24) / 20) < 1.65,
+        ),
+        ("RiverWater", 0.10, (-126, -42, -54, -24), lambda x, z: True),
+        (
+            "WindingWater",
+            -0.55,
+            (-138, 138, -30, 12),
+            lambda x, z: abs(z + 7 + 7 * math.sin(x * 0.045)) < 14
+            and math.hypot(x, z) > 20,
+        ),
+    ]:
+        surface = Geo()
+        xa, xb, za, zb = bounds
+        for z in range(za, zb, 6):
+            for x in range(xa, xb, 6):
+                if not predicate(x + 3, z + 3):
+                    continue
+                vertices = [
+                    (x, height(x, z), z),
+                    (x + 6, height(x + 6, z), z),
+                    (x, height(x, z + 6), z + 6),
+                    (x + 6, height(x + 6, z + 6), z + 6),
+                ]
+                for ids in [(0, 2, 1), (3, 1, 2)]:
+                    poly = [vertices[i] for i in ids]
+                    clipped = []
+                    for i, a in enumerate(poly):
+                        b = poly[(i + 1) % 3]
+                        inside = a[1] < level
+                        other = b[1] < level
+                        if inside:
+                            clipped.append((a[0], level, a[2]))
+                        if inside != other:
+                            t = (level - a[1]) / (b[1] - a[1])
+                            clipped.append(
+                                (
+                                    a[0] + t * (b[0] - a[0]),
+                                    level,
+                                    a[2] + t * (b[2] - a[2]),
+                                )
+                            )
+                    for i in range(1, len(clipped) - 1):
+                        surface.tri(clipped[0], clipped[i], clipped[i + 1])
+        g.node(name, surface, water_mat)
     roads = Geo()
     nodes = [
         (0, -55),
@@ -519,8 +575,8 @@ def character():
     # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
     # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.
     for label, shoulder, elbow, hand in [
-        ("right", (0.31, 0.29, 0.01), (0.43, -0.17, 0.15), (0.20, -0.045, 0.47)),
-        ("left", (-0.31, 0.29, 0.01), (-0.33, -0.16, 0.47), (0.18, -0.035, 0.81)),
+        ("right", (0.31, 0.29, 0.01), (0.44, -0.22, 0.10), (0.20, -0.065, 0.50)),
+        ("left", (-0.31, 0.29, 0.01), (-0.35, -0.23, 0.41), (0.20, -0.080, 0.81)),
     ]:
         arm = g.node(label + "_upper_arm", parent=chest, pos=shoulder)
         geo = Geo()
@@ -642,7 +698,7 @@ def props():
     geo = Geo()
     for x in [-4, 4]:
         for z in [-2, 2]:
-            geo.capsule((x, 0, z), (x, 7, z), 0.2, 6)
+            geo.capsule((x, -5, z), (x, 7, z), 0.2, 6)
     geo.box((0, 6.5, 0), (8.4, 0.25, 4.8))
     geo.box((0, 8.7, 0), (8.6, 0.2, 5))
     tower = g.node("Watchtower")
@@ -685,9 +741,6 @@ def props():
             (a, f, e),
         ]:
             geo.tri(*face)
-        for i in range(8):
-            z = -0.5 + (i + 0.5) / 8
-            geo.box((0, z + 0.505, z), (1.025, 0.012, 0.014))
         g.node("Roof" + label, geo, tile)
     # Facade frames surround actual voids in collision walls. No painted opaque
     # window cards. Ground-floor front door is 1.6m clear width, 2.3m tall.
@@ -722,6 +775,27 @@ def props():
             geo.tri(p, q, lowq)
             geo.tri(p, lowq, lowp)
         g.node(name, geo, mat, pedestal)
+    distant = Geo()
+    for z in range(-192, 192, 24):
+        for x in range(-192, 192, 24):
+            a, b, c, d = [
+                (xx, height(xx, zz), zz)
+                for xx, zz in [(x, z), (x + 24, z), (x, z + 24), (x + 24, z + 24)]
+            ]
+            distant.tri(a, c, b)
+            distant.tri(d, b, c)
+    g.node("CampIsland", distant, g.material("distant_green", (0.26, 0.48, 0.32)))
+    camp = Geo()
+    camp.box((0, -0.2, 0), (16, 0.3, 12))
+    for x in [-7, 7]:
+        camp.box((x, 0.65, -4), (0.2, 1.5, 0.2))
+    camp.box((0, 1.2, -4), (14, 0.12, 0.12))
+    g.node("CampDeck", camp, wood)
+    clouds = Geo()
+    for x, y, z in [(-12, 7, -18), (10, 9, -22), (-4, 10, -30)]:
+        for dx in [-2, 0, 2]:
+            clouds.sphere((x + dx, y, z), (2.5, 0.65, 1), 8, 3)
+    g.node("CampClouds", clouds, g.material("warm_cloud", (0.96, 0.94, 0.83)))
     water = g.material("ocean_water", (0.12, 0.72, 0.83))
     geo = Geo()
     geo.box((0, 0, 0), (1, 1, 1))
@@ -774,8 +848,8 @@ def props():
                 frames.box((x, level + y, 0), (0.18, 0.11, 5.15))
     for x in [-5.2, 5.2]:
         for z in [-6.16, 6.16]:
-            frames.box((x, 3.3, z), (0.16, 6.7, 0.16))
-    for y in [0.12, 3.27, 6.65]:
+            frames.box((x, 3.2, z), (0.16, 6.4, 0.16))
+    for y in [0.12, 3.27]:
         frames.box((0, y, -6.18), (10.45, 0.12, 0.16))
         frames.box((0, y, 6.18), (10.45, 0.12, 0.16))
     g.node("CityFrames", frames, g.material("city_wood_beams", (0.25, 0.36, 0.42)))

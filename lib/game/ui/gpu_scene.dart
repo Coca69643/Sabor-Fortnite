@@ -19,7 +19,7 @@ class GpuScenePacket {
   final Actor _lobby = Actor(Vec3.zero);
 
   void write(GameController? game, double time, double lobbyYaw,
-      {Appearance? appearance}) {
+      {Appearance? appearance, int previewKind = -1}) {
     values.fillRange(0, header, 0);
     values[0] = 2107;
     values[1] = game?.world.elapsed ?? time;
@@ -28,18 +28,23 @@ class GpuScenePacket {
     length = header;
     if (game == null) {
       values[3] = 0;
-      values[4] = 1.15;
-      values[5] = 3.5;
+      values[4] = 1.5;
+      values[5] = previewKind == 3 ? 3.0 : 4.4;
       values[6] = math.pi;
-      values[7] = -.035;
+      values[7] = -.06;
       values[8] = .95;
       values[9] = 1;
       values[17] = 1;
+      values[18] = previewKind + 1.0;
+      values[19] = (appearance?.emote ?? 0) + 1.0;
+      values[20] = previewKind == 4 ? 1 : 0;
       if (appearance != null) {
         _lobby.appearance = appearance;
       }
+      _lobby.position=Vec3(0,previewKind>=0?.45:0,0);
       _lobby.yaw = lobbyYaw;
       _lobby.legsYaw = lobbyYaw;
+      _lobby.weapon = previewKind == 2 ? WeaponSlot.pickaxe : WeaponSlot.rifle;
       _lobby.pose.breath = math.sin(time * 2.3) * .018;
       _actor(_lobby, time);
       return;
@@ -145,7 +150,8 @@ class GpuScenePacket {
     values[length++] = (a.appearance.skin +
             a.appearance.backpack * 4 +
             a.appearance.weapon * 16 +
-            (a.outfit + 1) * 64)
+            (a.outfit + 1) * 64 +
+            a.appearance.extractor * 1024)
         .toDouble();
   }
 
@@ -169,11 +175,17 @@ class GpuScenePacket {
 /// flight; pause/dispose halt both tickers and native work. No CPU 3D fallback.
 class GpuScene extends StatefulWidget {
   const GpuScene(
-      {super.key, this.game, this.lobbyYaw = 0, this.onReady, this.appearance});
+      {super.key,
+      this.game,
+      this.lobbyYaw = 0,
+      this.onReady,
+      this.appearance,
+      this.previewKind = -1});
   final GameController? game;
   final double lobbyYaw;
   final VoidCallback? onReady;
   final Appearance? appearance;
+  final int previewKind;
   @override
   State<GpuScene> createState() => _GpuSceneState();
 }
@@ -258,7 +270,7 @@ class _GpuSceneState extends State<GpuScene>
     try {
       _packet.write(
           widget.game, _lobbyClock.elapsedMicroseconds / 1e6, widget.lobbyYaw,
-          appearance: widget.appearance);
+          appearance: widget.appearance, previewKind: widget.previewKind);
       // Codec copies are bounded (64 KiB), explicitly not an allocation-free FFI.
       await _channel.invokeMethod<void>('frame', {
         'id': _texture,

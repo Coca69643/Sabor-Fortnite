@@ -208,7 +208,7 @@ final class TimberRenderer {
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
-    if (lobby && !benchmark) glClearColor(0, 0, 0, 0);
+    if (lobby && !benchmark) glClearColor(.34f, .70f, .94f, 1);
     else glClearColor(.34f, .70f, .94f, 1);
     if (benchmark) bench = load("benchmark_5000.glb");
     else {
@@ -379,6 +379,7 @@ final class TimberRenderer {
     } else {
       if (!lobby) drawWorld();
       else {
+        drawCamp();
         transform(model, 0, 0, 0, 0, 1, 1, 1);
         drawNamed(props, "Pedestal", model, true, 1, 1, 1);
       }
@@ -455,6 +456,31 @@ final class TimberRenderer {
     }
   }
 
+  private void drawCamp() {
+    transform(model, 0, -.25f, 0, 0, 1, 1, 1);
+    drawNamed(props, "CampDeck", model, true, 1, 1, 1);
+    for (int i = 0; i < 7; i++) {
+      float x = (i - 3) * 3.8f;
+      transform(
+        model,
+        x,
+        -.5f,
+        -9 - (i % 2) * 3,
+        (float) Math.sin(time * .7 + i) * .025f,
+        .8f,
+        .8f,
+        .8f
+      );
+      Matrix.rotateM(model, 0, (float) Math.sin(time * .9 + i) * 1.2f, 0, 0, 1);
+      drawNamed(props, "TreeLow", model, true, .8f, 1, .85f);
+    }
+    transform(model, (float) Math.sin(time * .025) * 3, 0, 0, 0, 1, 1, 1);
+    drawNamed(props, "CampClouds", model, true, 1, 1, 1);
+    // Far island shares the actual terrain meshes; one coarse tile per chunk.
+    transform(model, 0, -3, -58, 0, .11f, .11f, .11f);
+    drawNamed(props, "CampIsland", model, false, 1, 1, 1);
+  }
+
   private void drawWorld() {
     Matrix.setIdentityM(model, 0);
     for (int n = 0; n < 64; n++) {
@@ -474,6 +500,12 @@ final class TimberRenderer {
           : dist < 90
             ? 1
             : 2;
+      // Inland shorelines are clipped to the six-metre collision triangles;
+      // preserve that topology instead of raising the bed with coarse LODs.
+      if (
+        Math.abs(terrainCenters[n * 3 + 2] + 24) < 60 &&
+        Math.abs(terrainCenters[n * 3]) < 155
+      ) lod = 0;
       drawNode(island, terrainMeshes[n][lod], model, false);
       glDisable(GL_CULL_FACE);
       drawNode(island, terrainSeams[n][lod], model, false);
@@ -484,10 +516,10 @@ final class TimberRenderer {
     drawNamed(props, "Water", model, false, 1, 1, 1);
     Matrix.setIdentityM(model, 0);
     drawNamed(island, "Roads", model, false, 1, 1, 1);
-    transform(model, -85, .82f, -40, 0, 64, .04f, 14);
-    drawNamed(props, "Water", model, false, 1, 1, 1);
-    transform(model, 32, .38f, -24, 0, 22, .04f, 26);
-    drawNamed(props, "Water", model, false, 1, 1, 1);
+    Matrix.setIdentityM(model, 0);
+    drawNamed(island, "LagoonWater", model, false, 1, 1, 1);
+    drawNamed(island, "RiverWater", model, false, 1, 1, 1);
+    drawNamed(island, "WindingWater", model, false, 1, 1, 1);
     for (int house = 0; house < 2; house++) {
       float hx = house == 0 ? -33 : -20,
         hz = house == 0 ? 12 : 15;
@@ -721,6 +753,9 @@ final class TimberRenderer {
     }
   }
 
+  private final float[] armBlend = new float[9],
+    poseTime = new float[9];
+
   private void drawActor(int o, boolean player) {
     float x = state[o],
       y = state[o + 1],
@@ -734,7 +769,9 @@ final class TimberRenderer {
     if (!player && dx * dx + dz * dz > (quality == 2 ? 40000 : 102400)) return;
     transform(root, x, y, z, yaw, 1, 1, 1);
     // Math.floorMod requires Android API 24; keep native path API 21-safe.
-    int appearance = Math.max(0, (int) state[o + 15]),
+    int packedAppearance = Math.max(0, (int) state[o + 15]);
+    int extractor = (packedAppearance / 1024) % 4;
+    int appearance = packedAppearance % 1024,
       skin = appearance >= 64 ? (appearance / 64 - 1) % 8 : appearance % 4,
       backpack = (appearance / 4) % 4,
       finish = (appearance / 16) % 3;
@@ -746,6 +783,30 @@ final class TimberRenderer {
       grounded = state[o + 14] > 0;
     int action = (int) (state[o + 13] / 2);
     float reloadPose = state[o + 13] - action * 2;
+    int actorIndex = (o - 24) / 16;
+    float targetArm =
+      action == 9 ? 15 : action == 10 ? 28 : action == 5 ? -7 : 0;
+    float poseDt = Math.max(0, Math.min(.05f, time - poseTime[actorIndex]));
+    poseTime[actorIndex] = time;
+    armBlend[actorIndex] +=
+      (targetArm - armBlend[actorIndex]) * (1 - (float) Math.exp(-12 * poseDt));
+    float idleCycle = time % 24;
+    int gesture = lobby
+      ? state[18] > 0 && state[20] == 0
+        ? -1
+        : state[20] > 0
+          ? (int) state[19] - 1
+          : idleCycle < 8
+            ? -1
+            : idleCycle < 16
+              ? 1
+              : 2
+      : -1;
+    float gestureBlend = lobby
+      ? state[20] > 0
+        ? 1
+        : (float) Math.sin(((idleCycle % 8) / 8) * Math.PI)
+      : 0;
     for (int i = 0; i < character.nodes.length; i++) {
       Node n = character.nodes[i];
       int parent = subtree[i];
@@ -757,6 +818,25 @@ final class TimberRenderer {
         0,
         0,
         -crouch * .25f,
+        0
+      );
+      if (lobby && name.equals("chest")) {
+        // All upper-body children share idle/recoil transforms, so hands stay on the rifle.
+        float cycle = time % 24;
+        float idle =
+          cycle < 8
+            ? (float) Math.sin(time * .8) * 2
+            : cycle < 16
+              ? (float) Math.sin((cycle - 8) * .7) * 3
+              : 0;
+        Matrix.rotateM(local, 0, idle, 0, 1, 0);
+      }
+      if (lobby && name.equals("head")) Matrix.rotateM(
+        local,
+        0,
+        (float) Math.sin(time * .65) * 9,
+        0,
+        1,
         0
       );
       if (name.equals("chest")) {
@@ -792,6 +872,36 @@ final class TimberRenderer {
           : .45f;
         Matrix.rotateM(local, 0, (float) Math.toDegrees(angle), 1, 0, 0);
       }
+      if (lobby && name.endsWith("upper_arm") && gesture >= 0) {
+        boolean left = name.startsWith("left");
+        float angle =
+          gesture == 2
+            ? left
+              ? -65
+              : 65
+            : gesture == 3
+              ? left
+                ? -125
+                : 125
+              : left
+                ? 0
+                : -95;
+        Matrix.rotateM(local, 0, angle * gestureBlend, 0, 0, 1);
+        if (gesture == 0 || gesture == 1) Matrix.rotateM(
+          local,
+          0,
+          (left ? 0 : -65) * gestureBlend,
+          1,
+          0,
+          0
+        );
+      }
+      if (
+        lobby &&
+        name.endsWith("elbow") &&
+        (gesture == 0 || gesture == 1) &&
+        name.startsWith("right")
+      ) Matrix.rotateM(local, 0, -55 * gestureBlend, 1, 0, 0);
       if (name.endsWith("upper_arm") && state[o + 9] > 0) {
         Matrix.rotateM(local, 0, name.startsWith("left") ? -40 : 40, 0, 0, 1);
         Matrix.rotateM(local, 0, gliding ? -35 : -65, 1, 0, 0);
@@ -807,7 +917,14 @@ final class TimberRenderer {
                 : action == 10
                   ? 28
                   : 0;
-        Matrix.rotateM(local, 0, pose, 1, 0, 0);
+        Matrix.rotateM(
+          local,
+          0,
+          action == 7 || action == 8 ? pose : armBlend[actorIndex],
+          1,
+          0,
+          0
+        );
       }
       Matrix.multiplyMM(
         nodeWorld[i],
@@ -844,17 +961,29 @@ final class TimberRenderer {
       );
       if (name.equals("canopy")) glEnable(GL_CULL_FACE);
     }
-    if (state[o + 9] == 0 && weaponSocket >= 0) {
+    if (
+      state[o + 9] == 0 &&
+      weaponSocket >= 0 &&
+      !(lobby && gesture >= 0 && gestureBlend > .15f)
+    ) {
       // Exact shared chest-space grip. No detached cartridge or floating barrel.
       int weapon = Math.max(0, Math.min(4, (int) state[o + 11]));
+      if (weapon == 0) Matrix.scaleM(
+        nodeWorld[weaponSocket],
+        0,
+        1 + extractor * .12f,
+        1,
+        1 + extractor * .13f
+      );
+      int tint = weapon == 0 ? extractor % 3 : finish;
       drawNamed(
         weapons,
         weaponNames[weapon],
         nodeWorld[weaponSocket],
         true,
-        weaponColors[finish][0] / .55f,
-        weaponColors[finish][1] / .55f,
-        weaponColors[finish][2] / .55f
+        weaponColors[tint][0] / .55f,
+        weaponColors[tint][1] / .55f,
+        weaponColors[tint][2] / .55f
       );
     }
   }
@@ -1303,8 +1432,6 @@ final class TimberRenderer {
     h *= smooth(10, 22, r);
     double v = smooth(17, 24, Math.max(Math.abs(x + 27), Math.abs(z - 12)));
     h = h * v + 4 * (1 - v);
-    double lake = Math.max(Math.abs((x - 32) / 13), Math.abs((z + 24) / 18));
-    h *= smooth(1, 1.45, lake);
     for (int i = 0; i < REGION_CENTERS.length; i += 2) {
       double blend = smooth(
         29,
@@ -1316,11 +1443,20 @@ final class TimberRenderer {
       );
       h = h * blend + 3 * (1 - blend);
     }
-    h *= 1 - (1 - smooth(1, 1.45, lake)) * smooth(18, 22, x);
-    h -=
-      4 *
-      Math.exp((-(z + 40) * (z + 40)) / 15) *
-      (1 - smooth(24, 34, Math.abs(x + 85)));
+    double lake = Math.hypot((x - 32) / 15, (z + 24) / 20);
+    double basin = smooth(.72, 1.5, lake);
+    h = -2.4 * (1 - basin) + h * basin;
+    double bank = smooth(2, 10, Math.abs(z + 40)),
+      reach = 1 - smooth(27, 38, Math.abs(x + 85));
+    h = h * (1 - reach * (1 - bank)) - 1.5 * reach * (1 - bank);
+    double winding = Math.abs(z + 7 + 7 * Math.sin(x * .045));
+    double riverBlend =
+      (1 - smooth(2, 9, winding)) * (1 - smooth(105, 135, Math.abs(x)));
+    double carve =
+      riverBlend *
+      smooth(18, 30, r) *
+      smooth(17, 25, Math.max(Math.abs(x + 27), Math.abs(z - 12)));
+    h = h * (1 - carve) - 1.6 * carve;
     double c = smooth(138, 174, r);
     return (float) (h * (1 - c) - 3.5 * c);
   }

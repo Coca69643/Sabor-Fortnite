@@ -93,23 +93,15 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
-  testWidgets('shop purchase unlocks a skin selectable in locker',
-      (tester) async {
-    landscape(tester, size: const Size(780, 360));
-    await tester.pumpWidget(const TimberfallApp());
-    await tester.pump();
-    await tester.tap(find.text('PASSE / LOJA'));
-    await tester.pump();
-    await tester.tap(find.text('RESGATAR • 150 CR').first);
-    await tester.pump();
-    expect(find.text('DESBLOQUEADO'), findsOneWidget);
-    await tester.tap(find.text('VESTIÁRIO').first);
-    await tester.pump();
-    await tester.tap(find.text('SERRANO'));
-    await tester.pump();
-    final preview = tester.widget<LobbyCharacter>(find.byType(LobbyCharacter));
-    expect(preview.appearance.skin, 2);
-    expect(tester.takeException(), isNull);
+  testWidgets('locker previews owned outfit and keeps dedicated categories', (tester) async {
+    landscape(tester, size:const Size(780,360));
+    await tester.pumpWidget(const TimberfallApp());await tester.pump();
+    await tester.tap(find.text('VESTIÁRIO').first);await tester.pump();
+    await tester.tap(find.text('ARGILA'));await tester.pump();
+    expect(tester.widget<LobbyCharacter>(find.byType(LobbyCharacter)).appearance.skin,1);
+    await tester.tap(find.text('EQUIPAR'));await tester.pump();
+    expect(find.text('Extratores'),findsOneWidget);
+    expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   test('profile validates purchases and rewards progression', () {

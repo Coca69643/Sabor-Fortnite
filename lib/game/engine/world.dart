@@ -9,7 +9,7 @@ import 'island_pois.dart';
 import 'world_regions.dart';
 
 class GameWorld {
-  GameWorld({int seed = 42, this.quick = false}) {
+  GameWorld({int seed = 42, this.quick = false, this.training = false}) {
     final random = math.Random(seed);
     // A readable central combat arena; no random obstruction at spawn.
     obstacles.addAll(const [
@@ -112,12 +112,26 @@ class GameWorld {
     IslandPois.populate(obstacles, loot);
     for (var i = 0; i < obstacles.length; i++) {
       final o = obstacles[i];
+      // Static foundations preserve the wall's top but reach below the lowest
+      // rotated footprint corner. Physics and rendered geometry use this same box.
+      var sink = 0.0;
+      if (o.kind == ObstacleKind.wall && o.position.y <= .05 && !o.built) {
+        final center = terrainHeight(o.position.x, o.position.z);
+        var low = center;
+        for (final dx in [-o.size.x / 2, 0.0, o.size.x / 2]) {
+          for (final dz in [-o.size.z / 2, 0.0, o.size.z / 2]) {
+            final corner = Vec3(dx, 0, dz).rotateY(o.yaw) + o.position;
+            low = math.min(low, terrainHeight(corner.x, corner.z));
+          }
+        }
+        sink = center - low + .4;
+      }
       obstacles[i] = Obstacle(
           position: Vec3(
               o.position.x,
-              terrainHeight(o.position.x, o.position.z) + o.position.y,
+              terrainHeight(o.position.x, o.position.z) + o.position.y - sink,
               o.position.z),
-          size: o.size,
+          size: Vec3(o.size.x, o.size.y + sink, o.size.z),
           kind: o.kind,
           yaw: o.yaw,
           built: o.built,
@@ -160,7 +174,7 @@ class GameWorld {
     }
   }
 
-  final bool quick;
+  final bool quick, training;
   static const ruinCenters = [
     Vec3(-23, 0, 7),
     Vec3(24, 0, 31),
@@ -188,10 +202,13 @@ class GameWorld {
   }
 
   double elapsed = 0;
-  double get stormRadius => quick
-      ? 150 - 142 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
-      : 150 - 142 * ((elapsed - 35) / 385).clamp(0.0, 1.0).toDouble();
-  double get stormCountdown => math.max(0, (quick ? 100 : 420) - elapsed);
+  double get stormRadius => training
+      ? 1000
+      : quick
+          ? 150 - 142 * ((elapsed - 10) / 90).clamp(0.0, 1.0).toDouble()
+          : 150 - 142 * ((elapsed - 35) / 385).clamp(0.0, 1.0).toDouble();
+  double get stormCountdown =>
+      training ? 0 : math.max(0, (quick ? 100 : 420) - elapsed);
   int get aliveBots {
     var alive = 0;
     for (var i = 0; i < bots.length; i++) {
