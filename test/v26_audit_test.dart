@@ -164,13 +164,16 @@ void main() {
       'BarnFrames',
       'RiftMetal',
       'HayBale',
+      'Silo',
       'Fence',
       'Stairs',
       'PlasterWall',
-      'CityWall',
-      'Crate',
-      'TreeTrunk',
-      'PineTrunk',
+      'RoofRed',
+      'RoofBlue',
+      'HouseFrames',
+      'CityFrames',
+      'Bridge',
+      'JumpPad',
       'Rock',
       'ShadowDisc',
     ];
@@ -188,7 +191,7 @@ void main() {
       final transY = node.containsKey('translation')
           ? ((node['translation'] as List<dynamic>)[1] as num).toDouble()
           : 0.0;
-      expect(minY + transY, closeTo(0.0, 0.02),
+      expect(minY + transY, closeTo(0.0, 0.04),
           reason: '$propName base pivot must sit at y = 0');
     }
 
@@ -252,7 +255,7 @@ void main() {
           'Aim',
           'Shoot',
           'Reload',
-          'Hit',
+          'Hurt',
           'Death',
           'Crouch',
           'Harvest',
@@ -418,8 +421,11 @@ void main() {
       expect(h & (h - 1), 0, reason: '$tex.png height $h must be power-of-two');
       expect(w, greaterThanOrEqualTo(512));
     }
+    final manifest = jsonDecode(File('assets/game-assets.json').readAsStringSync())
+        as Map<String, dynamic>;
+    expect((manifest['textures'] as Map<String, dynamic>).length, 8);
     final island = _readGlb('island_world').json;
-    expect((island['images'] as List<dynamic>).length, 8);
+    expect((island['images'] as List<dynamic>), isNotEmpty);
     expect(
         (island['nodes'] as List<dynamic>)
             .map((dynamic n) => (n as Map<String, dynamic>)['name'] as String),

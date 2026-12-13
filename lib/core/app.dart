@@ -301,99 +301,119 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
       children: [
         Row(children: [
           if (onSubpage) ...[
-            GameButton(
-              key: const ValueKey('nav-back'),
-              label: 'VOLTAR',
-              icon: Icons.arrow_back,
-              compact: true,
-              onTap: _back,
-            ),
-            const SizedBox(width: 10),
-          ],
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'TIMBERFALL',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: compact ? 19 : 25,
-                    fontWeight: FontWeight.w800,
-                    fontStyle: FontStyle.italic,
-                    letterSpacing: 2.2,
-                    height: 1.0,
-                    color: Colors.white,
-                  ),
-                ),
-                if (!compact && !onSubpage)
-                  const Text(
-                    'ILHA DO ECO  •  TEMPORADA ZERO',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 10,
-                      letterSpacing: 1.6,
-                      color: Color(0xCCDAE6DF),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 8 : 12,
-              vertical: compact ? 4 : 6,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xEB132533),
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: const Color(0x5579D9E5)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.hexagon_outlined,
-                  size: 16, color: GameColors.yellow),
-              Text(
-                ' ${_profile.coins} CR  •  NÍV. ${_profile.level}',
-                style: TextStyle(
-                  fontSize: compact ? 12 : 14,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+            Flexible(
+              flex: 2,
+              child: GameButton(
+                key: const ValueKey('nav-back'),
+                label: 'VOLTAR',
+                icon: Icons.arrow_back,
+                compact: true,
+                onTap: _back,
               ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: compact ? 76 : 104,
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            flex: 3,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${_profile.xp % 250} / 250 XP',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFFD8E4DF),
+                      'TIMBERFALL',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: compact ? 19 : 25,
+                        fontWeight: FontWeight.w800,
+                        fontStyle: FontStyle.italic,
+                        letterSpacing: 2.2,
+                        height: 1.0,
+                        color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    LinearProgressIndicator(
-                      value: (_profile.xp % 250) / 250,
-                      color: GameColors.yellow,
-                      backgroundColor: const Color(0x44B9C7AD),
-                      minHeight: 7,
-                    ),
+                    if (!compact && !onSubpage)
+                      const Text(
+                        'ILHA DO ECO  •  TEMPORADA ZERO',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 10,
+                          letterSpacing: 1.6,
+                          color: Color(0xCCDAE6DF),
+                        ),
+                      ),
                   ],
                 ),
               ),
-            ]),
+            ),
           ),
           const SizedBox(width: 8),
-          GameButton(
-            label: 'CONFIGURAÇÕES',
-            compact: true,
-            icon: Icons.tune,
-            onTap: () => showGameSettings(context, _profile),
+          Flexible(
+            flex: 4,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 8 : 12,
+                  vertical: compact ? 4 : 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xEB132533),
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: const Color(0x5579D9E5)),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.hexagon_outlined,
+                      size: 16, color: GameColors.yellow),
+                  Text(
+                    ' ${_profile.coins} CR  •  NÍV. ${_profile.level}',
+                    style: TextStyle(
+                      fontSize: compact ? 12 : 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: compact ? 76 : 104,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${_profile.xp % 250} / 250 XP',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Color(0xFFD8E4DF),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        LinearProgressIndicator(
+                          value: (_profile.xp % 250) / 250,
+                          color: GameColors.yellow,
+                          backgroundColor: const Color(0x44B9C7AD),
+                          minHeight: 7,
+                        ),
+                      ],
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 3,
+            child: GameButton(
+              label: 'CONFIGURAÇÕES',
+              compact: true,
+              icon: Icons.tune,
+              onTap: () => showGameSettings(context, _profile),
+            ),
           ),
         ]),
         SizedBox(height: compact ? 4 : 6),
@@ -491,23 +511,31 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                           color: GameColors.ink,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      GameButton(
-                        label: 'MUDAR MODO',
-                        compact: true,
-                        onTap: () => _go(AppPage.modes),
-                      ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 6),
-              GameButton(
-                label: 'PRONTO!',
-                icon: Icons.bolt,
-                primary: true,
-                onTap: _startMatch,
-              ),
+              Row(children: [
+                Expanded(
+                  flex: 2,
+                  child: GameButton(
+                    label: 'MUDAR MODO',
+                    compact: true,
+                    onTap: () => _go(AppPage.modes),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  flex: 3,
+                  child: GameButton(
+                    label: 'PRONTO!',
+                    icon: Icons.bolt,
+                    primary: true,
+                    onTap: _startMatch,
+                  ),
+                ),
+              ]),
             ],
           ),
         ),
@@ -831,7 +859,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                 final isCurrent = tier == _profile.passLevel;
                 final unlocked = tier <= _profile.passLevel;
                 return Container(
-                  width: 132,
+                  width: 148,
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: isCurrent
@@ -851,15 +879,23 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'NÍVEL $tier',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: unlocked ? GameColors.ink : Colors.grey,
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'NÍVEL $tier',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: unlocked ? GameColors.ink : Colors.grey,
+                                ),
+                              ),
                             ),
                           ),
-                          if (isCurrent)
+                          if (isCurrent) ...[
+                            const SizedBox(width: 4),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 4, vertical: 1),
@@ -876,6 +912,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
+                          ],
                         ],
                       ),
                       for (final elite in [false, true])
