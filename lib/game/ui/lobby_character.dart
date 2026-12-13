@@ -5,11 +5,18 @@ import '../../core/profile/player_profile.dart';
 import 'gpu_scene.dart';
 
 /// Drag velocity decays exponentially; yaw is never clamped to a partial turn.
+/// When [paused] is true (on Passe, Modos, Carreira), both ticker and native
+/// 3D scene suspend cleanly to conserve battery and thermal headroom.
 class LobbyCharacter extends StatefulWidget {
-  const LobbyCharacter(
-      {super.key, required this.appearance, this.previewKind = -1});
+  const LobbyCharacter({
+    super.key,
+    required this.appearance,
+    this.previewKind = -1,
+    this.paused = false,
+  });
   final Appearance appearance;
   final int previewKind;
+  final bool paused;
   @override
   State<LobbyCharacter> createState() => _LobbyCharacterState();
 }
@@ -19,6 +26,7 @@ class _LobbyCharacterState extends State<LobbyCharacter>
   double _yaw = .35, _velocity = 0;
   Duration? _last;
   late final Ticker _ticker;
+
   @override
   void initState() {
     super.initState();
@@ -31,8 +39,10 @@ class _LobbyCharacterState extends State<LobbyCharacter>
           _velocity *= math.exp(-4 * dt);
         });
       }
-    })
-      ..start();
+    });
+    if (!widget.paused) {
+      _ticker.start();
+    }
   }
 
   @override
@@ -41,6 +51,14 @@ class _LobbyCharacterState extends State<LobbyCharacter>
     if (old.previewKind != widget.previewKind) {
       _yaw = widget.previewKind == 1 ? math.pi : .35;
       _velocity = 0;
+    }
+    if (old.paused != widget.paused) {
+      _last = null;
+      if (widget.paused) {
+        if (_ticker.isActive) _ticker.stop();
+      } else {
+        if (!_ticker.isActive) _ticker.start();
+      }
     }
   }
 
@@ -55,7 +73,9 @@ class _LobbyCharacterState extends State<LobbyCharacter>
           child: GpuScene(
               lobbyYaw: _yaw,
               appearance: widget.appearance,
-              previewKind: widget.previewKind)));
+              previewKind: widget.previewKind,
+              paused: widget.paused)));
+
   @override
   void dispose() {
     _ticker.dispose();

@@ -115,7 +115,9 @@ class GameWorld {
       // Static foundations preserve the wall's top but reach below the lowest
       // rotated footprint corner. Physics and rendered geometry use this same box.
       var sink = 0.0;
-      if (o.kind == ObstacleKind.wall && o.position.y <= .05 && !o.built) {
+      if ((o.kind == ObstacleKind.wall || o.visual == 6 || o.visual == 8) &&
+          o.position.y.abs() <= .05 &&
+          !o.built) {
         final center = terrainHeight(o.position.x, o.position.z);
         var low = center;
         for (final dx in [-o.size.x / 2, 0.0, o.size.x / 2]) {
@@ -124,7 +126,7 @@ class GameWorld {
             low = math.min(low, terrainHeight(corner.x, corner.z));
           }
         }
-        sink = center - low + .4;
+        sink = center - low + 1.2;
       }
       obstacles[i] = Obstacle(
           position: Vec3(
@@ -135,6 +137,7 @@ class GameWorld {
           kind: o.kind,
           yaw: o.yaw,
           built: o.built,
+          doorway: o.doorway,
           visual: o.visual,
           stone: o.stone,
           metal: o.metal);
@@ -294,6 +297,12 @@ class GameWorld {
           point.y >= o.position.y + o.size.y - .3) {
         continue;
       }
+      // Player-edited doorway walls allow walking through the central opening.
+      if (o.doorway &&
+          px.abs() < o.size.x * .22 - radius * .25 &&
+          point.y + 1.55 < o.position.y + o.size.y * .78) {
+        continue;
+      }
       final tree = o.kind == ObstacleKind.tree;
       final halfX = tree ? 0.38 : o.size.x / 2;
       final halfZ = tree ? 0.38 : o.size.z / 2;
@@ -430,7 +439,7 @@ class GameWorld {
       return exit < 0 ? null : enter;
     }
     final tree = o.kind == ObstacleKind.tree;
-    return rayBoxAt(
+    final hit = rayBoxAt(
         origin,
         direction,
         o.position.x,
@@ -440,6 +449,74 @@ class GameWorld {
         o.size.y,
         tree ? .8 : o.size.z,
         o.yaw);
+    if (hit != null && o.doorway) {
+      final p = origin + direction * hit;
+      final local = (p - o.position).rotateY(-o.yaw);
+      if (local.x.abs() < o.size.x * .22 &&
+          local.y >= 0 &&
+          local.y < o.size.y * .75) {
+        return null;
+      }
+    }
+    return hit;
+  }
+
+  bool hasClearLineOfSight(Vec3 eye, Vec3 targetEye) {
+    final delta = targetEye - eye;
+    final dist = delta.length;
+    if (dist < .05) return true;
+    final hit = raycastObstacles(eye, delta / dist, dist);
+    return hit >= dist - .18;
+  }
+
+  /// Detects footstep surface under an actor: null = grass/earth, or wood/stone/metal.
+  MaterialKind? surfaceMaterialAt(Vec3 point) {
+    final candidates = spatial.query(obstacles, point.x, point.z);
+    for (var i = 0; i < candidates; i++) {
+      final o = spatial[i];
+      if (o.kind == ObstacleKind.tree) continue;
+      final local = (point - o.position).rotateY(-o.yaw);
+      if (local.x.abs() <= o.size.x / 2 + .2 &&
+          local.z.abs() <= o.size.z / 2 + .2) {
+        final top = o.kind == ObstacleKind.ramp
+            ? o.position.y + (local.z / o.size.z + .5) * o.size.y
+            : o.position.y + o.size.y;
+        if ((point.y - top).abs() < .35) {
+          if (o.metal || o.visual == 5 || o.visual == 6) {
+            return MaterialKind.metal;
+          }
+          if (o.stone || o.visual == 1) {
+            return MaterialKind.stone;
+          }
+          return MaterialKind.wood;
+        }
+      }
+    }
+    if (horizontalDistance(point, WorldRegions.city) < 26) {
+      return MaterialKind.stone;
+    }
+    if (horizontalDistance(point, WorldRegions.rifts) < 24) {
+      return MaterialKind.metal;
+    }
+    return null;
+  }
+
+  Map<String, int> poiStructureCounts() {
+    final counts = <String, int>{};
+    for (var i = 0; i < IslandPois.centers.length; i++) {
+      final center = IslandPois.centers[i];
+      final radius = i >= 4 ? 38.0 : 24.0;
+      var n = 0;
+      for (final o in obstacles) {
+        if (o.kind != ObstacleKind.tree &&
+            o.kind != ObstacleKind.rock &&
+            horizontalDistance(o.position, center) <= radius) {
+          n++;
+        }
+      }
+      counts[IslandPois.names[i]] = n;
+    }
+    return counts;
   }
 
   double raycastObstacles(Vec3 origin, Vec3 direction, double maxDistance) {

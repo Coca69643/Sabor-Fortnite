@@ -5,8 +5,9 @@ import '../game/audio/audio_manager.dart';
 import '../game/ui/game_screen.dart';
 import '../game/ui/lobby_character.dart';
 import '../game/ui/settings_panel.dart';
-import 'profile/player_profile.dart';
+import 'navigation_fsm.dart';
 import 'profile/cosmetics.dart';
+import 'profile/player_profile.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -26,34 +27,107 @@ class MainMenu extends StatefulWidget {
   State<MainMenu> createState() => _MainMenuState();
 }
 
-class _MainMenuState extends State<MainMenu> {
+class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
   final _profile = PlayerProfile();
   final _audio = AudioManager();
-  bool _playing = false;
-  int _page = 0, _category = 0;
+  final _nav = AppNavigationFsm();
+  int _category = 0;
   CosmeticItem? _preview;
   FieldReward? _rewardPreview;
   String _notice = '';
+
   static const _modes = [
     'BATTLE ROYALE SOLO',
     'ARENA RÁPIDA',
     'TREINO DE CONSTRUÇÃO & MIRA'
   ];
+
+  static const _navPages = [
+    AppPage.lobby,
+    AppPage.locker,
+    AppPage.pass,
+    AppPage.modes,
+    AppPage.career,
+  ];
+
+  static const _navLabels = [
+    'JOGAR',
+    'VESTIÁRIO',
+    'PASSE DE CAMPO',
+    'MODOS DE JOGO',
+    'CARREIRA',
+  ];
+
+  static const _navIcons = [
+    Icons.play_arrow_rounded,
+    Icons.checkroom_rounded,
+    Icons.route_rounded,
+    Icons.explore_rounded,
+    Icons.bar_chart_rounded,
+  ];
+
   @override
   void initState() {
     super.initState();
-    unawaited(_profile.load());
-    unawaited(_audio.initialize());
+    WidgetsBinding.instance.addObserver(this);
+    _nav.addListener(_onNavChanged);
+    unawaited(_initServices());
   }
 
-  void _go(int page) => setState(() {
-        _page = page;
-        _preview = null;
-        _rewardPreview = null;
-        _notice = '';
-      });
+  Future<void> _initServices() async {
+    await _profile.load();
+    await _audio.initialize();
+    _syncAudioState();
+  }
+
+  void _onNavChanged() {
+    if (!mounted) return;
+    _syncAudioState();
+    setState(() {});
+  }
+
+  void _syncAudioState() {
+    _audio.enabled = _profile.settings.sound;
+    _audio.musicEnabled = _profile.settings.lobbyMusic;
+    _audio.masterVolume = _profile.settings.volume;
+    unawaited(_audio.setLobbyMusic(_nav.current != AppPage.inMatch));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      unawaited(_audio.setLobbyMusic(false));
+    } else {
+      _syncAudioState();
+    }
+  }
+
+  void _go(AppPage page) {
+    _preview = null;
+    _rewardPreview = null;
+    _notice = '';
+    if (!_nav.goTo(page)) {
+      setState(() {});
+    }
+  }
+
+  void _back() {
+    _preview = null;
+    _rewardPreview = null;
+    _notice = '';
+    _nav.back();
+  }
+
+  void _startMatch() {
+    _preview = null;
+    _rewardPreview = null;
+    _notice = '';
+    _nav.startMatch();
+  }
+
   void _save() {
     unawaited(_profile.save());
+    _syncAudioState();
     setState(() {});
   }
 
@@ -81,610 +155,1293 @@ class _MainMenuState extends State<MainMenu> {
   Widget build(BuildContext context) => ListenableBuilder(
       listenable: _profile,
       builder: (context, _) {
-        _audio.enabled = _profile.settings.sound;
-        _audio.masterVolume = _profile.settings.volume;
-        if (_playing) {
+        _syncAudioState();
+        if (_nav.current == AppPage.inMatch) {
           return GameScreen(
               profile: _profile,
               audio: _audio,
-              onExit: () => setState(() => _playing = false));
+              onExit: () => _nav.exitMatch());
         }
-        return Scaffold(
-            body: SafeArea(child: LayoutBuilder(builder: (context, c) {
-          final scale = math.min(c.maxWidth / 900, c.maxHeight / 420);
-          return Center(
-              child: SizedBox(
-                  width: 900 * scale,
-                  height: 420 * scale,
-                  child: FittedBox(
-                      child: SizedBox(
-                          width: 900,
-                          height: 420,
-                          child: Stack(children: [
-                            Positioned.fill(
-                                child: LobbyCharacter(
-                                    appearance: _appearance,
-                                    previewKind: _preview?.kind.index ?? -1)),
-                            const Positioned.fill(
-                                child: IgnorePointer(
-                                    child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                            gradient: LinearGradient(colors: [
-                              Color(0xD9E4EADA),
-                              Color(0x00E4EADA),
-                              Color(0x66D6DCC4)
-                            ], stops: [
-                              0,
-                              .5,
-                              1
-                            ]))))),
-                            Positioned(
-                                top: 16,
-                                left: 22,
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text('TIMBERFALL',
-                                          style: TextStyle(
-                                              fontSize: 32,
-                                              fontWeight: FontWeight.w700,
-                                              fontStyle: FontStyle.italic,
-                                              letterSpacing: 3,
-                                              height: 1)),
-                                      const Text('ILHA DO ECO  /  ACAMPAMENTO',
-                                          style: TextStyle(
-                                              fontSize: 10, letterSpacing: 2)),
-                                    ])),
-                            Positioned(
-                                top: 16,
-                                right: 22,
-                                child: _glass(Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.hexagon_outlined,
-                                          size: 18),
-                                      Text(
-                                          ' ${_profile.coins} CR   /   NÍV. ${_profile.level}',
-                                          style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold)),
-                                      const SizedBox(width: 16),
-                                      SizedBox(
-                                          width: 110,
-                                          child: Column(children: [
-                                            Text(
-                                                '${_profile.xp % 250} / 250 XP'),
-                                            const SizedBox(height: 4),
-                                            LinearProgressIndicator(
-                                                value:
-                                                    (_profile.xp % 250) / 250,
-                                                color: GameColors.ink,
-                                                backgroundColor:
-                                                    const Color(0xFFB9C7AD),
-                                                minHeight: 7)
-                                          ])),
-                                    ]))),
-                            Positioned(
-                                left: 22,
-                                top: 88,
-                                bottom: 18,
-                                width: 188,
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (var i = 0; i < 5; i++)
-                                        Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 6),
-                                            child: SizedBox(
-                                                height: 44,
-                                                child: Material(
-                                                    color: _page == i
-                                                        ? const Color(
-                                                            0xFFCFDCC4)
-                                                        : const Color(
-                                                            0xF0F0E6CF),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            5),
-                                                    child: InkWell(
-                                                        onTap: () => _go(i),
-                                                        child: Padding(
-                                                            padding:
-                                                                const EdgeInsets
-                                                                    .symmetric(
-                                                                    horizontal:
-                                                                        10),
-                                                            child: Row(
-                                                                children: [
-                                                                  Icon(
-                                                                      const [
-                                                                        Icons
-                                                                            .play_arrow,
-                                                                        Icons
-                                                                            .checkroom,
-                                                                        Icons
-                                                                            .route,
-                                                                        Icons
-                                                                            .explore,
-                                                                        Icons
-                                                                            .bar_chart
-                                                                      ][i],
-                                                                      size: 18),
-                                                                  const SizedBox(
-                                                                      width: 8),
-                                                                  Expanded(
-                                                                      child: Text(
-                                                                          const [
-                                                                            'JOGAR',
-                                                                            'VESTIÁRIO',
-                                                                            'PASSE DE CAMPO',
-                                                                            'MODOS DE JOGO',
-                                                                            'CARREIRA'
-                                                                          ][i],
-                                                                          maxLines:
-                                                                              2,
-                                                                          style: const TextStyle(
-                                                                              fontSize: 12,
-                                                                              height: 1.1,
-                                                                              fontWeight: FontWeight.bold)))
-                                                                ])))))),
-                                      const Spacer(),
-                                      GameButton(
-                                          label: 'CONFIGURAÇÕES',
-                                          compact: true,
-                                          icon: Icons.tune,
-                                          onTap: () => showGameSettings(
-                                              context, _profile)),
-                                    ])),
-                            if (_page == 0)
-                              Positioned(
-                                  right: 22,
-                                  top: 86,
-                                  bottom: 22,
-                                  width: 252,
-                                  child: _play()),
-                            if (_page == 1)
-                              Positioned(
-                                  right: 18,
-                                  top: 82,
-                                  bottom: 18,
-                                  width: 325,
-                                  child: _locker()),
-                            if (_page == 2) ...[
-                              Positioned(
-                                  left: 235,
-                                  top: 78,
-                                  right: 24,
-                                  child: Row(children: [
-                                    Expanded(
-                                        child: _glass(Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                          const FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Text('PASSE DE CAMPO',
-                                                  style: TextStyle(
-                                                      fontSize: 22,
-                                                      fontWeight:
-                                                          FontWeight.bold))),
-                                          Text(
-                                              'TEMPORADA ZERO • ${_profile.passLevel}/20 • 250 XP por nível',
-                                              maxLines: 2,
-                                              style: const TextStyle(
-                                                  fontSize: 11)),
-                                        ]))),
-                                    const SizedBox(width: 12),
-                                    SizedBox(
-                                        width: 218,
-                                        child: GameButton(
-                                            label: _profile.elite
-                                                ? 'ELITE ATIVO'
-                                                : 'PASSE ELITE • 500 CR',
-                                            primary: !_profile.elite,
-                                            onTap: _profile.elite
-                                                ? null
-                                                : () {
-                                                    setState(() => _notice = _profile
-                                                            .buyElite()
-                                                        ? 'Passe Elite desbloqueado'
-                                                        : 'Jogue para ganhar CR. São necessários 500 CR.');
-                                                    _save();
-                                                  })),
-                                  ])),
-                              Positioned(
-                                  left: 235,
-                                  right: 24,
-                                  bottom: 16,
-                                  height: 148,
-                                  child: _pass()),
-                              if (_rewardPreview != null)
-                                Positioned(
-                                    right: 24,
-                                    top: 147,
-                                    width: 230,
-                                    child: _rewardDetails()),
-                            ],
-                            if (_page == 3 || _page == 4)
-                              Positioned(
-                                  left: 235,
-                                  right: 24,
-                                  top: 85,
-                                  bottom: 20,
-                                  child:
-                                      _page == 3 ? _modesPanel() : _career()),
-                            if (_page < 2)
-                              Positioned(
-                                  left: 230,
-                                  bottom: 20,
-                                  width: 300,
-                                  child: IgnorePointer(
-                                      child: _glass(Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                        Text(_preview?.name ?? 'BATEDOR DO ECO',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 17)),
-                                        Text(
-                                            _preview == null
-                                                ? 'ARRASTE • GIRO 360° COM INÉRCIA'
-                                                : '${kindLabel(_preview!.kind)} • ${rarityLabel(_preview!.rarity)}',
-                                            style:
-                                                const TextStyle(fontSize: 11)),
-                                      ])))),
-                            if (_notice.isNotEmpty)
-                              Positioned(
-                                  left: 235,
-                                  right: 24,
-                                  top: 55,
-                                  child: Text(_notice,
-                                      textAlign: TextAlign.right,
-                                      style: const TextStyle(
-                                          color: GameColors.ink,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12))),
-                          ])))));
-        })));
-      });
-  Widget _glass(Widget child) => Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-          color: const Color(0xEBF3EFDF),
-          border: Border.all(color: const Color(0x66849F91)),
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 4))
-          ]),
-      child: child);
-  Widget _heading(String title, String subtitle) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(title,
-                maxLines: 1,
-                style: const TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: 23))),
-        Text(subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: GameColors.blue)),
-        const SizedBox(height: 8)
-      ]);
-  Widget _play() =>
-      _glass(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(
-            child: SingleChildScrollView(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-              _heading('SUA EXPEDIÇÃO', 'ILHA DO ECO • TEMPORADA ZERO'),
-              FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(_modes[_profile.mode.index],
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 20))),
-              const SizedBox(height: 10),
-              Text(
-                  _profile.mode == ArenaMode.solo
-                      ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
-                      : _profile.mode == ArenaMode.quick
-                          ? 'Círculo veloz • tempestade em 1:40.'
-                          : 'Sem tempestade ou dano dos alvos.\nMunição e materiais livres. Sem XP/CR.',
-                  style: const TextStyle(fontSize: 12, height: 1.4)),
-              const SizedBox(height: 8),
-              GameButton(
-                  label: 'MUDAR MODO', compact: true, onTap: () => _go(3)),
-            ]))),
-        const SizedBox(height: 8),
-        GameButton(
-            label: 'PRONTO!',
-            icon: Icons.bolt,
-            primary: true,
-            onTap: () => setState(() => _playing = true)),
-      ]));
-  Color _rarity(ItemRarity r) => const [
-        Color(0xFF75857B),
-        Color(0xFF428AA7),
-        Color(0xFF9367BC),
-        Color(0xFFD49B30)
-      ][r.index];
-  IconData _icon(CosmeticKind k) => const [
-        Icons.checkroom,
-        Icons.backpack,
-        Icons.handyman,
-        Icons.format_paint,
-        Icons.accessibility_new
-      ][k.index];
-  Widget _locker() =>
-      _glass(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _heading('VESTIÁRIO', 'PRÉVIA AO VIVO • EQUIPAMENTO PERSISTENTE'),
-        SizedBox(
-            height: 36,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (var i = 0; i < 5; i++)
-                Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: ChoiceChip(
-                        label: Text(kindLabel(CosmeticKind.values[i]),
-                            style: const TextStyle(fontSize: 11)),
-                        selected: _category == i,
-                        onSelected: (_) => setState(() {
-                              _category = i;
-                              _preview = null;
-                            })))
-            ])),
-        const SizedBox(height: 8),
-        Expanded(
-            child: ListView(children: [
-          for (final item
-              in cosmeticCatalog.where((i) => i.kind.index == _category))
-            Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: InkWell(
-                    onTap: () => setState(() => _preview = item),
-                    child: Container(
-                        padding: const EdgeInsets.all(9),
+        return PopScope(
+          canPop: !_nav.canGoBack,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _nav.canGoBack) _back();
+          },
+          child: Scaffold(
+            backgroundColor: const Color(0xFF09131C),
+            body: LayoutBuilder(builder: (context, outer) {
+              final fullW = outer.maxWidth;
+              final isLocker = _nav.current == AppPage.locker;
+              final isFullOpaquePage = _nav.current == AppPage.pass ||
+                  _nav.current == AppPage.modes ||
+                  _nav.current == AppPage.career;
+              final studioLeftWidth = (fullW * 0.40).clamp(180.0, 520.0);
+
+              return Stack(children: [
+                // Base studio floor when in Locker so 3D viewport has opaque backing.
+                if (isLocker)
+                  const Positioned.fill(
+                      child: ColoredBox(color: Color(0xFF0B1722))),
+
+                // Layer 0: Single persistent 3D LobbyCharacter.
+                // Runs ONLY in Lobby (100% edge-to-edge) and Locker (left 40% preview).
+                // Paused on Pass, Modes, and Career.
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: isLocker ? studioLeftWidth : fullW,
+                  child: LobbyCharacter(
+                    key: const ValueKey('lobby-3d'),
+                    appearance: _appearance,
+                    previewKind: _preview?.kind.index ?? -1,
+                    paused: !_nav.rendersLobby3D,
+                  ),
+                ),
+
+                // Subtle edge vignette only on Lobby so text stays readable over sky/sand.
+                if (_nav.current == AppPage.lobby)
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
-                            color: _preview == item
-                                ? const Color(0xFFE1E9DC)
-                                : const Color(0xFFF7F4E9),
-                            border: Border(
-                                left: BorderSide(
-                                    color: _rarity(item.rarity), width: 4))),
-                        child: Row(children: [
-                          Icon(_icon(item.kind), color: _rarity(item.rarity)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(item.name,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold)),
-                                Text(
-                                    '${rarityLabel(item.rarity)} • ${_profile.owns(item) ? 'Disponível' : 'No Passe de Campo'}',
-                                    style: const TextStyle(fontSize: 11))
-                              ])),
-                          Icon(
-                              _profile.owns(item)
-                                  ? Icons.check_circle_outline
-                                  : Icons.lock_outline,
-                              size: 18)
-                        ])))),
-        ])),
-        if (_preview != null)
-          GameButton(
-              label: _profile.owns(_preview!) ? 'EQUIPAR' : 'VER NO PASSE',
-              primary: true,
-              onTap: () {
-                if (_profile.equip(_preview!)) {
-                  _notice = 'Equipado no lobby e na partida';
-                  _save();
-                } else {
-                  _go(2);
-                }
-              }),
-      ]));
-  Widget _pass() => _glass(ListView.separated(
-      key: const ValueKey("pass-track"),
-      scrollDirection: Axis.horizontal,
-      itemCount: 20,
-      separatorBuilder: (_, __) => const SizedBox(width: 7),
-      itemBuilder: (context, i) {
-        final tier = i + 1;
-        return SizedBox(
-            width: 120,
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0x990A1720),
+                              Color(0x000A1720),
+                              Color(0xAA0A1720),
+                            ],
+                            stops: [0.0, 0.46, 1.0],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Layer 1: Dedicated 100% opaque full-screen page surface for subpages.
+                if (isLocker)
+                  Positioned(
+                    left: studioLeftWidth,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: const ColoredBox(
+                      key: ValueKey('opaque-page-locker'),
+                      color: Color(0xFF0E1B26),
+                    ),
+                  ),
+                if (isFullOpaquePage)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      key: ValueKey('opaque-page-${_nav.current.name}'),
+                      color: const Color(0xFF0E1B26),
+                    ),
+                  ),
+
+                // Layer 2: SafeArea applied ONLY to interactive controls, never to 3D/background.
+                Positioned.fill(
+                  child: SafeArea(
+                    child: LayoutBuilder(builder: (context, safe) {
+                      final compact =
+                          safe.maxHeight < 360 || safe.maxWidth < 680;
+                      return Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 10 : 16,
+                          vertical: compact ? 6 : 10,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildTopBar(compact),
+                            SizedBox(height: compact ? 6 : 10),
+                            if (_notice.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  _notice,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(
+                                    color: GameColors.yellow,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            Expanded(
+                              child: switch (_nav.current) {
+                                AppPage.lobby =>
+                                  _buildLobbyPage(safe, compact),
+                                AppPage.locker => _buildLockerPage(
+                                    safe, compact, studioLeftWidth),
+                                AppPage.pass => _buildPassPage(safe, compact),
+                                AppPage.modes => _buildModesPage(safe, compact),
+                                AppPage.career =>
+                                  _buildCareerPage(safe, compact),
+                                AppPage.inMatch => const SizedBox.shrink(),
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ]);
+            }),
+          ),
+        );
+      });
+
+  Widget _buildTopBar(bool compact) {
+    final onSubpage = _nav.current != AppPage.lobby;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(children: [
+          if (onSubpage) ...[
+            GameButton(
+              key: const ValueKey('nav-back'),
+              label: 'VOLTAR',
+              icon: Icons.arrow_back,
+              compact: true,
+              onTap: _back,
+            ),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
             child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('NÍVEL $tier',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: tier <= _profile.passLevel
-                              ? GameColors.ink
-                              : Colors.grey)),
-                  for (final elite in [false, true])
-                    Expanded(
-                        child: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Material(
-                                color: elite
-                                    ? const Color(0xFFECDDAD)
-                                    : const Color(0xFFE0E8DE),
-                                borderRadius: BorderRadius.circular(4),
-                                child: InkWell(
-                                    key: ValueKey(
-                                        'reward-${elite ? 'elite' : 'free'}-$tier'),
-                                    onTap: () => setState(() {
-                                          _rewardPreview =
-                                              FieldReward.at(tier, elite);
-                                          _preview = _rewardPreview!.item;
-                                        }),
-                                    child: Padding(
-                                        padding: const EdgeInsets.all(4),
-                                        child: Row(children: [
-                                          Icon(
-                                              elite
-                                                  ? Icons.workspace_premium
-                                                  : Icons.card_giftcard,
-                                              size: 16),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                              child: Text(
-                                                  '${elite ? 'ELITE' : 'GRÁTIS'}\n${FieldReward.at(tier, elite).label}',
-                                                  style: const TextStyle(
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.bold),
-                                                  maxLines: 2)),
-                                          if (_profile.claimed.contains(
-                                              FieldReward.at(tier, elite).id))
-                                            const Icon(Icons.check, size: 13)
-                                        ]))))))
-                ]));
-      }));
-  Widget _rewardDetails() {
-    final r = _rewardPreview!;
-    final claimed = _profile.claimed.contains(r.id);
-    return _glass(
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(r.label,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      Text(r.item == null
-          ? 'Créditos ganhos jogando'
-          : rarityLabel(r.item!.rarity)),
-      GameButton(
-          label: claimed
-              ? 'RESGATADO'
-              : r.tier > _profile.passLevel
-                  ? 'REQUER NÍVEL ${r.tier}'
-                  : r.elite && !_profile.elite
-                      ? 'REQUER ELITE'
-                      : 'RESGATAR',
-          compact: true,
-          onTap: claimed ||
-                  r.tier > _profile.passLevel ||
-                  r.elite && !_profile.elite
-              ? null
-              : () {
-                  _profile.claim(r);
-                  _save();
-                })
-    ]));
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'TIMBERFALL',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: compact ? 19 : 25,
+                    fontWeight: FontWeight.w800,
+                    fontStyle: FontStyle.italic,
+                    letterSpacing: 2.2,
+                    height: 1.0,
+                    color: Colors.white,
+                  ),
+                ),
+                if (!compact && !onSubpage)
+                  const Text(
+                    'ILHA DO ECO  •  TEMPORADA ZERO',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10,
+                      letterSpacing: 1.6,
+                      color: Color(0xCCDAE6DF),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 8 : 12,
+              vertical: compact ? 4 : 6,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xEB132533),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(color: const Color(0x5579D9E5)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.hexagon_outlined,
+                  size: 16, color: GameColors.yellow),
+              Text(
+                ' ${_profile.coins} CR  •  NÍV. ${_profile.level}',
+                style: TextStyle(
+                  fontSize: compact ? 12 : 14,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: compact ? 76 : 104,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${_profile.xp % 250} / 250 XP',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFFD8E4DF),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    LinearProgressIndicator(
+                      value: (_profile.xp % 250) / 250,
+                      color: GameColors.yellow,
+                      backgroundColor: const Color(0x44B9C7AD),
+                      minHeight: 7,
+                    ),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          GameButton(
+            label: 'CONFIGURAÇÕES',
+            compact: true,
+            icon: Icons.tune,
+            onTap: () => showGameSettings(context, _profile),
+          ),
+        ]),
+        SizedBox(height: compact ? 4 : 6),
+        SizedBox(
+          height: compact ? 34 : 38,
+          child: Row(children: [
+            for (var i = 0; i < _navPages.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: _TopTabButton(
+                  label: _navLabels[i],
+                  icon: _navIcons[i],
+                  selected: _nav.current == _navPages[i],
+                  onTap: () => _go(_navPages[i]),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ],
+    );
   }
 
-  Widget _modesPanel() =>
-      _glass(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _heading('ESCOLHA SEU CAMPO', 'MODOS • REGRAS DIFERENTES, MESMA ILHA'),
-        Expanded(
-            child:
-                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (var i = 0; i < 3; i++)
+  Widget _buildLobbyPage(BoxConstraints safe, bool compact) {
+    final cardWidth = math.min(316.0, safe.maxWidth * 0.44);
+    return Stack(children: [
+      Positioned(
+        left: 0,
+        bottom: 0,
+        width: math.min(280.0, safe.maxWidth * 0.46),
+        child: IgnorePointer(
+          child: _surfaceCard(
+            compact: compact,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'BATEDOR DO ECO',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: GameColors.ink,
+                  ),
+                ),
+                const Text(
+                  'ARRASTE • GIRO 360° COM INÉRCIA',
+                  style: TextStyle(fontSize: 11, color: GameColors.blue),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      Positioned(
+        right: 0,
+        top: 0,
+        bottom: 0,
+        width: cardWidth,
+        child: _surfaceCard(
+          compact: compact,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _heading('SUA EXPEDIÇÃO', 'ILHA DO ECO • TEMPORADA ZERO',
+                          compact: compact),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _modes[_profile.mode.index],
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                            color: GameColors.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _profile.mode == ArenaMode.solo
+                            ? 'Explore ruínas, abra baús e construa.\nA tempestade fecha em 3:40.'
+                            : _profile.mode == ArenaMode.quick
+                                ? 'Círculo veloz • tempestade em 1:40.'
+                                : 'Sem tempestade ou dano dos alvos.\nMunição e materiais livres. Sem XP/CR.',
+                        style: TextStyle(
+                          fontSize: compact ? 11 : 12,
+                          height: 1.35,
+                          color: GameColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      GameButton(
+                        label: 'MUDAR MODO',
+                        compact: true,
+                        onTap: () => _go(AppPage.modes),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              GameButton(
+                label: 'PRONTO!',
+                icon: Icons.bolt,
+                primary: true,
+                onTap: _startMatch,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildLockerPage(
+      BoxConstraints safe, bool compact, double studioLeftWidth) {
+    final leftPaneWidth =
+        (studioLeftWidth - 16).clamp(140.0, safe.maxWidth * 0.42);
+    final items =
+        cosmeticCatalog.where((i) => i.kind.index == _category).toList();
+    final activeItem = _preview;
+
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // Left ~40% lets touch gestures pass through to the 3D turntable below.
+      SizedBox(
+        width: leftPaneWidth,
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: IgnorePointer(
+            child: _surfaceCard(
+              compact: compact,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    activeItem?.name ?? 'BATEDOR DO ECO',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: GameColors.ink,
+                    ),
+                  ),
+                  Text(
+                    activeItem == null
+                        ? 'PRÉVIA 3D AO VIVO • GIRO 360°'
+                        : '${kindLabel(activeItem.kind)} • ${rarityLabel(activeItem.rarity)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: GameColors.blue),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 12),
+      // Right ~60% dedicated opaque Locker catalog.
+      Expanded(
+        child: _surfaceCard(
+          compact: compact,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _heading(
+                'ARSENAL & TRAJES',
+                'PRÉVIA 3D EM TEMPO REAL • EQUIPAMENTO PERSISTENTE',
+                compact: compact,
+              ),
+              // Full-label category pills — zero truncation ("Envelopamentos").
+              SizedBox(
+                height: compact ? 34 : 38,
+                child: Row(children: [
+                  for (var i = 0; i < CosmeticKind.values.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 5),
+                    Expanded(
+                      flex: const [2, 3, 3, 4, 2][i],
+                      child: Material(
+                        color: _category == i
+                            ? GameColors.yellow
+                            : const Color(0xFFE7E2D0),
+                        borderRadius: BorderRadius.circular(6),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => setState(() {
+                            _category = i;
+                            _preview = null;
+                          }),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  kindLabel(CosmeticKind.values[i]),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: GameColors.ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
+              SizedBox(height: compact ? 6 : 8),
+              Expanded(
+                child: GridView.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: safe.maxWidth >= 740 ? 2 : 1,
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 8,
+                    mainAxisExtent: compact ? 54 : 62,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, idx) {
+                    final item = items[idx];
+                    final equipped = _profile.isEquipped(item);
+                    final owned = _profile.owns(item);
+                    final selected = _preview == item;
+                    final statusLabel = equipped
+                        ? 'EQUIPADO'
+                        : owned
+                            ? 'DISPONÍVEL'
+                            : item.unlockSource == UnlockSource.credits
+                                ? '${item.creditPrice} CR'
+                                : 'BLOQUEADO • PASSE';
+                    return Material(
+                      color: selected
+                          ? const Color(0xFFDCE7D4)
+                          : const Color(0xFFF7F4E9),
+                      borderRadius: BorderRadius.circular(6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => setState(() => _preview = item),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              left: BorderSide(
+                                  color: _rarity(item.rarity), width: 4),
+                            ),
+                          ),
+                          child: Row(children: [
+                            Icon(_icon(item.kind),
+                                color: _rarity(item.rarity), size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: GameColors.ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${rarityLabel(item.rarity)} • $statusLabel',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: GameColors.blue,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              equipped
+                                  ? Icons.verified_rounded
+                                  : owned
+                                      ? Icons.check_circle_outline
+                                      : item.unlockSource ==
+                                              UnlockSource.credits
+                                          ? Icons.hexagon_outlined
+                                          : Icons.lock_outline,
+                              size: 18,
+                              color: equipped
+                                  ? GameColors.mint
+                                  : GameColors.ink,
+                            ),
+                          ]),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (activeItem != null) ...[
+                const SizedBox(height: 6),
+                _buildLockerAction(activeItem),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildLockerAction(CosmeticItem item) {
+    if (_profile.isEquipped(item)) {
+      return const GameButton(
+        label: 'EQUIPADO',
+        compact: true,
+        onTap: null,
+      );
+    }
+    if (_profile.owns(item)) {
+      return GameButton(
+        label: 'EQUIPAR',
+        primary: true,
+        compact: true,
+        onTap: () {
+          if (_profile.equip(item)) {
+            _notice = '${item.name} equipado no lobby e na partida';
+            _save();
+          }
+        },
+      );
+    }
+    if (item.unlockSource == UnlockSource.credits) {
+      return GameButton(
+        label: 'DESBLOQUEAR • ${item.creditPrice} CR',
+        primary: true,
+        compact: true,
+        onTap: () {
+          if (_profile.buyCosmetic(item)) {
+            _profile.equip(item);
+            _notice = '${item.name} desbloqueado e equipado!';
+            _save();
+          } else {
+            setState(() => _notice =
+                'Créditos insuficientes (${_profile.coins}/${item.creditPrice} CR).');
+          }
+        },
+      );
+    }
+    return GameButton(
+      label: 'VER NO PASSE',
+      primary: true,
+      compact: true,
+      onTap: () => _go(AppPage.pass),
+    );
+  }
+
+  Widget _buildPassPage(BoxConstraints safe, bool compact) {
+    final activeReward =
+        _rewardPreview ?? FieldReward.at(_profile.passLevel, false);
+    final claimed = _profile.claimed.contains(activeReward.id);
+
+    return _surfaceCard(
+      compact: compact,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
             Expanded(
-                child: Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: Material(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'TEMPORADA ZERO • NÍVEL ${_profile.passLevel}/20',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: compact ? 16 : 20,
+                        fontWeight: FontWeight.w800,
+                        color: GameColors.ink,
+                      ),
+                    ),
+                  ),
+                  const Text(
+                    'TRILHA GRÁTIS & ELITE • 250 XP POR NÍVEL',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: GameColors.blue),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: math.min(228.0, safe.maxWidth * 0.36),
+              child: GameButton(
+                label: _profile.elite ? 'ELITE ATIVO' : 'PASSE ELITE • 500 CR',
+                primary: !_profile.elite,
+                compact: compact,
+                onTap: _profile.elite
+                    ? null
+                    : () {
+                        setState(() => _notice = _profile.buyElite()
+                            ? 'Passe Elite desbloqueado!'
+                            : 'Jogue para ganhar CR. São necessários 500 CR.');
+                        _save();
+                      },
+              ),
+            ),
+          ]),
+          SizedBox(height: compact ? 6 : 10),
+          Expanded(
+            child: ListView.separated(
+              key: const ValueKey('pass-track'),
+              scrollDirection: Axis.horizontal,
+              itemCount: 20,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                final tier = i + 1;
+                final isCurrent = tier == _profile.passLevel;
+                final unlocked = tier <= _profile.passLevel;
+                return Container(
+                  width: 132,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? const Color(0xFFE7DFC3)
+                        : const Color(0xFFF6F2E4),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: isCurrent
+                          ? GameColors.yellow
+                          : const Color(0x4451654D),
+                      width: isCurrent ? 2 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'NÍVEL $tier',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: unlocked ? GameColors.ink : Colors.grey,
+                            ),
+                          ),
+                          if (isCurrent)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: GameColors.yellow,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: const Text(
+                                'ATUAL',
+                                style: TextStyle(
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w800,
+                                  color: GameColors.ink,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      for (final elite in [false, true])
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Material(
+                              color: elite
+                                  ? const Color(0xFFECDDAD)
+                                  : const Color(0xFFE0E8DE),
+                              borderRadius: BorderRadius.circular(5),
+                              child: InkWell(
+                                key: ValueKey(
+                                    'reward-${elite ? 'elite' : 'free'}-$tier'),
+                                borderRadius: BorderRadius.circular(5),
+                                onTap: () => setState(() {
+                                  _rewardPreview = FieldReward.at(tier, elite);
+                                  _preview = _rewardPreview!.item;
+                                }),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 4),
+                                  child: Row(children: [
+                                    Icon(
+                                      elite
+                                          ? Icons.workspace_premium
+                                          : Icons.card_giftcard,
+                                      size: 16,
+                                      color: GameColors.ink,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        '${elite ? 'ELITE' : 'GRÁTIS'}\n${FieldReward.at(tier, elite).label}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          height: 1.15,
+                                          fontWeight: FontWeight.w700,
+                                          color: GameColors.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    if (_profile.claimed
+                                        .contains(FieldReward.at(tier, elite).id))
+                                      const Icon(Icons.check_circle,
+                                          size: 14, color: GameColors.mint),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          SizedBox(height: compact ? 6 : 8),
+          Container(
+            padding: EdgeInsets.symmetric(
+                horizontal: 12, vertical: compact ? 6 : 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE7E2D0),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'NÍVEL ${activeReward.tier} (${activeReward.elite ? "ELITE" : "GRÁTIS"}) • ${activeReward.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: GameColors.ink,
+                      ),
+                    ),
+                    Text(
+                      activeReward.item == null
+                          ? 'Créditos de temporada para desbloquear itens e o Passe Elite.'
+                          : '${kindLabel(activeReward.item!.kind)} • ${rarityLabel(activeReward.item!.rarity)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(fontSize: 11, color: GameColors.blue),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 184,
+                child: GameButton(
+                  label: claimed
+                      ? 'RESGATADO'
+                      : activeReward.tier > _profile.passLevel
+                          ? 'REQUER NÍVEL ${activeReward.tier}'
+                          : activeReward.elite && !_profile.elite
+                              ? 'REQUER ELITE'
+                              : 'RESGATAR',
+                  compact: true,
+                  primary: !claimed &&
+                      activeReward.tier <= _profile.passLevel &&
+                      (!activeReward.elite || _profile.elite),
+                  onTap: claimed ||
+                          activeReward.tier > _profile.passLevel ||
+                          (activeReward.elite && !_profile.elite)
+                      ? null
+                      : () {
+                          _profile.claim(activeReward);
+                          _notice = '${activeReward.label} resgatado!';
+                          _save();
+                        },
+                ),
+              ),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModesPage(BoxConstraints safe, bool compact) => _surfaceCard(
+        compact: compact,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading(
+              'ESCOLHA SEU CAMPO',
+              'TRÊS REGRAS DE EXPEDIÇÃO NA MESMA ILHA',
+              compact: compact,
+            ),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: Material(
                         color: _profile.mode.index == i
                             ? const Color(0xFFD5E2CD)
                             : const Color(0xFFF9F4E5),
                         borderRadius: BorderRadius.circular(8),
                         child: InkWell(
-                            key: ValueKey('mode-$i'),
-                            onTap: () {
-                              _profile.mode = ArenaMode.values[i];
-                              _save();
-                              _go(0);
-                            },
-                            child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: SingleChildScrollView(
+                          key: ValueKey('mode-$i'),
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            _profile.mode = ArenaMode.values[i];
+                            _save();
+                            _go(AppPage.lobby);
+                          },
+                          child: Padding(
+                            padding: EdgeInsets.all(compact ? 10 : 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: SingleChildScrollView(
                                     child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                      Icon(
-                                          const [
-                                            Icons.terrain,
-                                            Icons.cyclone,
-                                            Icons.construction
-                                          ][i],
-                                          size: 46,
-                                          color: GameColors.mint),
-                                      const SizedBox(height: 12),
-                                      Text(_modes[i],
-                                          style: const TextStyle(
-                                              fontSize: 19,
-                                              fontWeight: FontWeight.bold)),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                          const [
-                                            '7 rivais em queda livre. Explore, equipe-se e sobreviva até o fim.',
-                                            'Zona menor, fechamento acelerado. Combate sem esperar.',
-                                            'Alvos sem ataque. Recursos e munição livres para praticar. Sem recompensas.'
-                                          ][i],
-                                          style: const TextStyle(fontSize: 12)),
-                                      const SizedBox(height: 12),
-                                      const Text('SELECIONAR →',
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Icon(
+                                              const [
+                                                Icons.terrain,
+                                                Icons.cyclone,
+                                                Icons.construction,
+                                              ][i],
+                                              size: compact ? 28 : 38,
+                                              color: GameColors.mint,
+                                            ),
+                                            if (_profile.mode.index == i)
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: GameColors.yellow,
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                ),
+                                                child: const Text(
+                                                  'ATIVO',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: GameColors.ink,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        SizedBox(height: compact ? 6 : 10),
+                                        Text(
+                                          _modes[i],
                                           style: TextStyle(
-                                              fontWeight: FontWeight.bold))
-                                    ])))))))
-        ])),
-      ]));
-  Widget _career() =>
-      _glass(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _heading('CARREIRA', 'REGISTRO LOCAL • ÚLTIMAS 30 PARTIDAS'),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-          for (final stat in [
-            '${_profile.matches}\nPARTIDAS',
-            '${_profile.wins}\nVITÓRIAS',
-            '${_profile.totalKills}\nABATES',
-            '${_profile.accuracy.toStringAsFixed(1)}%\nPRECISÃO'
-          ])
-            Text(stat,
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))
-        ]),
-        const Divider(),
-        Expanded(
+                                            fontSize: compact ? 14 : 17,
+                                            fontWeight: FontWeight.w800,
+                                            color: GameColors.ink,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          const [
+                                            '7 rivais em queda livre. Explore POIs, abra baús e sobreviva até o último círculo.',
+                                            'Zona inicial compacta e fechamento em 1:40 para confrontos imediatos.',
+                                            'Bots passivos, munição e materiais ilimitados para treinar mira e construção.',
+                                          ][i],
+                                          style: TextStyle(
+                                            fontSize: compact ? 11 : 12,
+                                            height: 1.3,
+                                            color: GameColors.ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  height: compact ? 30 : 34,
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8),
+                                  decoration: BoxDecoration(
+                                    color: _profile.mode.index == i
+                                        ? GameColors.yellow
+                                        : const Color(0xFFE7E2D0),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'SELECIONAR',
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                        letterSpacing: 0.8,
+                                        color: GameColors.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildCareerPage(BoxConstraints safe, bool compact) {
+    final kpis = [
+      ('${_profile.matches}', 'PARTIDAS'),
+      ('${_profile.wins}', 'VITÓRIAS'),
+      ('${_profile.totalKills}', 'ABATES'),
+      ('${_profile.accuracy.toStringAsFixed(1)}%', 'PRECISÃO'),
+      ('NÍV. ${_profile.level}', '${_profile.xp} XP TOTAL'),
+    ];
+    return _surfaceCard(
+      compact: compact,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _heading(
+            'REGISTRO DE CARREIRA',
+            'HISTÓRICO LOCAL VERIFICADO • ÚLTIMAS 30 EXPEDIÇÕES OFICIAIS',
+            compact: compact,
+          ),
+          Row(children: [
+            for (var i = 0; i < kpis.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                      vertical: compact ? 5 : 8, horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE7E2D0),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Column(children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        kpis[i].$1,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: compact ? 15 : 18,
+                          fontWeight: FontWeight.w800,
+                          color: GameColors.ink,
+                        ),
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        kpis[i].$2,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: GameColors.blue,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ],
+          ]),
+          SizedBox(height: compact ? 6 : 10),
+          Expanded(
             child: _profile.history.isEmpty
-                ? const Center(
-                    child: Text('Sua próxima expedição começa esta história.'))
-                : ListView(children: [
-                    for (final match in _profile.history)
-                      Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(children: [
-                            Icon(
-                                match['victory'] == true
-                                    ? Icons.emoji_events
-                                    : Icons.flag_outlined,
-                                color: GameColors.clay),
-                            const SizedBox(width: 10),
-                            Expanded(
-                                child: Text(
-                                    '${match['date'].toString().split('T').first}  •  ${match['victory'] == true ? 'VITÓRIA' : 'EXPEDIÇÃO'}')),
-                            Text(
-                                '${match['kills']} ABATES  /  ${match['hits']}/${match['shots']} ACERTOS')
-                          ]))
-                  ])),
-        const Text(
-            'Precisão: projéteis que acertaram ÷ projéteis disparados. Corpo a corpo e treino não contam.',
-            style: TextStyle(fontSize: 11)),
-      ]));
+                ? Center(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.explore_outlined,
+                              size: compact ? 26 : 36, color: GameColors.blue),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Sua próxima expedição começa esta história.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: GameColors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Conclua partidas Solo ou Arena Rápida para registrar abates, vitórias, precisão e acumular XP/CR.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: GameColors.blue,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              GameButton(
+                                label: 'TREINAR MIRA',
+                                compact: true,
+                                onTap: () {
+                                  _profile.mode = ArenaMode.training;
+                                  _save();
+                                  _go(AppPage.lobby);
+                                },
+                              ),
+                              GameButton(
+                                label: 'INICIAR SOLO',
+                                compact: true,
+                                primary: true,
+                                onTap: () {
+                                  _profile.mode = ArenaMode.solo;
+                                  _save();
+                                  _startMatch();
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: _profile.history.length,
+                    separatorBuilder: (_, __) => const Divider(height: 8),
+                    itemBuilder: (context, idx) {
+                      final match = _profile.history[idx];
+                      final won = match['victory'] == true;
+                      return Row(children: [
+                        Icon(
+                          won ? Icons.emoji_events : Icons.flag_outlined,
+                          color: won ? GameColors.yellow : GameColors.clay,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${match['date'].toString().split('T').first}  •  ${won ? 'VITÓRIA ROYALE' : 'EXPEDIÇÃO'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: GameColors.ink,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${match['kills']} ABATES  •  ${match['hits']}/${match['shots']} ACERTOS',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: GameColors.blue,
+                          ),
+                        ),
+                      ]);
+                    },
+                  ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Precisão: projéteis acertados ÷ disparados. Partidas de treino não alteram estatísticas nem XP.',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: GameColors.blue),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _surfaceCard({required Widget child, bool compact = false}) =>
+      Container(
+        padding: EdgeInsets.all(compact ? 8 : 12),
+        decoration: BoxDecoration(
+          color: const Color(0xF6F3EFDF),
+          border: Border.all(color: const Color(0x66849F91)),
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x26000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: child,
+      );
+
+  Widget _heading(String title, String subtitle, {bool compact = false}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title,
+              maxLines: 1,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: compact ? 16 : 20,
+                color: GameColors.ink,
+              ),
+            ),
+          ),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: GameColors.blue),
+          ),
+          SizedBox(height: compact ? 4 : 8),
+        ],
+      );
+
+  Color _rarity(ItemRarity r) => const [
+        Color(0xFF75857B),
+        Color(0xFF428AA7),
+        Color(0xFF9367BC),
+        Color(0xFFD49B30),
+      ][r.index];
+
+  IconData _icon(CosmeticKind k) => const [
+        Icons.checkroom,
+        Icons.backpack,
+        Icons.handyman,
+        Icons.format_paint,
+        Icons.accessibility_new,
+      ][k.index];
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _nav.removeListener(_onNavChanged);
+    _nav.dispose();
     _profile.dispose();
     unawaited(_audio.dispose());
     super.dispose();
   }
+}
+
+class _TopTabButton extends StatelessWidget {
+  const _TopTabButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: Material(
+          color: selected ? GameColors.yellow : const Color(0xE8162A38),
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 15,
+                    color: selected ? GameColors.ink : const Color(0xFFCEE0DA),
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: selected ? GameColors.ink : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }

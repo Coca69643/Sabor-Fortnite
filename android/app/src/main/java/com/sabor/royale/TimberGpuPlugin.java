@@ -2,25 +2,36 @@ package com.sabor.royale;
 
 import android.content.Context;
 import android.graphics.SurfaceTexture;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.view.TextureRegistry;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
 /** EGL/OpenGL ES scene bridge. Every EGL/GL operation is confined to its thread.
- * No ABI-specific libraries, no downloaded native renderer, no platform view.
+ * Thermal headroom (ADPF) is polled on the main UI thread at <= 1 call / 10.5s.
  */
 public final class TimberGpuPlugin {
 
   private final Context context;
   private final FlutterEngine engine;
   private final MethodChannel channel;
-  private final Handler main = new Handler(android.os.Looper.getMainLooper());
+  private final Handler main = new Handler(Looper.getMainLooper());
   private final Map<Long, Session> sessions = new HashMap<>();
   private volatile boolean activityPaused;
+
+  // ADPF thermal telemetry state (confined to main thread, >= 10.5s interval).
+  private long lastThermalPollMs = -20000L;
+  private float cachedThermalHeadroom = -1f;
+  private int cachedThermalStatus = -1;
+  private int thermalPollCount = 0;
 
   public TimberGpuPlugin(Context context, FlutterEngine engine) {
     this.context = context;
@@ -41,7 +52,19 @@ public final class TimberGpuPlugin {
           "TIMBER-SCREENSHOT " + call.arguments
         );
         result.success(null);
-      } else if (call.method.equals("create")) {
+        return;
+      }
+      if (call.method.equals("thermal")) {
+        pollThermalOnMainThread();
+        Map<String, Object> t = new HashMap<>();
+        t.put("headroom", (double) cachedThermalHeadroom);
+        t.put("status", cachedThermalStatus);
+        t.put("polls", thermalPollCount);
+        t.put("sdkInt", Build.VERSION.SDK_INT);
+        result.success(t);
+        return;
+      }
+      if (call.method.equals("create")) {
         if (sessions.size() >= 2) {
           result.error("GPU_LIMIT", "Limite de cenas nativas excedido", null);
           return;
@@ -49,18 +72,20 @@ public final class TimberGpuPlugin {
         TextureRegistry.SurfaceTextureEntry entry = engine
           .getRenderer()
           .createSurfaceTexture();
+        boolean initPaused = Boolean.TRUE.equals(call.argument("paused"));
         Session s = new Session(
           entry,
           Boolean.TRUE.equals(call.argument("lobby")),
           Boolean.TRUE.equals(call.argument("benchmark"))
         );
+        s.dartPaused = initPaused;
         sessions.put(entry.id(), s);
         int width = number(call.argument("width"), 1280),
           height = number(call.argument("height"), 720);
         s.handler.post(() -> {
           try {
             s.renderer.initialize(width, height);
-            s.paused = activityPaused;
+            s.paused = s.dartPaused || activityPaused;
             if (!s.paused) s.handler.post(s.draw);
             main.post(() -> result.success(entry.id()));
           } catch (Exception ex) {
@@ -75,14 +100,19 @@ public final class TimberGpuPlugin {
         return;
       }
       if (call.method.equals("stats")) {
-        java.util.ArrayList<Map<String, Object>> list =
-          new java.util.ArrayList<>();
+        pollThermalOnMainThread();
+        ArrayList<Map<String, Object>> list = new ArrayList<>();
         for (Session session : sessions.values()) {
           Map<String, Object> status = session.renderer.stats();
           status.put("id", session.entry.id());
           status.put("error", session.error);
           status.put("paused", session.paused);
+          status.put("dartPaused", session.dartPaused);
           status.put("activityPaused", activityPaused);
+          status.put("thermalHeadroom", (double) cachedThermalHeadroom);
+          status.put("thermalStatus", cachedThermalStatus);
+          status.put("thermalPolls", thermalPollCount);
+          status.put("sdkInt", Build.VERSION.SDK_INT);
           list.add(status);
         }
         result.success(list);
@@ -105,6 +135,7 @@ public final class TimberGpuPlugin {
       }
       if (call.method.equals("pause")) {
         boolean paused = Boolean.TRUE.equals(call.argument("paused"));
+        s.dartPaused = paused;
         android.util.Log.i(
           "TIMBERFALL-GPU",
           "Dart paused=" + paused + " activityPaused=" + activityPaused
@@ -141,6 +172,31 @@ public final class TimberGpuPlugin {
     });
   }
 
+  private void pollThermalOnMainThread() {
+    if (Looper.myLooper() != Looper.getMainLooper()) return;
+    long now = SystemClock.elapsedRealtime();
+    // Respect Android ADPF rate limit: never call more than once per 10 seconds.
+    if (now - lastThermalPollMs < 10500L) return;
+    lastThermalPollMs = now;
+    thermalPollCount++;
+    try {
+      PowerManager pm = (PowerManager) context.getSystemService(
+        Context.POWER_SERVICE
+      );
+      if (pm == null) return;
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        cachedThermalStatus = pm.getCurrentThermalStatus();
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        float hr = pm.getThermalHeadroom(10);
+        cachedThermalHeadroom =
+          (Float.isNaN(hr) || Float.isInfinite(hr) || hr <= 0f) ? -1f : hr;
+      }
+    } catch (Throwable ignored) {
+      // Emulator / vendor ROMs without thermal HAL fallback cleanly to frame-time.
+    }
+  }
+
   private static int number(Object o, int fallback) {
     return o instanceof Number ? ((Number) o).intValue() : fallback;
   }
@@ -148,7 +204,7 @@ public final class TimberGpuPlugin {
   public void pause(boolean pause) {
     android.util.Log.i("TIMBERFALL-GPU", "Activity paused=" + pause);
     activityPaused = pause;
-    for (Session s : sessions.values()) s.setPaused(pause);
+    for (Session s : sessions.values()) s.setPaused(s.dartPaused || pause);
   }
 
   public void dispose() {
@@ -163,7 +219,7 @@ public final class TimberGpuPlugin {
     final HandlerThread thread = new HandlerThread("Timberfall-GLES");
     final Handler handler;
     final TimberRenderer renderer;
-    volatile boolean disposed, paused;
+    volatile boolean disposed, paused, dartPaused;
     volatile String error;
     final Runnable draw = new Runnable() {
       @Override
@@ -199,6 +255,7 @@ public final class TimberGpuPlugin {
     void setPaused(boolean value) {
       handler.post(() -> {
         paused = value;
+        if (value) renderer.notifyPaused();
         handler.removeCallbacks(draw);
         if (!value && !disposed && error == null) handler.post(draw);
       });

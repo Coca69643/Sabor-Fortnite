@@ -15,14 +15,12 @@ import java.nio.*;
 import java.util.*;
 import org.json.*;
 
-/** GPU vertex transforms, homogeneous near clipping, depth-tested opaque matte
- * scene. The GLBs are immutable VBO/IBOs uploaded once per context, not per frame.
- * Shader + bounded transform/state arrays are deliberately simple for GLES2.
+/** GPU vertex transforms, multi-texture 512x512 detail splatting, contact shadows,
+ * near-camera Bayer dithering, enemy rim lighting, 14-state character pose
+ * evaluation, dynamic renderScale, and rolling 300-frame p50/p95/p99 telemetry.
  */
 final class TimberRenderer {
 
-  // EGL_DEFAULT_DISPLAY is shared by lobby/game threads. Never terminate a
-  // display while another scene is creating/using a context on it.
   private static int displayUsers;
 
   private static synchronized EGLDisplay acquireDisplay() {
@@ -58,16 +56,37 @@ final class TimberRenderer {
     { .48f, .55f, .55f },
     { .60f, .42f, .31f },
   };
+  private static final float[] POI_COORDS = {
+    -27f, 12f, -30f, -29f, 0f, 22f, 32f, -24f, 0f, -55f, 85f, 35f, 65f, 100f, -85f, -65f,
+  };
   private Surface surface;
   private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
   private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
   private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
-  private int program, uMvp, uModel, uColor, uTex, uUseTex, uEye, uFog, uStyle, uAlpha, uTime;
+  private int program,
+    uMvp,
+    uModel,
+    uColor,
+    uTex,
+    uDetailGrass,
+    uDetailDirt,
+    uDetailStone,
+    uUseTex,
+    uEye,
+    uFog,
+    uStyle,
+    uAlpha,
+    uTime,
+    uGroundY,
+    uDither,
+    uEnemyRim;
+  private int texGrass, texDirt, texStone;
   private int width,
     height,
     quality = 1,
     requestsW,
     requestsH;
+  private float renderScale = 0.85f;
   private final float[] state = new float[16384];
   private boolean hasState;
   private Model island, character, props, weapons, bench;
@@ -75,8 +94,7 @@ final class TimberRenderer {
     view = new float[16],
     vp = new float[16];
   private final float[] model = new float[16],
-    mvp = new float[16],
-    temp = new float[16];
+    mvp = new float[16];
   private final float[] root = new float[16],
     local = new float[16];
   private final float[][] nodeWorld = new float[128][16];
@@ -85,9 +103,13 @@ final class TimberRenderer {
   private final float[] terrainCenters = new float[64 * 3];
   private final int[][] terrainMeshes = new int[64][3];
   private final int[][] terrainSeams = new int[64][3];
-  private float drawAlpha = 1;
+  private float drawAlpha = 1,
+    drawGroundY = 0,
+    drawDither = 0,
+    drawEnemyRim = 0,
+    styleOverride = -1;
   private static final int LootChest = 6;
-  private int[] subtree; // Shared character parent indices.
+  private int[] subtree;
   private int weaponSocket = -1;
   private final String[] weaponNames = {
     "Extractor",
@@ -98,11 +120,25 @@ final class TimberRenderer {
   };
   private int contextVersion = 2;
   private volatile long frames;
-  private long lastLog, totalDrawNs, lastResize;
-  private volatile int drawCalls, triangles, nonSkySamples, cornerAlpha;
+  private long lastLog, totalDrawNs, lastResize, lastFrameStartNs;
+  private volatile int drawCalls,
+    triangles,
+    nonSkySamples,
+    cornerAlpha,
+    drawnPoiStructures,
+    rigAnimations;
   private final ByteBuffer pixel = ByteBuffer.allocateDirect(4);
   private volatile long pixelChecksum;
   private float eyeX, eyeY, eyeZ, time;
+
+  // Rolling 300-frame wall-clock interval & GPU-submit ring buffers for p50/p95/p99.
+  private static final int TELEMETRY_WINDOW = 300;
+  private final float[] frameIntervalRing = new float[TELEMETRY_WINDOW];
+  private final float[] submitRing = new float[TELEMETRY_WINDOW];
+  private final float[] sortScratch = new float[TELEMETRY_WINDOW];
+  private int ringCount = 0, ringCursor = 0;
+  private volatile float avgFrameMs, p50FrameMs, p95FrameMs, p99FrameMs;
+  private volatile float avgSubmitMs, p95SubmitMs, p99SubmitMs;
 
   TimberRenderer(
     Context context,
@@ -121,13 +157,17 @@ final class TimberRenderer {
         0;
   }
 
+  void notifyPaused() {
+    lastFrameStartNs = 0;
+  }
+
   void initialize(int w, int h) throws Exception {
     display = acquireDisplay();
     EGLConfig[] configs = new EGLConfig[1];
     int[] count = new int[1];
     int[] attrs = {
       EGL14.EGL_RENDERABLE_TYPE,
-      EGL14.EGL_OPENGL_ES2_BIT,
+      0x0040 | EGL14.EGL_OPENGL_ES2_BIT,
       EGL14.EGL_SURFACE_TYPE,
       EGL14.EGL_WINDOW_BIT,
       EGL14.EGL_RED_SIZE,
@@ -142,8 +182,6 @@ final class TimberRenderer {
       24,
       EGL14.EGL_NONE,
     };
-    // Request an ES3 + ES2 capable config, then explicitly retain ES2 on old drivers.
-    attrs[1] = 0x0040 | EGL14.EGL_OPENGL_ES2_BIT;
     EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0);
     if (count[0] > 0) contextVersion = 3;
     else {
@@ -200,19 +238,31 @@ final class TimberRenderer {
     uAlpha = glGetUniformLocation(program, "uAlpha");
     uTime = glGetUniformLocation(program, "uTime");
     uTex = glGetUniformLocation(program, "uTex");
+    uDetailGrass = glGetUniformLocation(program, "uDetailGrass");
+    uDetailDirt = glGetUniformLocation(program, "uDetailDirt");
+    uDetailStone = glGetUniformLocation(program, "uDetailStone");
     uUseTex = glGetUniformLocation(program, "uUseTex");
     uEye = glGetUniformLocation(program, "uEye");
     uFog = glGetUniformLocation(program, "uFog");
+    uGroundY = glGetUniformLocation(program, "uGroundY");
+    uDither = glGetUniformLocation(program, "uDither");
+    uEnemyRim = glGetUniformLocation(program, "uEnemyRim");
+
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
-    if (lobby && !benchmark) glClearColor(.34f, .70f, .94f, 1);
-    else glClearColor(.34f, .70f, .94f, 1);
+    glClearColor(.34f, .70f, .94f, 1);
+
+    texGrass = loadDetailTexture("grass.png");
+    texDirt = loadDetailTexture("dirt.png");
+    texStone = loadDetailTexture("stone.png");
+
     if (benchmark) bench = load("benchmark_5000.glb");
     else {
       character = load("character_rig.glb");
+      rigAnimations = character.animationCount;
       weapons = load("weapons_and_builds.glb");
       subtree = new int[character.nodes.length];
       Arrays.fill(subtree, -1);
@@ -249,10 +299,38 @@ final class TimberRenderer {
         glGetString(GL_RENDERER) +
         " version=" +
         glGetString(GL_VERSION) +
+        " rigAnims=" +
+        rigAnimations +
         " benchmark=" +
         benchmark
     );
     check(glGetError() == GL_NO_ERROR, "GL asset upload error");
+  }
+
+  private int loadDetailTexture(String filename) throws Exception {
+    String key = FlutterInjector.instance()
+      .flutterLoader()
+      .getLookupKeyForAsset("assets/textures/" + filename);
+    Bitmap bitmap;
+    try (InputStream in = context.getAssets().open(key)) {
+      bitmap = BitmapFactory.decodeStream(in);
+    }
+    check(bitmap != null, "Detail texture decode " + filename);
+    glGenTextures(1, ids, 0);
+    int id = ids[0];
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(
+      GL_TEXTURE_2D,
+      GL_TEXTURE_MIN_FILTER,
+      GL_LINEAR_MIPMAP_LINEAR
+    );
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    bitmap.recycle();
+    return id;
   }
 
   private static void check(boolean ok, String message) {
@@ -263,18 +341,22 @@ final class TimberRenderer {
     requestsW = Math.max(1, w);
     requestsH = Math.max(1, h);
     long now = System.nanoTime();
-    if (!force && now - lastResize < 1000000000L) return;
+    if (!force && now - lastResize < 600000000L) return;
+    float presetScale = quality == 0 ? 1.0f : quality == 1 ? 0.80f : 0.60f;
+    float effectiveScale =
+      state[21] >= 0.45f && state[21] <= 1.05f ? state[21] : presetScale;
+    renderScale = effectiveScale;
     float aspect = requestsW / (float) requestsH;
-    int maxWidth = quality == 0 ? 1600 : quality == 1 ? 1280 : 960;
-    int maxHeight = quality == 0 ? 900 : quality == 1 ? 720 : 540;
-    int nw = Math.min(maxWidth, Math.max(16, requestsW)),
-      nh = Math.round(nw / aspect);
-    if (nh > maxHeight) {
-      nh = maxHeight;
+    int maxCapW = quality == 0 ? 2400 : quality == 1 ? 1680 : 1120;
+    int maxCapH = quality == 0 ? 1350 : quality == 1 ? 945 : 630;
+    int nw = Math.min(maxCapW, Math.max(32, Math.round(requestsW * effectiveScale)));
+    int nh = Math.round(nw / aspect);
+    if (nh > maxCapH) {
+      nh = maxCapH;
       nw = Math.round(nh * aspect);
     }
-    nw = Math.max(16, nw);
-    nh = Math.max(16, nh);
+    nw = Math.max(32, nw);
+    nh = Math.max(32, nh);
     if (nw != width || nh != height) {
       width = nw;
       height = nh;
@@ -311,8 +393,12 @@ final class TimberRenderer {
         tc <= 96,
       "Scene capacity exceeded"
     );
-    quality = Math.max(0, Math.min(2, (int) state[2]));
-    resize(w, h, false);
+    int nextQuality = Math.max(0, Math.min(2, (int) state[2]));
+    boolean scaleChanged =
+      state[21] >= 0.45f && Math.abs(state[21] - renderScale) > 0.03f;
+    boolean qualityChanged = nextQuality != quality;
+    quality = nextQuality;
+    resize(w, h, qualityChanged || scaleChanged);
     hasState = true;
   }
 
@@ -320,16 +406,68 @@ final class TimberRenderer {
     return quality == 2 ? 33 : 16;
   }
 
+  private void recordTelemetry(long startNs, long endNs) {
+    float submitMs = (endNs - startNs) / 1e6f;
+    float intervalMs =
+      lastFrameStartNs > 0
+        ? Math.min(250f, (startNs - lastFrameStartNs) / 1e6f)
+        : submitMs;
+    lastFrameStartNs = startNs;
+    frameIntervalRing[ringCursor] = intervalMs;
+    submitRing[ringCursor] = submitMs;
+    ringCursor = (ringCursor + 1) % TELEMETRY_WINDOW;
+    if (ringCount < TELEMETRY_WINDOW) ringCount++;
+    if (frames <= 4 || frames % 30 == 0) {
+      int n = ringCount;
+      float sumF = 0, sumS = 0;
+      for (int i = 0; i < n; i++) {
+        sortScratch[i] = frameIntervalRing[i];
+        sumF += frameIntervalRing[i];
+        sumS += submitRing[i];
+      }
+      Arrays.sort(sortScratch, 0, n);
+      avgFrameMs = sumF / n;
+      p50FrameMs = sortScratch[Math.min(n - 1, (n * 50) / 100)];
+      p95FrameMs = sortScratch[Math.min(n - 1, (n * 95) / 100)];
+      p99FrameMs = sortScratch[Math.min(n - 1, (n * 99) / 100)];
+      for (int i = 0; i < n; i++) sortScratch[i] = submitRing[i];
+      Arrays.sort(sortScratch, 0, n);
+      avgSubmitMs = sumS / n;
+      p95SubmitMs = sortScratch[Math.min(n - 1, (n * 95) / 100)];
+      p99SubmitMs = sortScratch[Math.min(n - 1, (n * 99) / 100)];
+    }
+  }
+
   void draw() {
     if (!hasState) return;
-    if (state[15] > 0) return; // Retain last texture while paused.
+    if (state[15] > 0) {
+      lastFrameStartNs = 0;
+      return;
+    }
     long start = System.nanoTime();
     time = state[1];
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glUseProgram(program);
+
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, texGrass);
+    glUniform1i(uDetailGrass, 1);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, texDirt);
+    glUniform1i(uDetailDirt, 2);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, texStone);
+    glUniform1i(uDetailStone, 3);
+    glActiveTexture(GL_TEXTURE0);
     glUniform1i(uTex, 0);
+
     glUniform1f(uTime, time);
+    drawGroundY = 0;
+    drawDither = 0;
+    drawEnemyRim = 0;
+    styleOverride = -1;
+
     eyeX = state[3];
     eyeY = state[4];
     eyeZ = state[5];
@@ -346,8 +484,7 @@ final class TimberRenderer {
     float fov = (float) Math.toDegrees(
       2 * Math.atan(.5 / Math.max(.3f, state[8]))
     );
-    // Identical horizontal handedness to Dart camera; +Z is forward.
-    Matrix.perspectiveM(projection, 0, fov, width / (float) height, .20f, 500f);
+    Matrix.perspectiveM(projection, 0, fov, width / (float) height, .20f, 520f);
     Matrix.setLookAtM(
       view,
       0,
@@ -361,19 +498,18 @@ final class TimberRenderer {
       1,
       0
     );
-    // Dart view right is +X at yaw=0; standard lookAt uses -X for +Z.
-    // Mirror clip X and reverse winding together, preserving world geometry.
     projection[0] = -projection[0];
     glFrontFace(GL_CW);
     Matrix.multiplyMM(vp, 0, projection, 0, view, 0);
     extractPlanes();
     glUniform3f(uEye, eyeX, eyeY, eyeZ);
-    glUniform1f(uFog, lobby ? 0 : quality == 2 ? 65 : quality == 1 ? 95 : 125);
+    glUniform1f(uFog, lobby ? 0 : quality == 2 ? 95 : quality == 1 ? 140 : 190);
     drawCalls = 0;
     triangles = 0;
+    drawnPoiStructures = 0;
+
     if (benchmark) {
       Matrix.setIdentityM(model, 0);
-      Matrix.translateM(model, 0, 0, 0, 0);
       Matrix.rotateM(model, 0, time * 8, 0, 1, 0);
       drawNode(bench, 0, model, false);
     } else {
@@ -384,15 +520,19 @@ final class TimberRenderer {
         drawNamed(props, "Pedestal", model, true, 1, 1, 1);
       }
       int offset = 24;
-      for (int i = 0; i < (int) state[9]; i++, offset += 16) drawActor(
-        offset,
-        i == 0
-      );
-      if (!lobby) drawObjects(offset);
+      int actorCount = (int) state[9];
+      for (int i = 0; i < actorCount; i++, offset += 16) {
+        drawActor(offset, i == 0);
+      }
+      if (!lobby) {
+        drawObjects(offset);
+        drawContactShadows(24, actorCount, offset);
+      } else {
+        drawLobbyShadow();
+      }
     }
+
     if (diagnostics && (frames == 0 || frames % 120 == 0)) {
-      // Sparse readback for diagnostics only, never used to render. Proves
-      // triangles affected pixels instead of trusting submission counters.
       long checksum = 0;
       int changed = 0;
       for (int py = 1; py <= 5; py++) for (int px = 1; px <= 5; px++) {
@@ -427,32 +567,37 @@ final class TimberRenderer {
     ) throw new IllegalStateException(
       "EGL swap failed: " + EGL14.eglGetError()
     );
+    long end = System.nanoTime();
     frames++;
-    totalDrawNs += System.nanoTime() - start;
+    totalDrawNs += end - start;
+    recordTelemetry(start, end);
     if (frames < 5 || frames % 120 == 0) check(
       glGetError() == GL_NO_ERROR,
       "GL draw error"
     );
-    long now = System.nanoTime();
-    if (now - lastLog >= 5000000000L) {
+    if (end - lastLog >= 5000000000L) {
       Log.i(
-        "TIMBERFALL-GPU",
-        "frames=" +
-          frames +
-          " triangles=" +
-          triangles +
-          " draws=" +
-          drawCalls +
-          " size=" +
-          width +
-          "x" +
-          height +
-          " submitMs=" +
-          totalDrawNs / 1e6 / frames +
-          " (CPU submission; NOT GPU frame time) benchmark=" +
-          benchmark
+        "TIMBERFALL-PERF",
+        String.format(
+          Locale.US,
+          "frames=%d tier=%d scale=%.2f size=%dx%d tris=%d draws=%d frameMs(avg=%.2f p50=%.2f p95=%.2f p99=%.2f) submitMs(avg=%.2f p95=%.2f p99=%.2f)",
+          frames,
+          quality,
+          renderScale,
+          width,
+          height,
+          triangles,
+          drawCalls,
+          avgFrameMs,
+          p50FrameMs,
+          p95FrameMs,
+          p99FrameMs,
+          avgSubmitMs,
+          p95SubmitMs,
+          p99SubmitMs
+        )
       );
-      lastLog = now;
+      lastLog = end;
     }
   }
 
@@ -478,42 +623,50 @@ final class TimberRenderer {
     }
     transform(model, (float) Math.sin(time * .025) * 3, 0, 0, 0, 1, 1, 1);
     drawNamed(props, "CampClouds", model, true, 1, 1, 1);
-    // Far island shares the actual terrain meshes; one coarse tile per chunk.
     transform(model, 0, -3, -58, 0, .11f, .11f, .11f);
     drawNamed(props, "CampIsland", model, false, 1, 1, 1);
+  }
+
+  private static boolean chunkNearPoi(float cx, float cz) {
+    for (int i = 0; i < POI_COORDS.length; i += 2) {
+      if (
+        Math.abs(cx - POI_COORDS[i]) < 58f &&
+        Math.abs(cz - POI_COORDS[i + 1]) < 58f
+      ) return true;
+    }
+    return false;
   }
 
   private void drawWorld() {
     Matrix.setIdentityM(model, 0);
     for (int n = 0; n < 64; n++) {
-      float dx = terrainCenters[n * 3] - eyeX,
-        dz = terrainCenters[n * 3 + 2] - eyeZ;
+      float cx = terrainCenters[n * 3],
+        cz = terrainCenters[n * 3 + 2];
+      float dx = cx - eyeX,
+        dz = cz - eyeZ;
       float dist = (float) Math.sqrt(dx * dx + dz * dz);
-      // While gliding retain the whole silhouette. Distance LOD, then GPU clipping.
       if (
-        dist > (eyeY > 15 ? 370 : quality == 2 ? 125 : quality == 1 ? 165 : 230)
+        dist > (eyeY > 15 ? 390 : quality == 2 ? 195 : quality == 1 ? 255 : 320)
       ) continue;
-      if (
-        !visible(terrainCenters[n * 3], 0, terrainCenters[n * 3 + 2], 44)
-      ) continue;
+      if (!visible(cx, 0, cz, 44)) continue;
       int lod =
-        dist < (quality == 0 ? 65 : quality == 1 ? 45 : 30)
+        dist < (quality == 0 ? 85 : quality == 1 ? 65 : 45)
           ? 0
-          : dist < 90
+          : dist < (quality == 0 ? 155 : quality == 1 ? 120 : 90)
             ? 1
             : 2;
-      // Inland shorelines are clipped to the six-metre collision triangles;
-      // preserve that topology instead of raising the bed with coarse LODs.
+      // Lock all POI chunks & inland river/lagoon basins to exact 6m LOD0 topology
+      // so foundations never detach or float across coarse terrain triangles.
       if (
-        Math.abs(terrainCenters[n * 3 + 2] + 24) < 60 &&
-        Math.abs(terrainCenters[n * 3]) < 155
+        (chunkNearPoi(cx, cz) && dist < 185) ||
+        (Math.abs(cz + 24) < 60 && Math.abs(cx) < 155)
       ) lod = 0;
       drawNode(island, terrainMeshes[n][lod], model, false);
       glDisable(GL_CULL_FACE);
       drawNode(island, terrainSeams[n][lod], model, false);
       glEnable(GL_CULL_FACE);
     }
-    // Opaque water uses a depth-tested shader, never a white full-screen quad.
+
     transform(model, 0, -.42f, 0, 0, 880, .06f, 880);
     drawNamed(props, "Water", model, false, 1, 1, 1);
     Matrix.setIdentityM(model, 0);
@@ -522,33 +675,76 @@ final class TimberRenderer {
     drawNamed(island, "LagoonWater", model, false, 1, 1, 1);
     drawNamed(island, "RiverWater", model, false, 1, 1, 1);
     drawNamed(island, "WindingWater", model, false, 1, 1, 1);
+
+    // Batched static meadow vegetation scaled by quality preset with near-camera dither.
+    if (quality <= 1 || eyeY < 24) {
+      Matrix.setIdentityM(model, 0);
+      glDisable(GL_CULL_FACE);
+      drawDither = 1f;
+      drawNamed(island, "VegNear", model, false, 1, 1, 1);
+      if (quality <= 1) drawNamed(island, "VegFlowers", model, false, 1, 1, 1);
+      if (quality == 0) drawNamed(island, "VegFar", model, false, 1, 1, 1);
+      drawDither = 0f;
+      glEnable(GL_CULL_FACE);
+    }
+
+    styleOverride = 5;
     for (int house = 0; house < 2; house++) {
       float hx = house == 0 ? -33 : -20,
         hz = house == 0 ? 12 : 15;
-      transform(model, hx, terrainHeight(hx, hz), hz, 0, 1, 1, 1);
+      float gy = terrainHeight(hx, hz);
+      drawGroundY = gy;
+      transform(model, hx, gy, hz, 0, 1, 1, 1);
       drawNamed(props, "HouseFrames", model, false, 1, 1, 1);
+      drawnPoiStructures++;
     }
     for (int hx = -12; hx <= 12; hx += 24) for (
       int hz = -73;
       hz <= -37;
       hz += 18
     ) {
-      if (!visible(hx, 6, hz, 10)) continue;
+      if (!visible(hx, 6, hz, 12)) continue;
       float dx = hx - eyeX,
         dz = hz - eyeZ;
-      if (dx * dx + dz * dz > (quality == 2 ? 8100 : 22500)) continue;
-      transform(model, hx, terrainHeight(hx, hz), hz, 0, 1, 1, 1);
+      if (dx * dx + dz * dz > (quality == 2 ? 36100 : 70225)) continue;
+      float gy = terrainHeight(hx, hz);
+      drawGroundY = gy;
+      transform(model, hx, gy, hz, 0, 1, 1, 1);
       drawNamed(props, "CityFrames", model, false, 1, 1, 1);
+      drawnPoiStructures++;
+    }
+    for (int b = 0; b < 2; b++) {
+      float bx = b == 0 ? 73f : 98f,
+        bz = 27f;
+      if (!visible(bx, 5, bz, 16)) continue;
+      float dx = bx - eyeX,
+        dz = bz - eyeZ;
+      if (dx * dx + dz * dz > (quality == 2 ? 36100 : 70225)) continue;
+      float gy = terrainHeight(bx, bz);
+      drawGroundY = gy;
+      transform(model, bx, gy, bz, 0, 1, 1, 1);
+      drawNamed(props, "BarnFrames", model, false, 1, 1, 1);
+      drawnPoiStructures++;
     }
     for (int hx = 53; hx <= 77; hx += 24) {
-      if (!visible(hx, 9, 100, 12)) continue;
-      transform(model, hx, terrainHeight(hx, 100), 100, 0, 1, 1, 1);
+      if (!visible(hx, 9, 100, 14)) continue;
+      float dx = hx - eyeX,
+        dz = 100 - eyeZ;
+      if (dx * dx + dz * dz > (quality == 2 ? 36100 : 70225)) continue;
+      float gy = terrainHeight(hx, 100);
+      drawGroundY = gy;
+      transform(model, hx, gy, 100, 0, 1, 1, 1);
       drawNamed(props, "RiftBraces", model, false, 1, 1, 1);
+      drawnPoiStructures++;
     }
-    // Small tower deck is collision-backed; rift sits on its reachable roof.
-    transform(model, 0, terrainHeight(0, 22), 22, 0, 1, 1, 1);
+    float towerGy = terrainHeight(0, 22);
+    drawGroundY = towerGy;
+    transform(model, 0, towerGy, 22, 0, 1, 1, 1);
     drawNamed(props, "Watchtower", model, true, 1, 1, 1);
-    transform(model, 0, terrainHeight(0, 22) + 8.9f, 22, 0, 1, 1, 1);
+    styleOverride = -1;
+    drawGroundY = 0;
+
+    transform(model, 0, towerGy + 8.9f, 22, 0, 1, 1, 1);
     drawNamed(props, "Rift", model, true, 1, 1, 1);
     for (int i = 0; i < 2; i++) {
       float x = i == 0 ? -12 : 12,
@@ -560,8 +756,11 @@ final class TimberRenderer {
 
   private void drawObjects(int offset) {
     int obstacles = (int) state[10];
-    float maxDist = quality == 0 ? 180 : quality == 1 ? 130 : 90;
+    float propDist = quality == 0 ? 190 : quality == 1 ? 135 : 95;
+    float archDist = quality == 2 ? 195 : 265;
+    boolean debugBounds = state[14] > 0.5f;
     int previewOffset = -1;
+    int obsStart = offset;
     for (int i = 0; i < obstacles; i++, offset += 12) {
       float x = state[offset],
         y = state[offset + 1],
@@ -573,60 +772,63 @@ final class TimberRenderer {
       int encoded = (int) state[offset + 7],
         kind = encoded % 8,
         visual = encoded / 8;
-      float dx = x - eyeX,
-        dz = z - eyeZ,
-        r = Math.max(sy, Math.max(sx, sz));
-      if (
-        dx * dx + dz * dz > maxDist * maxDist || !visible(x, y + sy * .5f, z, r)
-      ) continue;
-      float shake = (float) Math.sin(time * 95) * state[offset + 11] * .13f;
       boolean preview = state[offset + 8] == 2;
       if (preview) {
         previewOffset = offset;
         continue;
       }
+      boolean architectural = visual >= 1 || state[offset + 8] > 0.5f;
+      float limit = architectural ? archDist : propDist;
+      float dx = x - eyeX,
+        dz = z - eyeZ,
+        r = Math.max(sy, Math.max(sx, sz));
+      if (
+        dx * dx + dz * dz > limit * limit || !visible(x, y + sy * .5f, z, r)
+      ) continue;
+      float shake = (float) Math.sin(time * 95) * state[offset + 11] * .13f;
       if (kind == 3) {
-        // Organic tree template scales to collider dimensions.
+        drawDither = 1f;
         transform(model, x + shake, y, z, yaw, sx / 4.2f, sy / 7.4f, sz / 4.2f);
         drawNamed(
           props,
-          dx * dx + dz * dz > 1600 || quality == 2 ? "TreeLow" : "Tree",
+          dx * dx + dz * dz > 1900 || quality == 2 ? "TreeLow" : "Tree",
           model,
           true,
           .92f + (float) Math.sin(x * 3 + z) * .12f,
           1.1f,
           .87f + (float) Math.cos(z * 2) * .12f
         );
+        drawDither = 0f;
       } else if (kind == 4) {
+        styleOverride = 5;
+        drawGroundY = terrainHeight(x, z);
         transform(model, x + shake, y, z, yaw, sx / 2.8f, sy / 1.7f, sz / 2.4f);
         drawNamed(props, "Rock", model, false, 1, 1, 1);
+        styleOverride = -1;
       } else {
+        styleOverride = 5;
+        drawGroundY = terrainHeight(x, z);
         transform(model, x + shake, y, z, yaw, sx, sy, sz);
-        float red = preview
-          ? state[16] > 0
-            ? .45f
-            : .85f
-          : state[offset + 10] > 0
+        float red =
+          state[offset + 10] > 0
             ? .48f
             : state[offset + 9] > 0
               ? .70f
               : 1;
-        float green = preview
-          ? .65f
-          : state[offset + 10] > 0
+        float green =
+          state[offset + 10] > 0
             ? .55f
             : state[offset + 9] > 0
               ? .72f
               : 1;
-        float blue = preview
-          ? .75f
-          : state[offset + 10] > 0
+        float blue =
+          state[offset + 10] > 0
             ? .57f
             : state[offset + 9] > 0
               ? .69f
               : 1;
-        drawNamed(
-          visual > 0 ? props : weapons,
+        Model src = (visual > 0 && visual != 10) ? props : weapons;
+        String meshName =
           visual == 1
             ? "PlasterWall"
             : visual == 2
@@ -645,29 +847,30 @@ final class TimberRenderer {
                           ? "Fence"
                           : visual == 9
                             ? "Stairs"
-                            : kind == 2
-                              ? "Ramp"
-                              : kind == 5
-                                ? "Floor"
-                                : "Wall",
-          model,
-          false,
-          red,
-          green,
-          blue
-        );
+                            : visual == 10
+                              ? "WallDoor"
+                              : kind == 2
+                                ? "Ramp"
+                                : kind == 5
+                                  ? "Floor"
+                                  : "Wall";
+        drawNamed(src, meshName, model, false, red, green, blue);
+        if (visual >= 1 && visual <= 9) drawnPoiStructures++;
+        styleOverride = -1;
       }
     }
+    drawGroundY = 0;
+
     for (int i = 0; i < (int) state[11]; i++, offset += 6) {
       float x = state[offset],
         y = state[offset + 1],
         z = state[offset + 2];
-      if (!visible(x, y + .6f, z, 1)) continue;
+      if (!visible(x, y + .6f, z, 1.2f)) continue;
       boolean chest = state[offset + 3] == LootChest;
       transform(
         model,
         x,
-        y + .08f + (chest ? 0 : (float) Math.sin(time * 2) * .08f),
+        y + (chest ? 0f : .08f + (float) Math.sin(time * 2) * .08f),
         z,
         chest ? 0 : time * .4f,
         chest ? 1 : .45f,
@@ -676,7 +879,6 @@ final class TimberRenderer {
       );
       drawNamed(props, "Chest", model, true, 1, 1, 1);
     }
-    // Pooled particle transforms; same immutable box VBO shared by every particle.
     for (int i = 0; i < (int) state[12]; i++, offset += 6) {
       float size = state[offset + 3] * 2;
       transform(
@@ -689,7 +891,7 @@ final class TimberRenderer {
         size,
         size
       );
-      drawNamed(weapons, "Wall", model, false, 1.15f, 1.05f, .7f);
+      drawNamed(weapons, "Wall", model, false, 1.25f, 1.08f, .62f);
     }
     for (int i = 0; i < (int) state[13]; i++, offset += 6) {
       float x = state[offset],
@@ -718,12 +920,14 @@ final class TimberRenderer {
         0,
         0
       );
-      Matrix.scaleM(model, 0, .018f, .018f, len);
-      drawNamed(weapons, "Wall", model, false, 1.8f, 1.55f, .65f);
+      Matrix.scaleM(model, 0, .02f, .02f, len);
+      drawNamed(weapons, "Wall", model, false, 1.85f, 1.55f, .62f);
     }
     if (previewOffset >= 0) {
       int o = previewOffset,
-        kind = (int) state[o + 7] % 8;
+        encoded = (int) state[o + 7],
+        kind = encoded % 8,
+        visual = encoded / 8;
       transform(
         model,
         state[o],
@@ -738,10 +942,16 @@ final class TimberRenderer {
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       glDepthMask(false);
       glDisable(GL_CULL_FACE);
-      drawAlpha = .34f + .05f * (float) Math.sin(time * 5);
+      drawAlpha = .36f + .05f * (float) Math.sin(time * 5);
       drawNamed(
         weapons,
-        kind == 2 ? "Ramp" : kind == 5 ? "Floor" : "Wall",
+        visual == 10
+          ? "WallDoor"
+          : kind == 2
+            ? "Ramp"
+            : kind == 5
+              ? "Floor"
+              : "Wall",
         model,
         false,
         state[16] > 0 ? .4f : 2.5f,
@@ -753,15 +963,141 @@ final class TimberRenderer {
       glEnable(GL_CULL_FACE);
       glDisable(GL_BLEND);
     }
+    if (debugBounds) {
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      glDepthMask(false);
+      drawAlpha = .24f;
+      int db = obsStart;
+      for (int i = 0; i < obstacles; i++, db += 12) {
+        if (state[db + 8] == 2) continue;
+        float x = state[db],
+          y = state[db + 1],
+          z = state[db + 2];
+        float dx = x - eyeX,
+          dz = z - eyeZ;
+        if (dx * dx + dz * dz > 3600) continue;
+        float gy = terrainHeight(x, z);
+        boolean groundedOk = y <= gy + 0.08f;
+        transform(
+          model,
+          x,
+          y,
+          z,
+          state[db + 6],
+          state[db + 3] * 1.02f,
+          state[db + 4] * 1.01f,
+          state[db + 5] * 1.02f
+        );
+        drawNamed(
+          weapons,
+          "Wall",
+          model,
+          false,
+          groundedOk ? .2f : 2.5f,
+          groundedOk ? 2.4f : .3f,
+          .4f
+        );
+      }
+      drawAlpha = 1;
+      glDepthMask(true);
+      glDisable(GL_BLEND);
+    }
+  }
+
+  private void drawLobbyShadow() {
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(false);
+    glDisable(GL_CULL_FACE);
+    styleOverride = 6;
+    drawAlpha = .42f;
+    transform(model, 0, state[24 + 1] + .02f, 0, 0, .82f, 1f, .82f);
+    drawNamed(props, "ShadowDisc", model, false, 1, 1, 1);
+    styleOverride = -1;
+    drawAlpha = 1f;
+    glEnable(GL_CULL_FACE);
+    glDepthMask(true);
+    glDisable(GL_BLEND);
+  }
+
+  private void drawContactShadows(int actorStart, int actorCount, int obsStart) {
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(false);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1.5f, -2.0f);
+    styleOverride = 6;
+
+    int ao = actorStart;
+    for (int i = 0; i < actorCount; i++, ao += 16) {
+      if (state[ao + 10] == 0f) continue;
+      float ax = state[ao],
+        ay = state[ao + 1],
+        az = state[ao + 2];
+      if (!visible(ax, ay, az, 2.5f)) continue;
+      float gy = terrainHeight(ax, az);
+      float base = ay > gy + .45f && state[ao + 14] > 0.1f ? ay : gy;
+      float heightAbove = Math.max(0f, ay - base);
+      if (heightAbove > 18f) continue;
+      float fade = 1f - heightAbove / 18f;
+      float rad = (.78f + heightAbove * .05f);
+      drawAlpha = .44f * fade;
+      transform(model, ax, base + .035f, az, 0, rad, 1f, rad);
+      drawNamed(props, "ShadowDisc", model, false, 1, 1, 1);
+    }
+
+    if (quality <= 1) {
+      float maxShadowDist2 = quality == 0 ? 4900f : 1800f;
+      int obstacles = (int) state[10];
+      int ob = obsStart;
+      for (int i = 0; i < obstacles; i++, ob += 12) {
+        if (state[ob + 8] == 2) continue;
+        float x = state[ob],
+          y = state[ob + 1],
+          z = state[ob + 2];
+        float dx = x - eyeX,
+          dz = z - eyeZ;
+        if (dx * dx + dz * dz > maxShadowDist2) continue;
+        int encoded = (int) state[ob + 7],
+          kind = encoded % 8,
+          visual = encoded / 8;
+        if (kind == 3 || kind == 4 || visual == 6 || visual == 7) {
+          float rad =
+            kind == 3
+              ? state[ob + 3] * .58f
+              : Math.max(state[ob + 3], state[ob + 5]) * .65f;
+          float gy = terrainHeight(x, z);
+          if (!visible(x, gy, z, rad)) continue;
+          drawAlpha = kind == 3 ? .34f : .38f;
+          transform(model, x, gy + .03f, z, 0, rad, 1f, rad);
+          drawNamed(props, "ShadowDisc", model, false, 1, 1, 1);
+        }
+      }
+    }
+
+    styleOverride = -1;
+    drawAlpha = 1f;
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glEnable(GL_CULL_FACE);
+    glDepthMask(true);
+    glDisable(GL_BLEND);
   }
 
   private final float[] armBlend = new float[9],
     poseTime = new float[9];
-
   private final float[] thighBlend = new float[18],
     kneeBlend = new float[18];
 
   private void drawActor(int o, boolean player) {
+    float aliveCode = state[o + 10];
+    if (aliveCode == 0f) return;
+    float hurtFlinch =
+      aliveCode >= 1f ? Math.min(1f, aliveCode - 1f) : 0f;
+    float deathProgress =
+      aliveCode < 0f ? Math.min(1f, -aliveCode) : 0f;
+
     float x = state[o],
       y = state[o + 1],
       z = state[o + 2],
@@ -770,10 +1106,16 @@ final class TimberRenderer {
     if (!player && !visible(x, y + 2, z, 6)) return;
     float dx = x - eyeX,
       dz = z - eyeZ;
-    boolean distant = !player && (dx * dx + dz * dz > 1600 || quality == 2);
-    if (!player && dx * dx + dz * dz > (quality == 2 ? 40000 : 102400)) return;
+    boolean distant = !player && (dx * dx + dz * dz > 1900 || quality == 2);
+    if (!player && dx * dx + dz * dz > (quality == 2 ? 44100 : 108900)) return;
+
+    drawEnemyRim = (!player && !lobby && deathProgress <= 0f) ? 1f : 0f;
     transform(root, x, y, z, yaw, 1, 1, 1);
-    // Math.floorMod requires Android API 24; keep native path API 21-safe.
+    if (deathProgress > 0f) {
+      Matrix.translateM(root, 0, 0, 0.08f, 0);
+      Matrix.rotateM(root, 0, -86f * deathProgress, 1, 0, 0);
+    }
+
     int packedAppearance = Math.max(0, (int) state[o + 15]);
     int extractor = (packedAppearance / 1024) % 4;
     int appearance = packedAppearance % 1024,
@@ -784,17 +1126,30 @@ final class TimberRenderer {
       stride = state[o + 5],
       crouch = state[o + 7],
       recoil = state[o + 8];
-    boolean gliding = state[o + 9] == 1,
-      grounded = state[o + 14] > 0;
+    boolean gliding = state[o + 9] == 1;
+    float groundedCode = state[o + 14];
+    boolean grounded = groundedCode > 0.1f;
+    float strafe = grounded ? Math.max(-1f, Math.min(1f, (groundedCode - 1f) / 0.4f)) : 0f;
+
     int action = (int) (state[o + 13] / 2);
     float reloadPose = state[o + 13] - action * 2;
-    int actorIndex = (o - 24) / 16;
+    int actorIndex = Math.max(0, Math.min(8, (o - 24) / 16));
+    // Action indices from ActorHfsm: 5=aiming, 6=firing, 7=reloading, 8=harvesting, 9=building, 10=healing
     float targetArm =
-      action == 9 ? 15 : action == 10 ? 28 : action == 5 ? -7 : 0;
+      action == 9
+        ? 18f
+        : action == 10
+          ? 34f
+          : action == 5
+            ? -9f
+            : action == 6
+              ? -12f
+              : 0f;
     float poseDt = Math.max(0, Math.min(.05f, time - poseTime[actorIndex]));
     poseTime[actorIndex] = time;
     armBlend[actorIndex] +=
-      (targetArm - armBlend[actorIndex]) * (1 - (float) Math.exp(-12 * poseDt));
+      (targetArm - armBlend[actorIndex]) * (1 - (float) Math.exp(-14 * poseDt));
+
     float idleCycle = time % 24;
     int gesture = lobby
       ? state[18] > 0 && state[20] == 0
@@ -812,41 +1167,56 @@ final class TimberRenderer {
         ? 1
         : (float) Math.sin(((idleCycle % 8) / 8) * Math.PI)
       : 0;
+
     for (int i = 0; i < character.nodes.length; i++) {
       Node n = character.nodes[i];
       int parent = subtree[i];
       Matrix.setIdentityM(local, 0);
       Matrix.translateM(local, 0, n.tx, n.ty, n.tz);
       String name = n.name;
-      if (name.equals("pelvis")) Matrix.translateM(
-        local,
-        0,
-        0,
-        -crouch * .25f,
-        0
-      );
-      if (lobby && name.equals("chest")) {
-        // All upper-body children share idle/recoil transforms, so hands stay on the rifle.
-        float cycle = time % 24;
-        float idle =
-          cycle < 8
-            ? (float) Math.sin(time * .8) * 2
-            : cycle < 16
-              ? (float) Math.sin((cycle - 8) * .7) * 3
-              : 0;
-        Matrix.rotateM(local, 0, idle, 0, 1, 0);
+      if (name.equals("pelvis")) {
+        Matrix.translateM(local, 0, 0, -crouch * .32f, 0);
+        if (Math.abs(strafe) > 0.02f) {
+          Matrix.rotateM(local, 0, -strafe * 6f, 0, 0, 1);
+        }
       }
-      if (lobby && name.equals("head")) Matrix.rotateM(
-        local,
-        0,
-        (float) Math.sin(time * .65) * 9,
-        0,
-        1,
-        0
-      );
       if (name.equals("chest")) {
-        Matrix.translateM(local, 0, 0, state[o + 12], -recoil * .045f);
-        Matrix.rotateM(local, 0, recoil * 3, 1, 0, 0);
+        if (lobby) {
+          float cycle = time % 24;
+          float idle =
+            cycle < 8
+              ? (float) Math.sin(time * .8) * 2
+              : cycle < 16
+                ? (float) Math.sin((cycle - 8) * .7) * 3
+                : 0;
+          Matrix.rotateM(local, 0, idle, 0, 1, 0);
+        } else if (stride < 0.08f && grounded) {
+          Matrix.rotateM(local, 0, (float) Math.sin(time * 1.4) * 1.8f, 0, 1, 0);
+        }
+        Matrix.translateM(local, 0, 0, state[o + 12], -recoil * .055f);
+        // Zero-blend-time immediate additive hurt flinch + crouch/ADS lean + recoil kick.
+        float chestPitch =
+          recoil * 5.5f +
+          crouch * 11f +
+          (action == 5 ? 3.5f : 0f) -
+          hurtFlinch * 22f;
+        Matrix.rotateM(local, 0, chestPitch, 1, 0, 0);
+        if (hurtFlinch > 0.01f) {
+          Matrix.rotateM(local, 0, hurtFlinch * 9f, 0, 0, 1);
+        }
+      }
+      if (name.equals("head")) {
+        if (lobby) {
+          Matrix.rotateM(local, 0, (float) Math.sin(time * .65) * 9, 0, 1, 0);
+        } else if (stride < 0.06f && action == 4 && grounded) {
+          Matrix.rotateM(local, 0, (float) Math.sin(time * .75) * 5.5f, 0, 1, 0);
+        }
+        if (hurtFlinch > 0.01f) {
+          Matrix.rotateM(local, 0, -hurtFlinch * 16f, 1, 0, 0);
+        }
+        if (action == 10) {
+          Matrix.rotateM(local, 0, 12f, 1, 0, 0);
+        }
       }
       if (name.equals("left_thigh") || name.equals("right_thigh")) {
         Matrix.rotateM(
@@ -857,13 +1227,15 @@ final class TimberRenderer {
           1,
           0
         );
+        float baseCrouch = -crouch * .56f;
         float angle = grounded
-          ? (float) Math.sin(gait + (name.startsWith("left") ? 0 : Math.PI)) *
-            stride *
-            .65f
+          ? baseCrouch +
+            (float) Math.sin(gait + (name.startsWith("left") ? 0 : Math.PI)) *
+              stride *
+              (.68f - crouch * .22f)
           : gliding
-            ? .22f
-            : -.4f;
+            ? .24f
+            : -.48f;
         int leg = actorIndex * 2 + (name.startsWith("left") ? 0 : 1);
         thighBlend[leg] +=
           (angle - thighBlend[leg]) * (1 - (float) Math.exp(-18 * poseDt));
@@ -877,14 +1249,18 @@ final class TimberRenderer {
         );
       }
       if (name.equals("left_knee") || name.equals("right_knee")) {
+        float baseCrouch = crouch * .90f;
         float angle = grounded
-          ? Math.max(
+          ? baseCrouch +
+            Math.max(
               0,
               (float) Math.sin(gait + (name.startsWith("left") ? Math.PI : 0))
             ) *
-            stride *
-            .8f
-          : .45f;
+              stride *
+              (.82f - crouch * .28f)
+          : gliding
+            ? .22f
+            : .65f;
         int leg = actorIndex * 2 + (name.startsWith("left") ? 0 : 1);
         kneeBlend[leg] +=
           (angle - kneeBlend[leg]) * (1 - (float) Math.exp(-18 * poseDt));
@@ -928,28 +1304,21 @@ final class TimberRenderer {
         name.startsWith("right")
       ) Matrix.rotateM(local, 0, -55 * gestureBlend, 1, 0, 0);
       if (name.endsWith("upper_arm") && state[o + 9] > 0) {
-        Matrix.rotateM(local, 0, name.startsWith("left") ? -40 : 40, 0, 0, 1);
+        Matrix.rotateM(local, 0, name.startsWith("left") ? -42 : 42, 0, 0, 1);
         Matrix.rotateM(local, 0, gliding ? -35 : -65, 1, 0, 0);
       }
       if (name.endsWith("upper_arm") || name.endsWith("elbow")) {
         float pose =
           action == 7
-            ? reloadPose * (name.startsWith("left") ? 35 : -12)
+            ? reloadPose * (name.startsWith("left") ? 42f : -14f)
             : action == 8
-              ? (float) Math.sin(time * 13) * 32
+              ? (float) Math.sin(time * 14) * 38f
               : action == 9
-                ? 15
+                ? 18f + (float) Math.sin(time * 10) * 10f
                 : action == 10
-                  ? 28
-                  : 0;
-        Matrix.rotateM(
-          local,
-          0,
-          action == 7 || action == 8 ? pose : armBlend[actorIndex],
-          1,
-          0,
-          0
-        );
+                  ? 34f + (float) Math.sin(time * 6) * 5f
+                  : armBlend[actorIndex];
+        Matrix.rotateM(local, 0, pose - recoil * 6f, 1, 0, 0);
       }
       Matrix.multiplyMM(
         nodeWorld[i],
@@ -974,7 +1343,6 @@ final class TimberRenderer {
           name.contains("upper") ||
           name.contains("backpack"))
       ) continue;
-      // Canopy is a cloth sheet; all opaque body meshes retain backface culling.
       if (name.equals("canopy")) glDisable(GL_CULL_FACE);
       Mesh mesh = character.meshes[n.mesh];
       drawMesh(
@@ -988,11 +1356,13 @@ final class TimberRenderer {
     }
     if (
       state[o + 9] == 0 &&
+      deathProgress < 0.8f &&
       weaponSocket >= 0 &&
       !(lobby && gesture >= 0 && gestureBlend > .15f)
     ) {
-      // Exact shared chest-space grip. No detached cartridge or floating barrel.
-      int weapon = Math.max(0, Math.min(4, (int) state[o + 11]));
+      int weapon = action == 10
+        ? 4
+        : Math.max(0, Math.min(4, (int) state[o + 11]));
       if (weapon == 0) Matrix.scaleM(
         nodeWorld[weaponSocket],
         0,
@@ -1011,6 +1381,7 @@ final class TimberRenderer {
         weaponColors[tint][2] / .55f
       );
     }
+    drawEnemyRim = 0f;
   }
 
   private void drawNamed(
@@ -1056,8 +1427,11 @@ final class TimberRenderer {
       mesh.color[2] * b,
       1
     );
-    glUniform1f(uStyle, mesh.style);
+    glUniform1f(uStyle, styleOverride >= 0 ? styleOverride : mesh.style);
     glUniform1f(uAlpha, drawAlpha);
+    glUniform1f(uGroundY, drawGroundY);
+    glUniform1f(uDither, drawDither);
+    glUniform1f(uEnemyRim, drawEnemyRim);
     glUniform1f(uUseTex, mesh.texture != 0 ? 1 : 0);
     glBindTexture(GL_TEXTURE_2D, mesh.texture);
     glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
@@ -1117,16 +1491,36 @@ final class TimberRenderer {
       "uniform mat4 uMvp,uModel; attribute vec3 aPosition,aNormal; attribute vec2 aUv; varying highp vec3 vWorld; varying mediump vec3 vNormal; varying mediump vec2 vUv; void main(){vec4 w=uModel*vec4(aPosition,1.0);vWorld=w.xyz;mat3 m=mat3(uModel);vec3 inv=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));vNormal=normalize(m*(aNormal/max(inv,vec3(0.00001))));vUv=aUv;gl_Position=uMvp*vec4(aPosition,1.0);}";
     String fragment =
       "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
-      "uniform vec4 uColor; uniform sampler2D uTex; uniform float uUseTex,uFog,uStyle,uAlpha,uTime; uniform vec3 uEye; varying highp vec3 vWorld; varying mediump vec3 vNormal; varying mediump vec2 vUv; void main(){" +
+      "uniform vec4 uColor; uniform sampler2D uTex,uDetailGrass,uDetailDirt,uDetailStone; uniform float uUseTex,uFog,uStyle,uAlpha,uTime,uGroundY,uDither,uEnemyRim; uniform vec3 uEye; varying highp vec3 vWorld; varying mediump vec3 vNormal; varying mediump vec2 vUv;\n" +
+      "float bayer(vec2 p){vec2 m=floor(mod(p,4.0));float idx=m.y*4.0+m.x;return mod(idx*7.0+m.y*3.0,16.0)/16.0;}\n" +
+      "void main(){" +
+      "if(uStyle>5.5&&uStyle<6.5){float r=length(vUv-vec2(0.5))*2.0;float a=pow(clamp(1.0-r,0.0,1.0),1.85)*uAlpha;if(a<0.01)discard;gl_FragColor=vec4(0.03,0.06,0.09,a);return;}" +
+      "float camDist=length(vWorld-uEye);" +
+      "if(uDither>0.5&&camDist<4.2){float fade=clamp((camDist-1.1)/3.1,0.0,1.0);if(fade<bayer(gl_FragCoord.xy))discard;}" +
       "vec3 tex=mix(vec3(1.0),texture2D(uTex,vUv).rgb,uUseTex);vec3 n=normalize(vNormal);vec3 view=normalize(uEye-vWorld);float sun=smoothstep(-0.15,0.85,dot(n,normalize(vec3(-0.4,0.85,-0.35))));" +
       "vec3 ambient=mix(vec3(0.38,0.50,0.66),vec3(0.65,0.77,0.86),n.y*.5+.5);vec3 base=uColor.rgb*tex;" +
-      "if(uStyle>0.5&&uStyle<1.5){float beach=1.0-smoothstep(-0.3,1.9,vWorld.y);base=mix(base,vec3(.93,.86,.64),beach*.85);}" +
-      "vec3 c=base*(ambient+vec3(.55,.44,.28)*sun);float rim=pow(1.0-max(dot(n,view),0.0),3.0);" +
-      "if(uStyle>2.5)c+=vec3(.36,.65,.75)*rim*.22;" +
-      "if(uStyle>2.5&&uStyle<3.5)c+=vec3(.10,.15,.18)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0);" +
-      "if(uStyle>3.5)c+=vec3(.18,.11,.015)*(1.0+.15*sin(uTime*3.0))+vec3(.9,.65,.2)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0)*.5;" +
-      "if(uStyle>1.5&&uStyle<2.5){float ripple=sin(vWorld.x*.9+uTime*.9)*sin(vWorld.z*.7-uTime*.6);float foam=(1.0-smoothstep(.06,.20,abs(ripple)))*.035;c=vec3(.06,.61,.77)+vec3(.025,.07,.05)*ripple+foam; c+=vec3(.12,.18,.19)*pow(1.0-max(dot(n,view),0.0),3.0);}" +
-      "float fog=uFog>0.0?smoothstep(uFog*.8,uFog*2.0,length(vWorld-uEye)):0.0;gl_FragColor=vec4(mix(c,vec3(.48,.76,.92),fog*.65),uAlpha);}";
+      "if(uStyle>0.5&&uStyle<1.5){" +
+      "vec2 uvFine=vWorld.xz*0.24;vec2 uvMacro=vWorld.xz*0.055;" +
+      "vec3 gDet=mix(texture2D(uDetailGrass,uvFine).rgb,texture2D(uDetailGrass,uvMacro).rgb,0.35);" +
+      "vec3 dDet=mix(texture2D(uDetailDirt,uvFine).rgb,texture2D(uDetailDirt,uvMacro).rgb,0.30);" +
+      "vec3 sDet=texture2D(uDetailStone,uvFine*0.85).rgb;" +
+      "float beach=1.0-smoothstep(-0.3,1.9,vWorld.y);" +
+      "float dry=clamp((tex.r-tex.g)*3.2+beach*0.8,0.0,1.0);" +
+      "float slope=clamp((0.87-n.y)*3.6,0.0,1.0);" +
+      "float cobble=clamp((min(tex.r,min(tex.g,tex.b))-0.48)*2.8,0.0,1.0);" +
+      "vec3 det=mix(mix(gDet,dDet,dry),sDet,max(slope,cobble*0.72));" +
+      "base=mix(base,vec3(.93,.86,.64),beach*.75)*mix(vec3(1.0),det*1.82,0.58);" +
+      "}" +
+      "if(uStyle>4.5&&uStyle<5.5){" +
+      "vec3 archDet=texture2D(uDetailStone,(vWorld.xz+vec2(vWorld.y))*0.28).rgb;" +
+      "float ao=mix(0.66,1.0,smoothstep(0.0,1.65,vWorld.y-uGroundY))*mix(0.84,1.0,clamp(n.y*0.5+0.5,0.0,1.0));" +
+      "base=base*mix(vec3(1.0),archDet*1.75,0.22)*ao;" +
+      "}" +
+      "vec3 c=base*(ambient+vec3(.55,.44,.28)*sun);float rim=pow(1.0-max(dot(n,view),0.0),2.6);" +
+      "if(uStyle>2.5&&uStyle<3.5){c+=vec3(.36,.65,.75)*rim*.18+vec3(1.0,0.28,0.20)*rim*uEnemyRim*0.55;c+=vec3(.10,.15,.18)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0);}" +
+      "if(uStyle>3.5&&uStyle<4.5)c+=vec3(.18,.11,.015)*(1.0+.15*sin(uTime*3.0))+vec3(.9,.65,.2)*pow(max(dot(reflect(-normalize(vec3(-.4,.85,-.35)),n),view),0.0),24.0)*.5;" +
+      "if(uStyle>1.5&&uStyle<2.5){float ripple=sin(vWorld.x*.9+uTime*.9)*sin(vWorld.z*.7-uTime*.6);float foam=(1.0-smoothstep(.06,.20,abs(ripple)))*.035;c=vec3(.06,.61,.77)+vec3(.025,.07,.05)*ripple+foam;c+=vec3(.12,.18,.19)*pow(1.0-max(dot(n,view),0.0),3.0);}" +
+      "float fog=uFog>0.0?smoothstep(uFog*.75,uFog*1.95,camDist):0.0;gl_FragColor=vec4(mix(c,vec3(.48,.76,.92),fog*.62),uAlpha);}";
     int vs = shader(GL_VERTEX_SHADER, vertex),
       fs = shader(GL_FRAGMENT_SHADER, fragment),
       p = glCreateProgram();
@@ -1212,6 +1606,9 @@ final class TimberRenderer {
     }
     Model m = new Model(meshes.length(), nodes.length());
     m.texture = textureId;
+    if (json.has("animations")) {
+      m.animationCount = json.getJSONArray("animations").length();
+    }
     for (int i = 0; i < meshes.length(); i++) {
       JSONArray prim = meshes.getJSONObject(i).getJSONArray("primitives");
       check(prim.length() == 1, "One primitive per generated mesh");
@@ -1275,14 +1672,13 @@ final class TimberRenderer {
           ? 2
           : materialName.equals("chest_gold")
             ? 4
-            : filename.equals("character_rig.glb") ||
-                filename.equals("weapons_and_builds.glb")
-              ? 3
-              : 0;
-      mesh.armor = materials
-        .getJSONObject(p.getInt("material"))
-        .getString("name")
-        .equals("armor");
+            : materialName.equals("contact_shadow")
+              ? 6
+              : filename.equals("character_rig.glb") ||
+                  filename.equals("weapons_and_builds.glb")
+                ? 3
+                : 0;
+      mesh.armor = materialName.equals("armor");
       JSONObject mat = materials
         .getJSONObject(p.getInt("material"))
         .getJSONObject("pbrMetallicRoughness");
@@ -1355,6 +1751,7 @@ final class TimberRenderer {
     final Node[] nodes;
     final Map<String, Integer> names = new HashMap<>();
     int texture;
+    int animationCount;
 
     Model(int meshes, int nodes) {
       this.meshes = new Mesh[meshes];
@@ -1388,8 +1785,11 @@ final class TimberRenderer {
     stats.put("frames", frames);
     stats.put("triangles", triangles);
     stats.put("drawCalls", drawCalls);
+    stats.put("drawnPoiStructures", drawnPoiStructures);
+    stats.put("rigAnimations", rigAnimations);
     stats.put("width", width);
     stats.put("height", height);
+    stats.put("renderScale", (double) renderScale);
     stats.put("quality", quality);
     stats.put("nonSkySamples", nonSkySamples);
     stats.put("cornerAlpha", cornerAlpha);
@@ -1400,6 +1800,13 @@ final class TimberRenderer {
       "cpuSubmissionMeanMs",
       frames > 0 ? totalDrawNs / 1e6 / frames : 0
     );
+    stats.put("avgFrameMs", (double) avgFrameMs);
+    stats.put("p50FrameMs", (double) p50FrameMs);
+    stats.put("p95FrameMs", (double) p95FrameMs);
+    stats.put("p99FrameMs", (double) p99FrameMs);
+    stats.put("avgSubmitMs", (double) avgSubmitMs);
+    stats.put("p95SubmitMs", (double) p95SubmitMs);
+    stats.put("p99SubmitMs", (double) p99SubmitMs);
     return stats;
   }
 
@@ -1414,6 +1821,13 @@ final class TimberRenderer {
       if (props != null) props.dispose();
       if (weapons != null) weapons.dispose();
       if (bench != null) bench.dispose();
+      int[] texIds = { texGrass, texDirt, texStone };
+      for (int t : texIds) {
+        if (t != 0) {
+          ids[0] = t;
+          glDeleteTextures(1, ids, 0);
+        }
+      }
       if (program != 0) glDeleteProgram(program);
     }
     EGL14.eglMakeCurrent(

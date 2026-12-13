@@ -23,8 +23,9 @@ class GpuScenePacket {
     values.fillRange(0, header, 0);
     values[0] = 2107;
     values[1] = game?.world.elapsed ?? time;
-    values[2] =
-        game == null ? 1 : game.quality.level(game.settings.quality).toDouble();
+    final tier =
+        game == null ? 0 : game.quality.level(game.settings.quality);
+    values[2] = tier.toDouble();
     length = header;
     if (game == null) {
       values[3] = 0;
@@ -38,6 +39,7 @@ class GpuScenePacket {
       values[18] = previewKind + 1.0;
       values[19] = (appearance?.emote ?? 0) + 1.0;
       values[20] = previewKind == 4 ? 1 : 0;
+      values[21] = 1.0;
       if (appearance != null) {
         _lobby.appearance = appearance;
       }
@@ -56,11 +58,13 @@ class GpuScenePacket {
     values[6] = cam.yaw;
     values[7] = cam.pitch;
     values[8] = cam.focalScale;
+    values[14] = game.settings.debugBounds ? 1 : 0;
     values[15] = game.paused ? 1 : 0;
+    values[21] = game.settings.effectiveRenderScale(tier);
     _actor(game.world.player, time);
     var actors = 1;
     for (final bot in game.world.bots) {
-      if (!bot.alive || actors >= 9) {
+      if ((!bot.alive && bot.deathTimer <= 0) || actors >= 9) {
         continue;
       }
       _actor(bot, time);
@@ -142,11 +146,14 @@ class GpuScenePacket {
         : a.gliding
             ? 1
             : 0;
-    values[length++] = a.alive ? 1 : 0;
+    values[length++] = a.alive
+        ? (1.0 + a.pose.hurtFlinch.clamp(0.0, 1.0))
+        : -a.pose.deathProgress.clamp(0.05, 1.0);
     values[length++] = a.weapon.index.toDouble();
     values[length++] = a.pose.breath;
     values[length++] = a.fsm.hfsm.action.state.index * 2.0 + a.pose.reload;
-    values[length++] = a.grounded ? 1 : 0;
+    values[length++] =
+        a.grounded ? (1.0 + a.pose.strafe.clamp(-1.0, 1.0) * 0.4) : 0;
     values[length++] = (a.appearance.skin +
             a.appearance.backpack * 4 +
             a.appearance.weapon * 16 +
@@ -174,18 +181,21 @@ class GpuScenePacket {
 /// Android-only native EGL texture. At most one method-channel packet is in
 /// flight; pause/dispose halt both tickers and native work. No CPU 3D fallback.
 class GpuScene extends StatefulWidget {
-  const GpuScene(
-      {super.key,
-      this.game,
-      this.lobbyYaw = 0,
-      this.onReady,
-      this.appearance,
-      this.previewKind = -1});
+  const GpuScene({
+    super.key,
+    this.game,
+    this.lobbyYaw = 0,
+    this.onReady,
+    this.appearance,
+    this.previewKind = -1,
+    this.paused = false,
+  });
   final GameController? game;
   final double lobbyYaw;
   final VoidCallback? onReady;
   final Appearance? appearance;
   final int previewKind;
+  final bool paused;
   @override
   State<GpuScene> createState() => _GpuSceneState();
 }
@@ -197,7 +207,7 @@ class _GpuSceneState extends State<GpuScene>
   late final Ticker _ticker;
   int? _texture;
   bool _creating = false, _busy = false, _suspended = false;
-  double _last = -1;
+  double _last = -1, _lastThermalPoll = -20;
   String? _error;
   Size _size = Size.zero;
   double _pixelRatio = 1;
@@ -205,27 +215,79 @@ class _GpuSceneState extends State<GpuScene>
   static bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  bool get _effectivePaused => _suspended || widget.paused;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
       final t = elapsed.inMicroseconds / 1e6;
-      final rate = widget.game != null &&
-              widget.game!.quality.level(widget.game!.settings.quality) == 2
+      final game = widget.game;
+      final rate = game != null &&
+              game.quality.level(game.settings.quality) == 2
           ? 30
           : 60;
-      if (t - _last < 1 / rate - .001 ||
+      if (_effectivePaused ||
           _busy ||
-          _suspended ||
           _texture == null ||
-          _error != null) {
+          _error != null ||
+          t - _last < 1 / rate - .001) {
         return;
+      }
+      if (_last >= 0 && game != null && !game.paused) {
+        game.quality.sample((t - _last) * 1000.0);
+        if (!game.settings.benchmarkDone &&
+            game.quality.recommendedInitialQuality != null) {
+          game.settings.quality = game.quality.recommendedInitialQuality!;
+          game.settings.benchmarkDone = true;
+        }
+        if (t - _lastThermalPoll >= 11.0) {
+          _lastThermalPoll = t;
+          unawaited(_pollThermal());
+        }
       }
       _last = t;
       unawaited(_send());
-    })
-      ..start();
+    });
+    if (!_effectivePaused) {
+      _ticker.start();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant GpuScene oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paused != widget.paused) {
+      _syncPauseState();
+    }
+  }
+
+  void _syncPauseState() {
+    final pause = _effectivePaused;
+    if (pause) {
+      if (_ticker.isActive) _ticker.stop();
+      _last = -1;
+    } else {
+      if (!_ticker.isActive) _ticker.start();
+    }
+    if (_texture != null) {
+      unawaited(_channel
+          .invokeMethod<void>('pause', {'id': _texture, 'paused': pause}));
+    }
+  }
+
+  Future<void> _pollThermal() async {
+    final game = widget.game;
+    if (game == null || !_android) return;
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('thermal');
+      if (res != null) {
+        final hr = (res['headroom'] as num?)?.toDouble() ?? -1.0;
+        final st = (res['status'] as num?)?.toInt() ?? -1;
+        game.quality.applyThermal(headroom: hr, status: st);
+      }
+    } catch (_) {}
   }
 
   Future<void> _create(Size size) async {
@@ -238,6 +300,7 @@ class _GpuSceneState extends State<GpuScene>
         'width': (size.width * _pixelRatio).round(),
         'height': (size.height * _pixelRatio).round(),
         'lobby': widget.game == null,
+        'paused': _effectivePaused,
         'benchmark': const bool.fromEnvironment('GPU_BENCHMARK'),
       });
       if (id == null) {
@@ -249,7 +312,7 @@ class _GpuSceneState extends State<GpuScene>
       }
       setState(() => _texture = id);
       widget.onReady?.call();
-      if (_suspended) {
+      if (_effectivePaused) {
         await _channel.invokeMethod<void>('pause', {'id': id, 'paused': true});
       }
     } on PlatformException catch (e) {
@@ -271,7 +334,6 @@ class _GpuSceneState extends State<GpuScene>
       _packet.write(
           widget.game, _lobbyClock.elapsedMicroseconds / 1e6, widget.lobbyYaw,
           appearance: widget.appearance, previewKind: widget.previewKind);
-      // Codec copies are bounded (64 KiB), explicitly not an allocation-free FFI.
       await _channel.invokeMethod<void>('frame', {
         'id': _texture,
         'data': _packet.bytes,
@@ -295,15 +357,10 @@ class _GpuSceneState extends State<GpuScene>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Inactive can still be visible (focus/IME/system overlays). Stop input in
-    // GameScreen, but keep producing the visible texture until actually hidden.
     _suspended = state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached;
-    if (_texture != null) {
-      unawaited(_channel
-          .invokeMethod<void>('pause', {'id': _texture, 'paused': _suspended}));
-    }
+    _syncPauseState();
   }
 
   @override
@@ -315,7 +372,7 @@ class _GpuSceneState extends State<GpuScene>
         }
         if (!_android) {
           return const ColoredBox(
-              color: Color(0xff94b3b0),
+              color: Color(0xff0b1520),
               child: Center(child: Text('Cena 3D disponível no Android')));
         }
         if (_error != null) {
@@ -331,7 +388,7 @@ class _GpuSceneState extends State<GpuScene>
         }
         return _texture == null
             ? const ColoredBox(
-                color: Color(0xff94b3b0),
+                color: Color(0xff0b1520),
                 child: Center(child: CircularProgressIndicator()))
             : Texture(textureId: _texture!, filterQuality: FilterQuality.low);
       });

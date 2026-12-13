@@ -32,7 +32,7 @@ class BevelPanel extends StatelessWidget {
       clipper: const BevelClip(),
       child: DecoratedBox(
           decoration: BoxDecoration(
-              color: color, border: Border.all(color: Color(0x24304749))),
+              color: color, border: Border.all(color: const Color(0x24304749))),
           child: Padding(padding: padding, child: child)));
 }
 
@@ -85,16 +85,18 @@ class _GameButtonState extends State<GameButton> {
                 child: ClipPath(
                     clipper: const BevelClip(cut: 8),
                     child: Container(
+                      constraints: BoxConstraints(
+                          minHeight: widget.compact ? 38 : 44),
                       padding: EdgeInsets.symmetric(
                           horizontal: widget.compact ? 10 : 16,
-                          vertical: widget.compact ? 9 : 12),
+                          vertical: widget.compact ? 8 : 11),
                       decoration: BoxDecoration(
                           color: first,
                           border: Border(
                               bottom: BorderSide(
                                   color: bright
-                                      ? Color(0x99304749)
-                                      : Color(0x24304749),
+                                      ? const Color(0x99304749)
+                                      : const Color(0x24304749),
                                   width: 2))),
                       child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -102,30 +104,28 @@ class _GameButtonState extends State<GameButton> {
                           children: [
                             if (widget.icon != null) ...[
                               Icon(widget.icon,
-                                  color: widget.primary
-                                      ? GameColors.ink
-                                      : GameColors.ink,
-                                  size: 19),
-                              const SizedBox(width: 7)
+                                  color: GameColors.ink, size: 18),
+                              const SizedBox(width: 6)
                             ],
                             Flexible(
-                                child: Text(widget.label,
-                                    maxLines: 2,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontStyle: widget.primary
-                                            ? FontStyle.italic
-                                            : FontStyle.normal,
-                                        letterSpacing: 1,
-                                        fontSize: widget.primary
-                                            ? 21
-                                            : widget.compact
-                                                ? 12
-                                                : 15,
-                                        color: widget.primary
-                                            ? GameColors.ink
-                                            : GameColors.ink))),
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(widget.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontStyle: widget.primary
+                                                ? FontStyle.italic
+                                                : FontStyle.normal,
+                                            letterSpacing: 0.9,
+                                            fontSize: widget.primary
+                                                ? 20
+                                                : widget.compact
+                                                    ? 12
+                                                    : 15,
+                                            color: GameColors.ink)))),
                           ]),
                     ))),
           ),
