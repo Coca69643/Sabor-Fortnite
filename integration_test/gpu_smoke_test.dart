@@ -212,20 +212,25 @@ void main() {
         await native.invokeMethod<void>('evidenceMarker', 'village');
         await wait(tester, 1);
 
-        // Celeiro Alto POI (BarnWood + BarnRoof + BarnFrames + HayBale).
-        game.world.player.position = const Vec3(-76, 5, -52);
-        game.world.player.yaw = 2.6;
-        game.pitch = -0.12;
+        // Fazenda dos Celeiros POI (BarnWood + BarnRoof + BarnFrames + Silo + HayBale + Fence).
+        game.world.player.position = const Vec3(85, 3.2, -2);
+        game.world.player.yaw = 0;
+        game.pitch = -0.06;
         game.cameraRig.reset();
         await wait(tester, 2);
         await native.invokeMethod<void>('evidenceMarker', 'barn');
         await wait(tester, 1);
 
-        // Lagoa Clara POI + bot rim/health bar readability.
-        game.world.bots.first.position = const Vec3(32, 0.5, -6);
-        game.world.player.position = const Vec3(32, 3, 10);
+        // Lagoa Cristalina POI + bot rim/health bar readability.
+        final targetBot = game.world.bots.first;
+        targetBot.gliding = false;
+        targetBot.skydiving = false;
+        targetBot.grounded = true;
+        targetBot.position = const Vec3(32, 0.95, -14);
+        targetBot.yaw = 0;
+        game.world.player.position = const Vec3(32, 2.8, 2);
         game.world.player.yaw = 3.141592653589793;
-        game.pitch = -0.16;
+        game.pitch = -0.10;
         game.cameraRig.reset();
         await wait(tester, 2);
         await native.invokeMethod<void>('evidenceMarker', 'lagoon');

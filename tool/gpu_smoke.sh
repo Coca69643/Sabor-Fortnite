@@ -6,7 +6,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_MENU
 adb shell wm density 240
-adb shell wm size 720x1280
+adb shell wm size 1280x720
 adb logcat -c
 python3 tool/capture_smoke_screens.py &
 CAPTURE_PID=$!
@@ -36,7 +36,7 @@ PYERR
 fi
 if [ "$status" -eq 0 ]; then
   adb shell wm density 240
-  adb shell wm size 720x1280
+  adb shell wm size 1280x720
   adb shell am force-stop com.sabor.royale
   sleep 2
   bash tool/ci_run.sh flutter test integration_test/gpu_benchmark_test.dart -d emulator-5554 --dart-define=GPU_BENCHMARK=true 2>&1 | tee artifacts/ANDROID-5000-TRIANGLES.txt
