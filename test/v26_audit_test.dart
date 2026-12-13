@@ -195,22 +195,51 @@ void main() {
           reason: '$propName base pivot must sit at y = 0');
     }
 
-    // Verify world obstacle ground contact: no ground-level prop or foundation floats > 5cm above terrain.
+    // Verify world obstacle ground contact & structural support:
+    // Every non-built piece must either embed/contact terrain within +5cm across its
+    // footprint OR rest on an adjacent/underlying supporting structure (sill, deck, ramp).
     final world = GameWorld();
-    var groundFoundations = 0;
-    for (final o in world.obstacles.where((o) => !o.built)) {
-      final groundY = Terrain.height(o.position.x, o.position.z);
-      // Window sills, lintels, decks, and roofs intentionally sit >= 0.85m above terrain.
-      if (o.position.y > groundY + 0.80) continue;
-      // Ground-anchored structures/props must never float > 5cm above terrain,
-      // and embedded foundations stay within 3.2m below terrain center.
-      expect(o.position.y, lessThanOrEqualTo(groundY + 0.05),
-          reason: '${o.kind} at ${o.position} floats >5cm above terrain');
-      expect(o.position.y, greaterThanOrEqualTo(groundY - 3.2),
-          reason: '${o.kind} at ${o.position} buried excessively below terrain');
-      groundFoundations++;
+    final staticPieces = world.obstacles.where((o) => !o.built).toList();
+    var directGroundPieces = 0;
+    var supportedUpperPieces = 0;
+    for (final o in staticPieces) {
+      var maxFootprintTerrain = Terrain.height(o.position.x, o.position.z);
+      var minFootprintTerrain = maxFootprintTerrain;
+      for (final dx in [-o.size.x / 2, 0.0, o.size.x / 2]) {
+        for (final dz in [-o.size.z / 2, 0.0, o.size.z / 2]) {
+          final corner = Vec3(dx, 0, dz).rotateY(o.yaw) + o.position;
+          final th = Terrain.height(corner.x, corner.z);
+          if (th > maxFootprintTerrain) maxFootprintTerrain = th;
+          if (th < minFootprintTerrain) minFootprintTerrain = th;
+        }
+      }
+      final touchesGround = o.position.y <= maxFootprintTerrain + 0.05;
+      if (touchesGround) {
+        // Tower piers / foundations embed intentionally; verify bounded foundation depth.
+        expect(o.position.y, greaterThanOrEqualTo(minFootprintTerrain - 6.0),
+            reason: '${o.kind} at ${o.position} buried excessively below terrain');
+        directGroundPieces++;
+        continue;
+      }
+      final rO = math.sqrt(o.size.x * o.size.x + o.size.z * o.size.z) * 0.5;
+      final hasSupport = staticPieces.any((s) {
+        if (identical(s, o)) return false;
+        final rS = math.sqrt(s.size.x * s.size.x + s.size.z * s.size.z) * 0.5;
+        final dx = o.position.x - s.position.x;
+        final dz = o.position.z - s.position.z;
+        if (dx * dx + dz * dz > (rO + rS + 0.35) * (rO + rS + 0.35)) {
+          return false;
+        }
+        final sTop = s.position.y + s.size.y;
+        return s.position.y < o.position.y + 0.05 && sTop >= o.position.y - 0.25;
+      });
+      expect(hasSupport, isTrue,
+          reason:
+              '${o.kind} at ${o.position} floats >5cm above terrain ($maxFootprintTerrain) with no structural support');
+      supportedUpperPieces++;
     }
-    expect(groundFoundations, greaterThan(45));
+    expect(directGroundPieces, greaterThan(120));
+    expect(supportedUpperPieces, greaterThan(20));
 
     // Verify expected structural piece counts per named POI.
     int countNear(double cx, double cz, double radius) => world.obstacles
