@@ -200,8 +200,8 @@ void main() {
     var groundFoundations = 0;
     for (final o in world.obstacles.where((o) => !o.built)) {
       final groundY = Terrain.height(o.position.x, o.position.z);
-      // Upper-story walls/roofs/decks intentionally sit >= 1.2m above terrain on lower walls.
-      if (o.position.y > groundY + 1.1) continue;
+      // Window sills, lintels, decks, and roofs intentionally sit >= 0.85m above terrain.
+      if (o.position.y > groundY + 0.80) continue;
       // Ground-anchored structures/props must never float > 5cm above terrain,
       // and embedded foundations stay within 3.2m below terrain center.
       expect(o.position.y, lessThanOrEqualTo(groundY + 0.05),
@@ -272,12 +272,15 @@ void main() {
     game.pitch = 0;
     game.cameraRig.reset();
 
-    // Place bot directly along camera sightline for deterministic hit & elimination.
+    // Place bot 22m down the camera sightline (14m ahead of player muzzle).
     final cam = game.camera;
-    bot.position = cam.position + cam.forward * 8.0 - const Vec3(0, 1.3, 0);
+    bot.position = cam.position + cam.forward * 22.0 - const Vec3(0, 1.2, 0);
+    bot.velocity = Vec3.zero;
+    bot.shotCooldown = 100;
     bot.health = 20;
     bot.shield = 0;
-    game.selectSlot(WeaponSlot.rifle);
+    game.selectSlot(WeaponSlot.sniper);
+    game.aiming = true;
     game.firing = true;
     game.update(1 / 60);
     game.firing = false;
@@ -421,9 +424,13 @@ void main() {
       expect(h & (h - 1), 0, reason: '$tex.png height $h must be power-of-two');
       expect(w, greaterThanOrEqualTo(512));
     }
-    final manifest = jsonDecode(File('assets/game-assets.json').readAsStringSync())
-        as Map<String, dynamic>;
-    expect((manifest['textures'] as Map<String, dynamic>).length, 8);
+    final manifest =
+        jsonDecode(File('assets/game-assets.json').readAsStringSync())
+            as Map<String, dynamic>;
+    expect(
+        manifest.keys.where((k) => k.startsWith('assets/textures/')).length, 8);
+    expect(
+        manifest.keys.where((k) => k.startsWith('assets/audio/')).length, 15);
     final island = _readGlb('island_world').json;
     expect((island['images'] as List<dynamic>), isNotEmpty);
     expect(

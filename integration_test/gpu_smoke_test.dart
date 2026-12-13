@@ -158,7 +158,7 @@ void main() {
     final thermal =
         await native.invokeMapMethod<String, dynamic>('thermalHeadroom');
     expect(thermal, isNotNull);
-    expect(thermal!['thermalPenalty'], isNotNull);
+    expect(thermal!['thermalStatus'], isNotNull);
 
     // 3. Repeated 42m aerial drops, POIs, build/crouch/aim, HUD aspect ratios & quality presets.
     for (var run = 0; run < 2; run++) {

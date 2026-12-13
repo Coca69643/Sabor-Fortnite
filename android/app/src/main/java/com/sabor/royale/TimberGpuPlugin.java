@@ -118,6 +118,16 @@ public final class TimberGpuPlugin {
         result.success(list);
         return;
       }
+      if (call.method.equals("thermalHeadroom")) {
+        pollThermalOnMainThread();
+        java.util.HashMap<String, Object> th = new java.util.HashMap<>();
+        th.put("thermalHeadroom", (double) cachedThermalHeadroom);
+        th.put("thermalStatus", cachedThermalStatus);
+        th.put("thermalPolls", thermalPollCount);
+        th.put("sdkInt", Build.VERSION.SDK_INT);
+        result.success(th);
+        return;
+      }
       long id;
       if (call.method.equals("dispose")) {
         id = ((Number) call.arguments).longValue();

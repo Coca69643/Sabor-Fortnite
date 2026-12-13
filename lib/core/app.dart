@@ -175,7 +175,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
               final isFullOpaquePage = _nav.current == AppPage.pass ||
                   _nav.current == AppPage.modes ||
                   _nav.current == AppPage.career;
-              final studioLeftWidth = (fullW * 0.40).clamp(180.0, 520.0);
+              final studioLeftWidth = (fullW * 0.40).clamp(180.0, 720.0);
 
               return Stack(children: [
                 // Base studio floor when in Locker so 3D viewport has opaque backing.
