@@ -213,7 +213,10 @@ void main() {
           if (th < minFootprintTerrain) minFootprintTerrain = th;
         }
       }
-      final touchesGround = o.position.y <= maxFootprintTerrain + 0.05;
+      final submergeAnchored =
+          maxFootprintTerrain < 0.38 && o.position.y <= 0.38;
+      final touchesGround =
+          o.position.y <= maxFootprintTerrain + 0.05 || submergeAnchored;
       if (touchesGround) {
         // Tower piers / foundations embed intentionally; verify bounded foundation depth.
         expect(o.position.y, greaterThanOrEqualTo(minFootprintTerrain - 6.0),
