@@ -12,11 +12,11 @@ class CosmeticItem {
 
   /// Credit cost in Locker when unlocked directly (0 = starter or Pass-only).
   int get creditPrice => switch (kind) {
-        CosmeticKind.outfit => variant >= 2 ? 150 : 0,
-        CosmeticKind.extractor => variant == 0 ? 0 : 100 + variant * 40,
-        CosmeticKind.emote => variant == 0 ? 0 : 90 + variant * 35,
-        CosmeticKind.backpack => variant == 0 ? 0 : 100,
-        CosmeticKind.wrap => variant == 0 ? 0 : 100,
+        CosmeticKind.outfit => variant == 2 ? 150 : 0,
+        CosmeticKind.extractor => variant == 1 ? 140 : 0,
+        CosmeticKind.emote => variant == 1 ? 125 : 0,
+        CosmeticKind.backpack => variant == 1 ? 100 : 0,
+        CosmeticKind.wrap => variant == 1 ? 100 : 0,
       };
 }
 

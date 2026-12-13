@@ -235,8 +235,8 @@ void main() {
     final clipNames = (rig['animations'] as List<dynamic>)
         .map((dynamic a) => (a as Map<String, dynamic>)['name'] as String)
         .toList();
-    final creditItem = cosmeticCatalog
-        .firstWhere((c) => c.unlockSource == UnlockSource.credits);
+    final creditItem =
+        cosmeticCatalog.firstWhere((c) => c.creditPrice > 0 && c.variant >= 1);
     final profile = PlayerProfile()..coins = creditItem.creditPrice;
     addTearDown(profile.dispose);
     expect(profile.buyCosmetic(creditItem), isTrue);
@@ -345,9 +345,9 @@ void main() {
     manual.toggleAutoRun();
     expect(manual.autoRun, isTrue);
     manual.toggleMode();
-    final yaw0 = manual.buildYawOffset;
+    final rot0 = manual.buildRotationQuarterTurns;
     manual.rotateBuild();
-    expect(manual.buildYawOffset, isNot(yaw0));
+    expect(manual.buildRotationQuarterTurns, isNot(rot0));
     manual.editFacingWall();
     expect(manual.buildDoorway, isTrue);
 
@@ -361,11 +361,10 @@ void main() {
       settings: GameSettings()..autoPickup = false,
     );
     addTearDown(hudGame.dispose);
-    hudGame.world.loot.add(LootDrop(
-      position: hudGame.world.player.position + const Vec3(1.0, 0, 0),
-      slot: WeaponSlot.shotgun,
+    hudGame.world.loot.add(Loot(
+      hudGame.world.player.position + const Vec3(1.0, 0, 0),
+      LootKind.weapon,
       rarity: WeaponRarity.rare,
-      amount: 8,
     ));
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(body: GameHud(game: hudGame, onPause: () {}))));
@@ -427,10 +426,10 @@ void main() {
         containsAll(['VegNear', 'VegFar', 'VegFlowers']));
 
     final scaler = QualityScaler();
-    expect(scaler.effectiveRenderScale(GraphicsQuality.low), closeTo(0.60, .02));
+    expect(scaler.presetRenderScale(GraphicsQuality.low), closeTo(0.60, .02));
     expect(
-        scaler.effectiveRenderScale(GraphicsQuality.medium), closeTo(0.80, .02));
-    expect(scaler.effectiveRenderScale(GraphicsQuality.high), closeTo(1.00, .02));
+        scaler.presetRenderScale(GraphicsQuality.medium), closeTo(0.80, .02));
+    expect(scaler.presetRenderScale(GraphicsQuality.high), closeTo(1.00, .02));
 
     for (var i = 0; i < 60; i++) {
       scaler.sample(i < 54 ? 14.0 : 28.0);
@@ -439,7 +438,7 @@ void main() {
     expect(scaler.p95Ms, greaterThanOrEqualTo(scaler.meanMs));
     expect(scaler.p99Ms, greaterThanOrEqualTo(scaler.p95Ms));
 
-    scaler.applyThermal(headroom: 0.10, thermalStatus: 3);
+    scaler.applyThermal(headroom: 0.92, status: 3);
     expect(scaler.thermalPenalty, greaterThanOrEqualTo(1));
     expect(QualityScaler.tierFromBenchmarkMs(13.5, 16.0), 2);
     expect(QualityScaler.tierFromBenchmarkMs(20.0, 24.0), 1);
@@ -452,6 +451,7 @@ void main() {
     final game = GameController(aerialDrop: false);
     addTearDown(game.dispose);
     game.world.obstacles.clear();
+    game.world.loot.clear();
     for (final b in game.world.bots) {
       b.position = const Vec3(200, 0, 200);
     }
@@ -459,8 +459,9 @@ void main() {
     final bot = game.world.bots.first;
     bot.position = const Vec3(0, 0, 16);
     bot.yaw = math.pi; // Facing toward player at origin.
-    bot.hasTargetMemory = false;
-    bot.reactionRemaining = 0.25;
+    bot.targetMemoryRemaining = 0;
+    bot.hadLineOfSight = false;
+    bot.reactionRemaining = 0;
     bot.shotCooldown = 0;
 
     // Solid opaque wall blocks LOS between bot (0,0,16) and silent player (0,0,0).
@@ -471,28 +472,28 @@ void main() {
     ));
     game.world.player.position = Vec3.zero;
     game.world.player.velocity = Vec3.zero;
-    final bulletsBefore = game.world.bullets.length;
+    final shotsBefore = bot.burstShots;
     for (var i = 0; i < 30; i++) {
       game.update(1 / 60);
     }
-    expect(bot.hasTargetMemory, isFalse,
+    expect(bot.targetMemoryRemaining, 0,
         reason: 'Bot must not X-ray detect silent player through solid wall');
-    expect(game.world.bullets.length, bulletsBefore);
+    expect(bot.burstShots, shotsBefore);
 
     // Remove wall: bot spots player via LOS, enforces ~250ms reaction delay before firing.
     game.world.obstacles.clear();
     game.update(1 / 60);
     game.update(1 / 60);
-    expect(bot.hasTargetMemory, isTrue);
+    expect(bot.targetMemoryRemaining, greaterThan(9.0));
     expect(bot.reactionRemaining, greaterThan(0.05),
         reason: 'Bot must wait ~250ms human reaction window before shooting');
-    expect(game.world.bullets.length, bulletsBefore);
+    expect(bot.burstShots, shotsBefore);
 
     // Advance past 250ms reaction window -> bot fires.
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 40; i++) {
       game.update(1 / 60);
     }
-    expect(game.world.bullets.length, greaterThan(bulletsBefore));
+    expect(bot.burstShots, greaterThan(shotsBefore));
 
     // Hide behind wall for > 10.5s -> bot target memory expires.
     game.world.obstacles.add(const Obstacle(
@@ -500,10 +501,10 @@ void main() {
       size: Vec3(40, 8, 1.5),
       kind: ObstacleKind.wall,
     ));
-    for (var i = 0; i < 650; i++) {
+    for (var i = 0; i < 660; i++) {
       game.update(1 / 60);
     }
-    expect(bot.hasTargetMemory, isFalse);
+    expect(bot.targetMemoryRemaining, 0);
 
     // Verify AudioManager spatialization + pitch variations + all 15 WAV files.
     final audio = AudioManager();

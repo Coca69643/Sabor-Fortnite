@@ -636,7 +636,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                         ? 'EQUIPADO'
                         : owned
                             ? 'DISPONÍVEL'
-                            : item.unlockSource == UnlockSource.credits
+                            : item.creditPrice > 0
                                 ? '${item.creditPrice} CR'
                                 : 'BLOQUEADO • PASSE';
                     return Material(
@@ -692,8 +692,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                                   ? Icons.verified_rounded
                                   : owned
                                       ? Icons.check_circle_outline
-                                      : item.unlockSource ==
-                                              UnlockSource.credits
+                                      : item.creditPrice > 0
                                           ? Icons.hexagon_outlined
                                           : Icons.lock_outline,
                               size: 18,
@@ -740,7 +739,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
         },
       );
     }
-    if (item.unlockSource == UnlockSource.credits) {
+    if (item.creditPrice > 0) {
       return GameButton(
         label: 'DESBLOQUEAR • ${item.creditPrice} CR',
         primary: true,

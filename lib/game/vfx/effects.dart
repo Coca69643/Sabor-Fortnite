@@ -12,6 +12,7 @@ class Particle {
 class DamageNumber {
   final PooledVec3 position = PooledVec3();
   int amount = 0;
+  bool critical = false;
   Color color = const Color(0xffffffff);
   double life = 0;
 }
@@ -39,6 +40,7 @@ class Effects {
     final n = numbers.acquire()!;
     n.position.copy(position);
     n.amount = amount;
+    n.critical = critical;
     n.life = .85;
     n.color = critical
         ? const Color(0xffffdf6b)

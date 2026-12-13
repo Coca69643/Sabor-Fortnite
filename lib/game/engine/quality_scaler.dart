@@ -119,6 +119,12 @@ class QualityScaler {
         _ => 0.60,
       };
 
+  static int tierFromBenchmarkMs(double meanMs, double p95Ms) {
+    if (p95Ms <= 16.8 && meanMs <= 15.5) return 2;
+    if (p95Ms <= 25.5 && meanMs <= 22.0) return 1;
+    return 0;
+  }
+
   int targetFps(GraphicsQuality preset) => level(preset) == 2 ? 30 : 60;
 
   double distance(GraphicsQuality preset) =>

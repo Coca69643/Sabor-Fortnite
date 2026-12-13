@@ -47,6 +47,7 @@ class AppNavigationFsm extends ChangeNotifier {
   AppPage? get previous => _previous;
   int get transitions => _transitions;
   bool get canGoBack => _current.isMenuSubpage;
+  bool get isOpaqueSubpage => _current.isMenuSubpage;
   bool get rendersLobby3D =>
       _current == AppPage.lobby || _current == AppPage.locker;
 

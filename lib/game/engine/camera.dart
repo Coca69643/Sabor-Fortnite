@@ -85,7 +85,7 @@ class CameraRig {
         Vec3(aiming ? 2.5 : 3.0, aiming ? .75 : 1.25, aiming ? -6.8 : -7.8)
             .rotateY(player.yaw);
     final desiredLen = idealBack.length;
-    final dir = idealBack / desiredLen;
+    final dir = idealBack * (1 / desiredLen);
     final clear = world.raycastObstacles(anchor, dir, desiredLen);
     final safeDist = math.max(.30, clear - .22);
     // Asymmetric hysteresis: pull in immediately on wall contact, ease out slowly.
@@ -107,10 +107,11 @@ class CameraRig {
     final verifyBack = position - anchor;
     final verifyLen = verifyBack.length;
     if (verifyLen > .01) {
+      final verifyDir = verifyBack * (1 / verifyLen);
       final recheck =
-          world.raycastObstacles(anchor, verifyBack / verifyLen, verifyLen);
+          world.raycastObstacles(anchor, verifyDir, verifyLen);
       if (recheck < verifyLen) {
-        position = anchor + (verifyBack / verifyLen) * math.max(.24, recheck - .14);
+        position = anchor + verifyDir * math.max(.24, recheck - .14);
       }
     }
 

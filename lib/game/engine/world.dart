@@ -465,7 +465,7 @@ class GameWorld {
     final delta = targetEye - eye;
     final dist = delta.length;
     if (dist < .05) return true;
-    final hit = raycastObstacles(eye, delta / dist, dist);
+    final hit = raycastObstacles(eye, delta * (1 / dist), dist);
     return hit >= dist - .18;
   }
 
