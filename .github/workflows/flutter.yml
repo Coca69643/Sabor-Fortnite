@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 concurrency:
   group: flutter-${{ github.event.pull_request.number || github.ref }}
@@ -88,6 +88,35 @@ jobs:
           fi
           cat artifacts/UPGRADE-COMPATIBILITY.txt
           echo "::notice title=Android upgrade compatibility::$(cat artifacts/UPGRADE-COMPATIBILITY.txt)"
+      - name: Publish installable APK to GitHub Releases (v2.6.0)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          APK_SIZE=$(stat -c%s artifacts/timberfall-v2.6.0-android.apk)
+          APK_SHA=$(tr '\n' ' ' < artifacts/SHA256SUMS.txt)
+          echo "::notice title=APK SHA-256 and Size::size=${APK_SIZE} bytes; ${APK_SHA}"
+          NOTES="Timberfall v2.6.0+12 Android APK (com.sabor.royale, versionCode 12) — compatível com atualização direta sobre versões anteriores assinadas com a chave pública de desenvolvimento (SHA-256 do certificado: $(cat android/dev-signing/CERTIFICATE_SHA256.txt))."
+          if gh release view v2.6.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload v2.6.0 \
+              artifacts/timberfall-v2.6.0-android.apk \
+              artifacts/SHA256SUMS.txt \
+              artifacts/SIGNING.txt \
+              artifacts/APK-METADATA.txt \
+              artifacts/UPGRADE-COMPATIBILITY.txt \
+              --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create v2.6.0 \
+              artifacts/timberfall-v2.6.0-android.apk \
+              artifacts/SHA256SUMS.txt \
+              artifacts/SIGNING.txt \
+              artifacts/APK-METADATA.txt \
+              artifacts/UPGRADE-COMPATIBILITY.txt \
+              --target "$TARGET_SHA" \
+              --title "Timberfall v2.6.0+12 (Android APK)" \
+              --notes "$NOTES" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
