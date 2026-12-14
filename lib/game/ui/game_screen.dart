@@ -144,6 +144,9 @@ class _GameScreenState extends State<GameScreen>
         if (key == LogicalKeyboardKey.keyM) _game.toggleMaterial();
         if (key == LogicalKeyboardKey.keyQ) _game.toggleAim();
         if (key == LogicalKeyboardKey.keyE) _game.useMedkit();
+        if (key == LogicalKeyboardKey.keyC) _game.toggleCrouch();
+        if (key == LogicalKeyboardKey.keyG) _game.rotateBuild();
+        if (key == LogicalKeyboardKey.keyT) _game.editFacingWall();
       }
     }
     double down(LogicalKeyboardKey k) => _keys.contains(k) ? 1 : 0;

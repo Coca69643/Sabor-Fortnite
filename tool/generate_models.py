@@ -243,7 +243,7 @@ class GLB:
         self.g["accessors"].append(a)
         return i
 
-    def material(self, name, color, texture=None):
+    def material(self, name, color, texture=None, double_sided=False):
         p = {
             "baseColorFactor": [*color, 1],
             "metallicFactor": 0.05,
@@ -259,7 +259,7 @@ class GLB:
             ]
             self.g["textures"] = [{"sampler": 0, "source": 0}]
         self.g["materials"].append(
-            {"name": name, "pbrMetallicRoughness": p, "doubleSided": False}
+            {"name": name, "pbrMetallicRoughness": p, "doubleSided": double_sided}
         )
         return len(self.g["materials"]) - 1
 
@@ -503,6 +503,48 @@ def island():
             roads.tri(points[0], points[2], points[1])
             roads.tri(points[3], points[1], points[2])
     g.node("Roads", roads, g.material("road_sand", (0.65, 0.57, 0.41)))
+    tuft_mat = g.material("meadow_tuft", (0.29, 0.58, 0.22), double_sided=True)
+    flower_mat = g.material("wildflower", (0.94, 0.76, 0.24), double_sided=True)
+    veg_near = Geo()
+    veg_far = Geo()
+    pois = [(-27, 12), (-30, -29), (0, 22), (32, -24), (0, -55), (85, 35), (65, 100), (-85, -65)]
+    for i in range(920):
+        # Golden-angle deterministic meadow distribution across the island.
+        ang = i * 2.3999632297
+        rad = 11.0 + 132.0 * math.sqrt((i + 0.5) / 920.0)
+        vx = math.cos(ang) * rad
+        vz = math.sin(ang) * rad
+        vy = height(vx, vz)
+        if vy < 0.85:
+            continue
+        if any(max(abs(vx - px), abs(vz - pz)) < 19 for px, pz in pois):
+            continue
+        if abs(vz - 12 - 3 * math.sin((vx + 27) * 0.07)) < 4.0:
+            continue
+        target = veg_near if rad < 88 else veg_far
+        h_blade = 0.52 + (i % 5) * 0.09
+        w_blade = 0.34 + (i % 3) * 0.07
+        for rot in (0.35 + (i % 7) * 0.2, 1.92 + (i % 7) * 0.2):
+            dx, dz = math.cos(rot) * w_blade, math.sin(rot) * w_blade
+            a = (vx - dx, vy - 0.04, vz - dz)
+            b = (vx + dx, vy - 0.04, vz + dz)
+            c = (vx + dx * 0.65, vy + h_blade, vz + dz * 0.65)
+            d = (vx - dx * 0.65, vy + h_blade, vz - dz * 0.65)
+            up = [(0, 1, 0), (0, 1, 0), (0, 1, 0)]
+            target.tri(a, b, c, [(0, 0), (1, 0), (1, 1)], up)
+            target.tri(a, c, d, [(0, 0), (1, 1), (0, 1)], up)
+    flowers = Geo()
+    for i in range(260):
+        ang = i * 3.883222077
+        rad = 14.0 + 110.0 * math.sqrt((i + 0.5) / 260.0)
+        vx, vz = math.cos(ang) * rad, math.sin(ang) * rad
+        vy = height(vx, vz)
+        if vy < 1.1 or any(max(abs(vx - px), abs(vz - pz)) < 20 for px, pz in pois):
+            continue
+        flowers.sphere((vx, vy + 0.32, vz), (0.24, 0.16, 0.24), 5, 3)
+    g.node("VegNear", veg_near, tuft_mat)
+    g.node("VegFar", veg_far, tuft_mat)
+    g.node("VegFlowers", flowers, flower_mat)
     g.save("island_world.glb")
 
 
@@ -576,6 +618,8 @@ def character():
         g.node(label + "_boot", geo, dark, lower)
     # Arms are modelled to shared, measured grip points; weapon is chest-mounted.
     # Both hands, weapon and arms inherit chest recoil, so grips cannot drift apart.
+    upper_arms = []
+    elbows = []
     for label, shoulder, elbow, hand in [
         ("right", (0.31, 0.29, 0.01), (0.44, -0.22, 0.10), (0.20, -0.065, 0.50)),
         ("left", (-0.31, 0.29, 0.01), (-0.35, -0.23, 0.41), (0.20, -0.080, 0.81)),
@@ -592,6 +636,8 @@ def character():
         geo.capsule((0, 0, 0), sub(hand, elbow), 0.062)
         geo.sphere(sub(hand, elbow), (0.065, 0.065, 0.075))
         g.node(label + "_fore_mesh", geo, gloves, fore)
+        upper_arms.append(arm)
+        elbows.append(fore)
     geo = Geo()
     geo.box((0, 0.21, -0.29), (0.34, 0.36, 0.20))
     geo.box((0, 0.0, -0.29), (0.28, 0.12, 0.18))
@@ -610,26 +656,123 @@ def character():
         geo.capsule((side * 0.3, 1.5, 0.2), (side * 1.8, 3.4, 0.1), 0.012, 5)
     g.node("canopy", geo, fabric, wing)
     g.animation(
+        "Idle",
+        [
+            (chest, (1, 0, 0), [0.0, 0.03, 0.0, -0.02, 0.0]),
+            (head, (0, 1, 0), [0.0, 0.12, 0.0, -0.12, 0.0]),
+            (upper_arms[0], (1, 0, 0), [0.0, 0.025, 0.0, -0.02, 0.0]),
+            (upper_arms[1], (1, 0, 0), [0.0, 0.025, 0.0, -0.02, 0.0]),
+        ],
+    )
+    g.animation(
+        "Walk",
+        [
+            (thighs[0], (1, 0, 0), [-0.38, 0.0, 0.38, 0.0, -0.38]),
+            (thighs[1], (1, 0, 0), [0.38, 0.0, -0.38, 0.0, 0.38]),
+            (knees[0], (1, 0, 0), [0.35, 0.05, 0.0, 0.18, 0.35]),
+            (knees[1], (1, 0, 0), [0.0, 0.18, 0.35, 0.05, 0.0]),
+            (chest, (0, 1, 0), [-0.05, 0.0, 0.05, 0.0, -0.05]),
+        ],
+    )
+    g.animation(
         "Run",
         [
-            (thighs[0], (1, 0, 0), [-0.65, 0, 0.65, 0, -0.65]),
-            (thighs[1], (1, 0, 0), [0.65, 0, -0.65, 0, 0.65]),
-            (knees[0], (1, 0, 0), [0.6, 0, 0, 0.3, 0.6]),
-            (knees[1], (1, 0, 0), [0, 0.3, 0.6, 0, 0]),
+            (thighs[0], (1, 0, 0), [-0.68, 0.0, 0.68, 0.0, -0.68]),
+            (thighs[1], (1, 0, 0), [0.68, 0.0, -0.68, 0.0, 0.68]),
+            (knees[0], (1, 0, 0), [0.65, 0.05, 0.0, 0.32, 0.65]),
+            (knees[1], (1, 0, 0), [0.0, 0.32, 0.65, 0.05, 0.0]),
+            (chest, (1, 0, 0), [0.12, 0.15, 0.12, 0.15, 0.12]),
         ],
     )
     g.animation(
         "Jump",
         [
-            (thighs[0], (1, 0, 0), [0, -0.3, -0.6, -0.3, 0]),
-            (knees[0], (1, 0, 0), [0, 0.5, 1, 0.5, 0]),
+            (thighs[0], (1, 0, 0), [0.0, -0.35, -0.62, -0.30, 0.0]),
+            (thighs[1], (1, 0, 0), [0.0, -0.20, -0.42, -0.20, 0.0]),
+            (knees[0], (1, 0, 0), [0.0, 0.52, 0.98, 0.48, 0.0]),
+            (knees[1], (1, 0, 0), [0.0, 0.42, 0.78, 0.38, 0.0]),
         ],
     )
     g.animation(
         "Glide",
         [
-            (thighs[0], (1, 0, 0), [0.2, 0.25, 0.2, 0.15, 0.2]),
-            (thighs[1], (1, 0, 0), [0.2, 0.15, 0.2, 0.25, 0.2]),
+            (thighs[0], (1, 0, 0), [0.22, 0.28, 0.22, 0.16, 0.22]),
+            (thighs[1], (1, 0, 0), [0.22, 0.16, 0.22, 0.28, 0.22]),
+            (upper_arms[0], (0, 0, 1), [0.68, 0.72, 0.68, 0.64, 0.68]),
+            (upper_arms[1], (0, 0, 1), [-0.68, -0.64, -0.68, -0.72, -0.68]),
+        ],
+    )
+    g.animation(
+        "Crouch",
+        [
+            (thighs[0], (1, 0, 0), [-0.58, -0.56, -0.58, -0.60, -0.58]),
+            (thighs[1], (1, 0, 0), [-0.58, -0.60, -0.58, -0.56, -0.58]),
+            (knees[0], (1, 0, 0), [0.92, 0.90, 0.92, 0.94, 0.92]),
+            (knees[1], (1, 0, 0), [0.92, 0.94, 0.92, 0.90, 0.92]),
+            (chest, (1, 0, 0), [0.18, 0.19, 0.18, 0.17, 0.18]),
+        ],
+    )
+    g.animation(
+        "Aim",
+        [
+            (chest, (0, 1, 0), [0.12, 0.12, 0.12, 0.12, 0.12]),
+            (head, (1, 0, 0), [-0.06, -0.06, -0.06, -0.06, -0.06]),
+            (upper_arms[0], (1, 0, 0), [-0.14, -0.14, -0.14, -0.14, -0.14]),
+            (upper_arms[1], (1, 0, 0), [-0.14, -0.14, -0.14, -0.14, -0.14]),
+        ],
+    )
+    g.animation(
+        "Shoot",
+        [
+            (chest, (1, 0, 0), [-0.14, -0.06, -0.02, 0.0, 0.0]),
+            (upper_arms[0], (1, 0, 0), [-0.22, -0.10, -0.03, 0.0, 0.0]),
+            (upper_arms[1], (1, 0, 0), [-0.22, -0.10, -0.03, 0.0, 0.0]),
+        ],
+    )
+    g.animation(
+        "Reload",
+        [
+            (upper_arms[1], (1, 0, 0), [0.0, 0.48, 0.62, 0.30, 0.0]),
+            (elbows[1], (1, 0, 0), [0.0, -0.55, -0.70, -0.35, 0.0]),
+            (chest, (0, 0, 1), [0.0, 0.08, 0.10, 0.05, 0.0]),
+        ],
+    )
+    g.animation(
+        "Hurt",
+        [
+            (chest, (1, 0, 0), [-0.28, -0.18, -0.08, -0.02, 0.0]),
+            (head, (1, 0, 0), [-0.22, -0.14, -0.05, 0.0, 0.0]),
+        ],
+    )
+    g.animation(
+        "Death",
+        [
+            (pelvis, (1, 0, 0), [0.0, -0.45, -0.95, -1.35, -1.48]),
+            (knees[0], (1, 0, 0), [0.0, 0.25, 0.45, 0.30, 0.15]),
+            (knees[1], (1, 0, 0), [0.0, 0.20, 0.38, 0.25, 0.10]),
+        ],
+    )
+    g.animation(
+        "Harvest",
+        [
+            (upper_arms[0], (1, 0, 0), [-0.75, -0.15, 0.55, 0.0, -0.75]),
+            (upper_arms[1], (1, 0, 0), [-0.65, -0.10, 0.48, 0.0, -0.65]),
+            (chest, (1, 0, 0), [-0.12, 0.0, 0.20, 0.05, -0.12]),
+        ],
+    )
+    g.animation(
+        "Build",
+        [
+            (upper_arms[0], (1, 0, 0), [0.22, 0.32, 0.20, 0.28, 0.22]),
+            (upper_arms[1], (0, 1, 0), [-0.18, 0.18, -0.18, 0.18, -0.18]),
+        ],
+    )
+    g.animation(
+        "Heal",
+        [
+            (upper_arms[0], (1, 0, 0), [0.45, 0.52, 0.45, 0.52, 0.45]),
+            (upper_arms[1], (1, 0, 0), [0.45, 0.52, 0.45, 0.52, 0.45]),
+            (head, (1, 0, 0), [0.16, 0.20, 0.16, 0.20, 0.16]),
         ],
     )
     g.save("character_rig.glb")
@@ -659,7 +802,8 @@ def props():
             geo.sphere(p, r, 6 if low else 9, 3 if low else 5)
         g.node("crown", geo, green, root)
     geo = Geo()
-    geo.sphere((0, 0.6, 0), (1.4, 1.1, 1.2), 7, 3)
+    # Ground-seated boulder: every vertex has y >= 0.0 so base rests on terrain.
+    geo.sphere((0, 0.85, 0), (1.4, 0.85, 1.2), 7, 4)
     g.node("Rock", geo, stone)
     geo = Geo()
     geo.box((0, 0, 0), (1, 0.55, 0.75))
@@ -803,15 +947,20 @@ def props():
     geo.box((0, 0, 0), (1, 1, 1))
     g.node("Water", geo, water)
     for name, color in [
-        ("BarnWood", (0.56, 0.32, 0.17)),
-        ("RiftMetal", (0.40, 0.51, 0.59)),
-        ("HayBale", (0.88, 0.69, 0.24)),
+        ("BarnWood", (0.72, 0.24, 0.16)),
+        ("RiftMetal", (0.36, 0.50, 0.60)),
+        ("HayBale", (0.90, 0.71, 0.24)),
     ]:
         geo = Geo()
-        geo.box((0, 0.5, 0), (1, 1, 1))
+        # Base pivot strictly at y = 0.0 so vertical scaling never floats pieces!
+        geo.box((0, 0.0, 0), (1, 1, 1))
         if name == "BarnWood":
-            for y in [0.15, 0.35, 0.55, 0.75, 0.95]:
-                geo.box((0, y, -0.506), (1.01, 0.018, 0.018))
+            for y in [0.16, 0.36, 0.56, 0.76, 0.94]:
+                geo.box((0, y, -0.506), (1.01, 0.02, 0.02))
+                geo.box((0, y, 0.506), (1.01, 0.02, 0.02))
+        if name == "HayBale":
+            for x in [-0.26, 0.26]:
+                geo.box((x, 0.0, 0), (0.04, 1.01, 1.02))
         g.node(name, geo, g.material(name.lower(), color))
     geo = Geo()
     for i in range(20):
@@ -825,17 +974,17 @@ def props():
         geo.tri(p, up, uq)
         geo.tri(p, uq, q)
         geo.tri((0, 1.12, 0), uq, up)
-    g.node("Silo", geo, g.material("silo", (0.67, 0.72, 0.73)))
+    g.node("Silo", geo, g.material("silo", (0.70, 0.75, 0.77)))
     geo = Geo()
     for x in [-0.47, 0.47]:
-        geo.box((x, 0.5, 0), (0.06, 1, 0.8))
-    for y in [0.35, 0.78]:
+        geo.box((x, 0.0, 0), (0.06, 1, 0.8))
+    for y in [0.32, 0.74]:
         geo.box((0, y, 0), (1, 0.09, 0.3))
     g.node("Fence", geo, wood)
     geo = Geo()
     for i in range(20):
         top = (i + 1) / 20
-        geo.box((0, top / 2, -0.5 + (i + 0.5) / 20), (1, top, 1 / 20))
+        geo.box((0, 0.0, -0.5 + (i + 0.5) / 20), (1, top, 1 / 20))
     g.node("Stairs", geo, wood)
     # Frame geometry surrounds the physical door/window voids of the six city houses.
     frames = Geo()
@@ -861,6 +1010,31 @@ def props():
             lattice.capsule((x, y, -4), (x, y + 4, 4), 0.065, 5)
             lattice.capsule((x, y, 4), (x, y + 4, -4), 0.065, 5)
     g.node("RiftBraces", lattice, g.material("brushed_steel", (0.38, 0.52, 0.58)))
+    barn_trim = Geo()
+    # White/cream painted timber trim, doorway jambs, hayloft window & gable beams for barns (16x8x22).
+    for x in [-8.08, 8.08]:
+        for z in [-11.06, 0.0, 11.06]:
+            barn_trim.box((x, 0.0, z), (0.22, 7.95, 0.22))
+        for z in [-5.5, 5.5]:
+            barn_trim.box((x, 3.8, z), (0.24, 1.8, 2.2))
+    for x in [-3.05, 3.05]:
+        barn_trim.box((x, 0.0, -11.12), (0.22, 5.2, 0.22))
+    barn_trim.box((0, 5.1, -11.12), (6.3, 0.24, 0.22))
+    barn_trim.box((0, 5.8, -11.12), (2.4, 1.7, 0.20))
+    barn_trim.box((0, 7.85, -11.10), (16.3, 0.18, 0.22))
+    barn_trim.box((0, 7.85, 11.10), (16.3, 0.18, 0.22))
+    g.node("BarnFrames", barn_trim, g.material("barn_cream_trim", (0.94, 0.90, 0.80)))
+    shadow = Geo()
+    for i in range(16):
+        a, b = i * math.tau / 16, (i + 1) * math.tau / 16
+        c0 = (0.0, 0.03, 0.0)
+        p1 = (math.cos(a), 0.03, math.sin(a))
+        p2 = (math.cos(b), 0.03, math.sin(b))
+        uv0 = (0.5, 0.5)
+        uv1 = (0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a))
+        uv2 = (0.5 + 0.5 * math.cos(b), 0.5 + 0.5 * math.sin(b))
+        shadow.tri(c0, p2, p1, [uv0, uv2, uv1], [(0, 1, 0), (0, 1, 0), (0, 1, 0)])
+    g.node("ShadowDisc", shadow, g.material("contact_shadow", (0.05, 0.08, 0.10)))
     g.save("environment_props.glb")
 
 
@@ -877,6 +1051,7 @@ def weapons():
         "Grenade",
         "Medkit",
         "Wall",
+        "WallDoor",
         "Ramp",
         "Floor",
     ]:
@@ -909,6 +1084,12 @@ def weapons():
             material = cloth
         elif name == "Wall":
             geo.box((0, 0, 0), (1, 1, 1))
+            material = wood
+        elif name == "WallDoor":
+            # Normalized 1x1x1 wall with central doorway opening [x:-0.22..0.22, y:0..0.75].
+            geo.box((-0.36, 0, 0), (0.28, 1.0, 1.0))
+            geo.box((0.36, 0, 0), (0.28, 1.0, 1.0))
+            geo.box((0, 0.75, 0), (0.44, 0.25, 1.0))
             material = wood
         elif name == "Floor":
             geo.box((0, 0, 0), (1, 1, 1))
@@ -1004,7 +1185,24 @@ def check():
         if path.name == "benchmark_5000.glb":
             assert tris == 5000
         if path.name == "character_rig.glb":
-            assert {a["name"] for a in j["animations"]} == {"Run", "Jump", "Glide"}
+            expected_anims = {
+                "Idle", "Walk", "Run", "Jump", "Glide", "Crouch", "Aim",
+                "Shoot", "Reload", "Hurt", "Death", "Harvest", "Build", "Heal",
+            }
+            assert {a["name"] for a in j["animations"]} == expected_anims
+        if path.name in ("environment_props.glb", "weapons_and_builds.glb"):
+            grounded_names = {
+                "PlasterWall", "RoofRed", "RoofBlue", "BarnWood", "RiftMetal",
+                "Silo", "HayBale", "Fence", "Stairs", "JumpPad", "Rock",
+                "Wall", "WallDoor", "Ramp", "Floor",
+            }
+            for node in j["nodes"]:
+                if node["name"] in grounded_names and "mesh" in node:
+                    acc = j["accessors"][
+                        j["meshes"][node["mesh"]]["primitives"][0]["attributes"]["POSITION"]
+                    ]
+                    min_y = acc["min"][1]
+                    assert abs(min_y) <= 0.01, f'{node["name"]} base pivot {min_y} != 0' 
         scene = trimesh.load(path, force="scene")
         assert sum(len(mesh.faces) for mesh in scene.geometry.values()) == tris
         for mesh in scene.geometry.values():

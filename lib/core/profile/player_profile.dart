@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'cosmetics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -8,13 +9,42 @@ enum GraphicsQuality { low, medium, high }
 
 enum ArenaMode { solo, quick, training }
 
+/// Three explicit mobile aim modes defined by Stage 4 of the audit.
+enum AimMode { manual, assisted, autoFire }
+
 class GameSettings {
   double volume = .7;
   double cameraSensitivity = 1;
   double aimSensitivity = 0.55;
+  double scopeSensitivity = 0.35;
   bool invertY = false;
   bool sound = true;
+  bool lobbyMusic = true;
+  bool autoPickup = true;
+  bool leftHanded = false;
+  bool debugBounds = false;
+  bool benchmarkDone = false;
+  double renderScale = 0.0; // 0.0 = automatic preset (0.60 / 0.80 / 1.00)
+  double hudScale = 1.0;
+  double hudOpacity = 0.92;
+  AimMode aimMode = AimMode.assisted;
   GraphicsQuality quality = GraphicsQuality.medium;
+
+  bool get aimAssist => aimMode != AimMode.manual;
+  set aimAssist(bool enabled) {
+    aimMode = enabled ? AimMode.assisted : AimMode.manual;
+  }
+
+  double effectiveRenderScale(int effectiveQualityTier) {
+    if (renderScale >= 0.50 && renderScale <= 1.0) {
+      return renderScale;
+    }
+    return effectiveQualityTier == 0
+        ? 1.0
+        : effectiveQualityTier == 1
+            ? 0.80
+            : 0.60;
+  }
 }
 
 class Appearance {
@@ -60,9 +90,31 @@ class PlayerProfile extends ChangeNotifier {
         item.id,
     'outfit:1'
   };
+
   bool owns(CosmeticItem item) => item.kind == CosmeticKind.outfit
       ? unlocked.contains(item.variant)
       : owned.contains(item.id);
+
+  bool isEquipped(CosmeticItem item) => switch (item.kind) {
+        CosmeticKind.outfit => appearance.skin == item.variant,
+        CosmeticKind.backpack => appearance.backpack == item.variant,
+        CosmeticKind.extractor => appearance.extractor == item.variant,
+        CosmeticKind.wrap => appearance.weapon == item.variant,
+        CosmeticKind.emote => appearance.emote == item.variant,
+      };
+
+  bool buyCosmetic(CosmeticItem item) {
+    if (owns(item)) return false;
+    final cost = item.creditPrice;
+    if (cost <= 0 || coins < cost) return false;
+    coins -= cost;
+    owned.add(item.id);
+    if (item.kind == CosmeticKind.outfit) {
+      unlocked.add(item.variant);
+    }
+    return true;
+  }
+
   bool buyElite() {
     if (elite || coins < 500) {
       return false;
@@ -80,7 +132,6 @@ class PlayerProfile extends ChangeNotifier {
         claimed.contains(reward.id)) {
       return false;
     }
-    // Resolve from the canonical table, never trust a UI-provided item or amount.
     final canonical = FieldReward.at(reward.tier, reward.elite);
     claimed.add(canonical.id);
     coins += canonical.credits;
@@ -180,6 +231,13 @@ class PlayerProfile extends ChangeNotifier {
           .values[((data['mode'] as num?)?.toInt() ?? 0).clamp(0, 2).toInt()];
       matches =
           ((data['matches'] as num?)?.toInt() ?? 0).clamp(0, 10000000).toInt();
+      // Reconcile pre-v2.5 migrated profiles that accumulated XP before match
+      // counters existed, ensuring 0 matches never shows an impossible level > 1.
+      if (!data.containsKey('matches') && xp > 0) {
+        matches = math.max(1, (xp / 90).ceil());
+      } else if (matches == 0 && history.isEmpty && data['schema'] == null) {
+        xp = 0;
+      }
       wins = ((data['wins'] as num?)?.toInt() ?? 0).clamp(0, matches).toInt();
       totalKills =
           ((data['kills'] as num?)?.toInt() ?? 0).clamp(0, 100000000).toInt();
@@ -216,11 +274,28 @@ class PlayerProfile extends ChangeNotifier {
           ((data['camera'] as num?)?.toDouble() ?? 1).clamp(.3, 2.5).toDouble();
       settings.aimSensitivity =
           ((data['aim'] as num?)?.toDouble() ?? .55).clamp(.2, 1.5).toDouble();
+      settings.scopeSensitivity =
+          ((data['scope'] as num?)?.toDouble() ?? .35).clamp(.15, 1.2).toDouble();
       settings.volume = ((data['volume'] as num?)?.toDouble() ?? .7)
           .clamp(0.0, 1.0)
           .toDouble();
       settings.invertY = data['invert'] == true;
       settings.sound = data['sound'] != false;
+      settings.lobbyMusic = data['lobbyMusic'] != false;
+      settings.autoPickup = data['autoPickup'] != false;
+      settings.leftHanded = data['leftHanded'] == true;
+      settings.benchmarkDone = data['benchmarkDone'] == true;
+      settings.renderScale = ((data['renderScale'] as num?)?.toDouble() ?? 0.0)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      settings.hudScale = ((data['hudScale'] as num?)?.toDouble() ?? 1.0)
+          .clamp(0.8, 1.25)
+          .toDouble();
+      settings.hudOpacity = ((data['hudOpacity'] as num?)?.toDouble() ?? 0.92)
+          .clamp(0.45, 1.0)
+          .toDouble();
+      settings.aimMode = AimMode.values[
+          ((data['aimMode'] as num?)?.toInt() ?? 1).clamp(0, 2).toInt()];
       settings.quality = GraphicsQuality.values[
           ((data['quality'] as num?)?.toInt() ?? 1).clamp(0, 2).toInt()];
       final legacyOwned = data['unlocked'];
@@ -258,7 +333,7 @@ class PlayerProfile extends ChangeNotifier {
       await prefs.setString(
           storageKey,
           jsonEncode({
-            'schema': 4,
+            'schema': 5,
             'extractor': appearance.extractor,
             'emote': appearance.emote,
             'elite': elite,
@@ -279,9 +354,18 @@ class PlayerProfile extends ChangeNotifier {
             'weapon': appearance.weapon,
             'camera': settings.cameraSensitivity,
             'aim': settings.aimSensitivity,
+            'scope': settings.scopeSensitivity,
             'invert': settings.invertY,
             'quality': settings.quality.index,
             'sound': settings.sound,
+            'lobbyMusic': settings.lobbyMusic,
+            'autoPickup': settings.autoPickup,
+            'leftHanded': settings.leftHanded,
+            'benchmarkDone': settings.benchmarkDone,
+            'renderScale': settings.renderScale,
+            'hudScale': settings.hudScale,
+            'hudOpacity': settings.hudOpacity,
+            'aimMode': settings.aimMode.index,
             'unlocked': unlocked.toList(),
           }));
     } on MissingPluginException {

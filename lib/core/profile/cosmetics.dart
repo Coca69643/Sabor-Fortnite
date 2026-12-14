@@ -9,6 +9,15 @@ class CosmeticItem {
   final String name;
   final ItemRarity rarity;
   String get id => '${kind.name}:$variant';
+
+  /// Credit cost in Locker when unlocked directly (0 = starter or Pass-only).
+  int get creditPrice => switch (kind) {
+        CosmeticKind.outfit => variant == 2 ? 150 : 0,
+        CosmeticKind.extractor => variant == 1 ? 140 : 0,
+        CosmeticKind.emote => variant == 1 ? 125 : 0,
+        CosmeticKind.backpack => variant == 1 ? 100 : 0,
+        CosmeticKind.wrap => variant == 1 ? 100 : 0,
+      };
 }
 
 const cosmeticCatalog = <CosmeticItem>[
@@ -31,6 +40,7 @@ const cosmeticCatalog = <CosmeticItem>[
   CosmeticItem(CosmeticKind.emote, 2, 'ALONGAR', ItemRarity.epic),
   CosmeticItem(CosmeticKind.emote, 3, 'VITÓRIA', ItemRarity.legendary),
 ];
+
 String kindLabel(CosmeticKind kind) => const [
       'Trajes',
       'Mochilas',
@@ -38,6 +48,7 @@ String kindLabel(CosmeticKind kind) => const [
       'Envelopamentos',
       'Gestos'
     ][kind.index];
+
 String rarityLabel(ItemRarity rarity) =>
     const ['Comum', 'Raro', 'Épico', 'Lendário'][rarity.index];
 

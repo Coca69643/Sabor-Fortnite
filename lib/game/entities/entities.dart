@@ -31,6 +31,9 @@ class Actor {
   final pose = ActorPose();
   Appearance appearance = Appearance();
   bool extracting = false;
+  bool crouching = false;
+  double deathTimer = 0;
+
   bool get gliding => fsm.hfsm.motion.state == Motion.gliding || skydiving;
   set gliding(bool value) {
     if (value) {
@@ -66,6 +69,11 @@ class Bot extends Actor {
   final brain = BotFsm();
   double heardRemaining = 0, hurtRemaining = 0, healBudget = 50;
   Vec3? heardPosition;
+  Vec3? lastKnownTargetPos;
+  double targetMemoryRemaining = 0;
+  double reactionRemaining = 0;
+  bool hadLineOfSight = false;
+  double focusTime = 0;
   Vec3? cover;
   bool builtCover = false;
   WeaponRarity rarity = WeaponRarity.common;
@@ -91,6 +99,7 @@ class Obstacle {
     this.built = false,
     this.stone = false,
     this.metal = false,
+    this.doorway = false,
     this.visual = 0,
   });
   final Vec3 position; // Base center, not geometric center.
@@ -100,10 +109,35 @@ class Obstacle {
   final bool built;
   final bool stone;
   final bool metal;
+  final bool doorway;
 
-  /// 0 ordinary, 1 plaster facade, 2 red roof, 3 blue roof.
+  /// 0 ordinary, 1 plaster, 2 red roof, 3 blue roof, 4 barn wood, 5 rift metal,
+  /// 6 silo, 7 hay bale, 8 fence, 9 stairs, 10 doorway wall.
   final int visual;
   Vec3 get center => position + Vec3(0, size.y / 2, 0);
+
+  Obstacle copyWith({
+    Vec3? position,
+    Vec3? size,
+    double? yaw,
+    ObstacleKind? kind,
+    bool? built,
+    bool? stone,
+    bool? metal,
+    bool? doorway,
+    int? visual,
+  }) =>
+      Obstacle(
+        position: position ?? this.position,
+        size: size ?? this.size,
+        yaw: yaw ?? this.yaw,
+        kind: kind ?? this.kind,
+        built: built ?? this.built,
+        stone: stone ?? this.stone,
+        metal: metal ?? this.metal,
+        doorway: doorway ?? this.doorway,
+        visual: visual ?? this.visual,
+      );
 }
 
 class Loot {

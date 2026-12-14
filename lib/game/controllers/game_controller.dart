@@ -20,6 +20,15 @@ import '../engine/world_regions.dart';
 import '../fsm/bot_fsm.dart';
 import '../vfx/effects.dart';
 
+enum SoundCueKind { shot, step, chest }
+
+class SoundCue {
+  SoundCue(this.position, this.kind, this.remaining);
+  Vec3 position;
+  SoundCueKind kind;
+  double remaining;
+}
+
 class GameController extends ChangeNotifier {
   GameController(
       {int seed = 42,
@@ -111,7 +120,27 @@ class GameController extends ChangeNotifier {
   double get sensitivity => settings.cameraSensitivity;
   set sensitivity(double value) => settings.cameraSensitivity = value;
   bool firing = false, building = false, paused = false, aiming = false;
-  bool sprint = false;
+  bool sprint = false, autoRun = false, buildDoorway = false;
+  int buildRotationQuarterTurns = 0;
+  bool get crouching => world.player.crouching;
+  double killMarker = 0;
+  bool lastHitWasShield = false;
+  double _autoFireLock = 0;
+  final List<SoundCue> soundCues = [];
+
+  void _emitSoundCue(Vec3 pos, SoundCueKind kind, [double duration = 0.75]) {
+    for (final c in soundCues) {
+      if (c.kind == kind && horizontalDistance(c.position, pos) < 4.5) {
+        c.position = pos;
+        c.remaining = math.max(c.remaining, duration);
+        return;
+      }
+    }
+    if (soundCues.length >= 12) {
+      soundCues.removeAt(0);
+    }
+    soundCues.add(SoundCue(pos, kind, duration));
+  }
   BuildKind buildKind = BuildKind.wall;
   MaterialKind material = MaterialKind.wood;
   WeaponSlot slot = WeaponSlot.rifle;
@@ -335,18 +364,41 @@ class GameController extends ChangeNotifier {
     if (paused || phase != MatchPhase.playing) {
       return;
     }
-    final sensitivity =
-        aiming ? settings.aimSensitivity : settings.cameraSensitivity;
+    var sens = !aiming
+        ? settings.cameraSensitivity
+        : slot == WeaponSlot.sniper
+            ? settings.scopeSensitivity
+            : settings.aimSensitivity;
+    // Predictable target friction slowdown (never snaps or locks through walls).
+    if (settings.aimMode != AimMode.manual &&
+        slot != WeaponSlot.pickaxe &&
+        slot != WeaponSlot.heal) {
+      final cam = camera;
+      for (final bot in world.bots) {
+        if (!bot.alive) continue;
+        final toBot = bot.position + const Vec3(0, 1.15, 0) - cam.position;
+        final dist = toBot.length;
+        if (dist < 2.5 || dist > 95) continue;
+        final dot = toBot.normalized.dot(cam.forward);
+        if (dot > math.cos(.075) &&
+            world.raycastObstacles(cam.position, toBot.normalized, dist) >=
+                dist - .6) {
+          sens *= 0.58;
+          break;
+        }
+      }
+    }
     world.player.yaw =
-        wrapAngle(world.player.yaw + delta.dx * .005 * sensitivity);
+        wrapAngle(world.player.yaw + delta.dx * .005 * sens);
     pitch =
-        (pitch + delta.dy * .004 * sensitivity * (settings.invertY ? 1 : -1))
+        (pitch + delta.dy * .004 * sens * (settings.invertY ? 1 : -1))
             .clamp(-.75, .65)
             .toDouble();
   }
 
   void jump() {
     if (!world.player.gliding && !paused && phase == MatchPhase.playing) {
+      world.player.crouching = false;
       characterController.requestJump();
       effects.burst(world.player.position, const Color(0xBBD9D7AB),
           count: 4, force: 1);
@@ -354,9 +406,98 @@ class GameController extends ChangeNotifier {
     }
   }
 
+  void toggleCrouch() {
+    if (paused || phase != MatchPhase.playing || world.player.gliding) return;
+    world.player.crouching = !world.player.crouching;
+    if (world.player.crouching) {
+      sprint = false;
+      autoRun = false;
+    }
+    hud.value++;
+  }
+
+  void toggleAutoRun() {
+    if (paused || phase != MatchPhase.playing) return;
+    autoRun = !autoRun;
+    if (autoRun) {
+      world.player.crouching = false;
+      sprint = true;
+      announce('Corrida automática ativada');
+    }
+    hud.value++;
+  }
+
+  void rotateBuild() {
+    buildRotationQuarterTurns = (buildRotationQuarterTurns + 1) % 4;
+    hud.value++;
+  }
+
+  void editFacingWall() {
+    if (paused || phase != MatchPhase.playing) return;
+    final origin = world.player.position + const Vec3(0, 1.15, 0);
+    final forward = const Vec3(0, 0, 1).rotateY(world.player.yaw);
+    var bestDist = 5.8;
+    var bestIndex = -1;
+    for (var i = 0; i < world.obstacles.length; i++) {
+      final o = world.obstacles[i];
+      if (!o.built || o.kind != ObstacleKind.wall) continue;
+      final d = horizontalDistance(o.position, world.player.position);
+      if (d < bestDist) {
+        final toWall = (o.center - origin).normalized;
+        if (toWall.dot(forward) > 0.35) {
+          bestDist = d;
+          bestIndex = i;
+        }
+      }
+    }
+    if (bestIndex >= 0) {
+      final target = world.obstacles[bestIndex];
+      final nextDoor = !target.doorway;
+      world.obstacles[bestIndex] = target.copyWith(
+        doorway: nextDoor,
+        visual: nextDoor ? 10 : 0,
+      );
+      audio?.play(GameSound.build);
+      announce(nextDoor ? 'Porta aberta na parede' : 'Parede restaurada');
+      hud.value++;
+      return;
+    }
+    if (building && buildKind == BuildKind.wall) {
+      buildDoorway = !buildDoorway;
+      announce(buildDoorway ? 'Molde: parede com porta' : 'Molde: parede cheia');
+      hud.value++;
+    }
+  }
+
+  Loot? get nearbyInteractableLoot {
+    Loot? best;
+    var bestDist = 2.6;
+    for (final l in world.loot) {
+      if (l.collected) continue;
+      final d = l.position.distanceTo(world.player.position);
+      if (d < bestDist) {
+        bestDist = d;
+        best = l;
+      }
+    }
+    return best;
+  }
+
+  void interact() {
+    if (paused || phase != MatchPhase.playing || !world.player.alive) return;
+    final item = nearbyInteractableLoot;
+    if (item != null) {
+      _collectSingleLoot(item);
+      hud.value++;
+    }
+  }
+
   void toggleAim() {
     aiming = !aiming;
-    sprint = false;
+    if (aiming) {
+      sprint = false;
+      autoRun = false;
+    }
     hud.value++;
   }
 
@@ -369,6 +510,9 @@ class GameController extends ChangeNotifier {
 
   void selectBuild(BuildKind value) {
     buildKind = value;
+    if (value != BuildKind.wall) {
+      buildDoorway = false;
+    }
     hud.value++;
   }
 
@@ -460,6 +604,10 @@ class GameController extends ChangeNotifier {
     const grid = 4.0;
     final p = Vec3((ahead.x / grid).round() * grid, ahead.y,
         (ahead.z / grid).round() * grid);
+    final snappedYaw =
+        (world.player.yaw / (math.pi / 2)).round() * (math.pi / 2) +
+            buildRotationQuarterTurns * (math.pi / 2);
+    final isDoor = buildKind == BuildKind.wall && buildDoorway;
     return Obstacle(
         position: Vec3(p.x, world.floorAt(p, world.player.position.y), p.z),
         size: buildKind == BuildKind.wall
@@ -472,8 +620,10 @@ class GameController extends ChangeNotifier {
             : buildKind == BuildKind.floor
                 ? ObstacleKind.floor
                 : ObstacleKind.ramp,
-        yaw: (world.player.yaw / (math.pi / 2)).round() * (math.pi / 2),
+        yaw: snappedYaw,
         built: true,
+        doorway: isDoor,
+        visual: isDoor ? 10 : 0,
         stone: material == MaterialKind.stone,
         metal: material == MaterialKind.metal);
   }
@@ -568,8 +718,15 @@ class GameController extends ChangeNotifier {
       audio!.masterVolume = settings.volume;
     }
     killFeed.removeWhere((e) => world.elapsed - e.time > 6);
+    for (var i = soundCues.length - 1; i >= 0; i--) {
+      soundCues[i].remaining -= dt;
+      if (soundCues[i].remaining <= 0) {
+        soundCues.removeAt(i);
+      }
+    }
     effects.update(dt);
     directionalHit = math.max(0, directionalHit - dt);
+    killMarker = math.max(0, killMarker - dt);
     _shotCooldown = math.max(0, _shotCooldown - dt);
     bloom = math.max(0, bloom - dt * (firing ? .012 : .09));
     _shakeUntil.removeWhere((o, t) => t < world.elapsed);
@@ -592,15 +749,23 @@ class GameController extends ChangeNotifier {
     _traversalCooldown = math.max(0, _traversalCooldown - dt);
     final player = world.player;
     final previous = player.position;
-    final length = movement.distance;
-    final input = length > 1 ? movement / length : movement;
+    if (autoRun && (movement.dy > 0.35 || firing || aiming || building)) {
+      autoRun = false;
+    }
+    final rawMove = autoRun && movement.distance < 0.15
+        ? const Offset(0, -1)
+        : movement;
+    final length = rawMove.distance;
+    final input = length > 1 ? rawMove / length : rawMove;
     final speed = player.gliding
         ? 14.0
-        : aiming
-            ? 4.4
-            : sprint && !building
-                ? 11.5
-                : 8.2;
+        : player.crouching
+            ? 5.0
+            : aiming
+                ? 4.4
+                : (sprint || autoRun) && !building
+                    ? 11.5
+                    : 8.2;
     characterController.move(
         world, Vec3(input.dx, 0, -input.dy).rotateY(player.yaw), speed, dt);
     player.speed =
@@ -610,11 +775,27 @@ class GameController extends ChangeNotifier {
     _traversal();
     _footstep -= dt;
     if (player.speed > 1 && player.grounded && _footstep <= 0) {
-      _footstep = sprint ? .22 : .34;
-      audio?.play(GameSound.step, volume: .22);
+      _footstep = player.crouching
+          ? .42
+          : (sprint || autoRun)
+              ? .22
+              : .34;
+      audio?.playFootstep(
+        surface: world.surfaceMaterialAt(player.position),
+        volume: player.crouching ? .11 : .24,
+      );
+    }
+    if (simulationSteps % 15 == 0) {
+      for (final l in world.loot) {
+        if (!l.collected &&
+            l.kind == LootKind.chest &&
+            horizontalDistance(l.position, player.position) < 18) {
+          _emitSoundCue(l.position, SoundCueKind.chest, 0.32);
+        }
+      }
     }
     if (healRemaining > 0) {
-      if (movement.distance > .08 || firing || !player.alive) {
+      if (rawMove.distance > .08 || firing || !player.alive) {
         _cancelHeal();
       } else {
         healRemaining = math.max(0, healRemaining - dt);
@@ -645,8 +826,30 @@ class GameController extends ChangeNotifier {
         }
       }
     }
-    cameraRig.update(world, pitch, aiming, sprint && player.speed > 7.6, dt,
+    cameraRig.update(
+        world, pitch, aiming, (sprint || autoRun) && player.speed > 7.6, dt,
         zoom: adsZoom);
+    var autoTriggered = false;
+    if (!firing &&
+        !building &&
+        settings.aimMode == AimMode.autoFire &&
+        slot != WeaponSlot.pickaxe &&
+        slot != WeaponSlot.heal &&
+        !player.gliding &&
+        reloadRemaining <= 0 &&
+        healRemaining <= 0) {
+      if (_reticleOnVisibleEnemy()) {
+        _autoFireLock += dt;
+        if (_autoFireLock >= 0.09) {
+          autoTriggered = true;
+          _shoot();
+        }
+      } else {
+        _autoFireLock = 0;
+      }
+    } else {
+      _autoFireLock = 0;
+    }
     if (firing) {
       if (building) {
         build();
@@ -654,7 +857,10 @@ class GameController extends ChangeNotifier {
         _shoot();
       }
     }
-    _animate(player, dt, aiming: aiming, shooting: firing && _shotCooldown > 0);
+    _animate(player, dt,
+        aiming: aiming,
+        shooting: (firing || autoTriggered) && _shotCooldown > 0,
+        strafeInput: input.dx);
     for (final bot in world.bots) {
       if (bot.alive) {
         if (training) {
@@ -664,12 +870,23 @@ class GameController extends ChangeNotifier {
           _updateBot(bot, dt);
         }
       } else {
-        bot.dissolve = math.min(1, bot.dissolve + dt * 1.8);
+        bot.deathTimer = math.max(0, bot.deathTimer - dt);
+        bot.dissolve = math.min(1, bot.dissolve + dt * 1.4);
+        bot.pose.update(
+          dt: dt,
+          time: world.elapsed,
+          speed: 0,
+          grounded: true,
+          turn: 0,
+          state: PlayerState.eliminated,
+          alive: false,
+          hfsm: bot.fsm.hfsm,
+        );
       }
     }
     if (outsideStorm) {
       final wasAlive = player.alive;
-      _damage(player, dt * 8);
+      _damage(player, dt * 8, silentTick: simulationSteps % 45 != 0);
       if (wasAlive && !player.alive) {
         killFeed.insert(0, KillEvent('TEMPESTADE', 'VOCÊ', world.elapsed));
       }
@@ -714,6 +931,21 @@ class GameController extends ChangeNotifier {
     }
   }
 
+  bool _reticleOnVisibleEnemy() {
+    final cam = camera;
+    final maxDist = slot == WeaponSlot.shotgun ? 24.0 : 75.0;
+    final wallDist = world.raycastObstacles(cam.position, cam.forward, maxDist);
+    for (final bot in world.bots) {
+      if (!bot.alive) continue;
+      final hit = raySphere(
+          cam.position, cam.forward, bot.position + const Vec3(0, 1.15, 0), .78);
+      if (hit != null && hit < wallDist) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void _orientLegs(Actor actor, Vec3 velocity, double dt) {
     final moving = horizontalDistance(velocity, Vec3.zero) > .001;
     var target = moving ? math.atan2(velocity.x, velocity.z) : actor.yaw;
@@ -727,7 +959,7 @@ class GameController extends ChangeNotifier {
   }
 
   void _animate(Actor actor, double dt,
-      {bool aiming = false, bool shooting = false}) {
+      {bool aiming = false, bool shooting = false, double strafeInput = 0}) {
     final previousMotion = actor.fsm.hfsm.motion.state;
     actor.fsm.step(
         gliding: actor.gliding,
@@ -760,6 +992,9 @@ class GameController extends ChangeNotifier {
         grounded: actor.grounded,
         turn: actor == world.player ? movement.dx * .15 : 0,
         state: actor.fsm.state,
+        crouching: actor.crouching,
+        alive: actor.alive,
+        strafeInput: strafeInput,
         hfsm: actor.fsm.hfsm,
         backpedal:
             actor.velocity.dot(const Vec3(0, 0, 1).rotateY(actor.yaw)) < -.2);
@@ -799,19 +1034,33 @@ class GameController extends ChangeNotifier {
     }
     _shotCooldown = melee ? .5 : WeaponStats.cooldown(slot, rarity);
     world.player.pose.shot();
-    cameraRig.kick(slot == WeaponSlot.shotgun ? .7 : .25);
+    if (melee) {
+      cameraRig.kick(.18);
+    } else if (slot == WeaponSlot.sniper) {
+      cameraRig.kick(.76, verticalKick: .036);
+    } else if (slot == WeaponSlot.shotgun) {
+      cameraRig.kick(.58, verticalKick: .024);
+    } else {
+      cameraRig.kick(.22, verticalKick: .008);
+    }
     audio?.play(
         melee
             ? GameSound.pickaxe
             : slot == WeaponSlot.shotgun
                 ? GameSound.shotgun
                 : GameSound.rifle,
-        pitch: 1 + rarity.index * .06);
+        pitch: (slot == WeaponSlot.sniper ? 0.84 : 1.0) + rarity.index * .05);
+    // Distance-noised gunshot perception: bots hear approximate origin, never exact GPS.
     for (final bot in world.bots) {
-      if (bot.alive &&
-          horizontalDistance(bot.position, world.player.position) < 42) {
-        bot.heardRemaining = 5;
-        bot.heardPosition = world.player.position;
+      if (!bot.alive) continue;
+      final dist = horizontalDistance(bot.position, world.player.position);
+      if (dist < (melee ? 16 : 52)) {
+        final noiseAmp = (dist * 0.13).clamp(0.4, 6.5);
+        final jitterAngle = _random.nextDouble() * math.pi * 2;
+        bot.heardRemaining = 10.0;
+        bot.heardPosition = world.player.position +
+            Vec3(math.cos(jitterAngle) * noiseAmp, 0,
+                math.sin(jitterAngle) * noiseAmp);
       }
     }
     if (melee) {
@@ -850,19 +1099,20 @@ class GameController extends ChangeNotifier {
         const Vec3(.4, 1.38, .8).rotateY(world.player.yaw);
     final centerDirection =
         assistedDirection(muzzle, (target - muzzle).normalized);
+    final crouchFactor = world.player.crouching ? 0.68 : 1.0;
     final pellets = WeaponStats.pellets(slot);
     for (var pellet = 0; pellet < pellets; pellet++) {
       shotsFired++;
-      // Evenly distributed concentric cone; center pellet follows the reticle.
       final angle =
           pellets == 1 ? _random.nextDouble() * math.pi * 2 : pellet * 2.399963;
-      final spread = slot == WeaponSlot.sniper
-          ? (aiming ? 0.0 : .022)
-          : pellets == 1
-              ? (bloom - .006) *
-                  (aiming ? .45 : 1) *
-                  math.sqrt(_random.nextDouble())
-              : .085 * math.sqrt(pellet / (pellets - 1));
+      final spread = (slot == WeaponSlot.sniper
+              ? (aiming ? 0.0 : .022)
+              : pellets == 1
+                  ? (bloom - .006) *
+                      (aiming ? .45 : 1) *
+                      math.sqrt(_random.nextDouble())
+                  : .085 * math.sqrt(pellet / (pellets - 1))) *
+          crouchFactor;
       final right = const Vec3(1, 0, 0).rotateY(world.player.yaw);
       final direction = (centerDirection +
               right * (math.cos(angle) * spread) +
@@ -905,7 +1155,9 @@ class GameController extends ChangeNotifier {
       }
       final end = muzzle + direction * bulletDistance;
       world.trace(muzzle, end);
-      effects.burst(end, const Color(0xFFFFCF7A), count: pellets == 1 ? 3 : 1);
+      effects.burst(end,
+          critical ? const Color(0xFFFF9838) : const Color(0xFFFFCF7A),
+          count: pellets == 1 ? (critical ? 7 : 4) : 2);
       if (victim == null && obstruction != null) {
         damageStructure(
             obstruction, WeaponStats.damage(slot, rarity).toDouble());
@@ -923,8 +1175,11 @@ class GameController extends ChangeNotifier {
     hud.value++;
   }
 
-  /// Small touch cone, limited correction; LOS from muzzle prevents wall locks.
+  /// Small touch cone, limited correction; disabled in manual mode; LOS verified.
   Vec3 assistedDirection(Vec3 origin, Vec3 direction) {
+    if (settings.aimMode == AimMode.manual) {
+      return direction;
+    }
     Bot? best;
     var alignment = math.cos(.035);
     for (final bot in world.bots) {
@@ -947,7 +1202,7 @@ class GameController extends ChangeNotifier {
       return direction;
     }
     final toward = (best.position + const Vec3(0, 1.15, 0) - origin).normalized;
-    return (direction * .72 + toward * .28).normalized;
+    return (direction * .76 + toward * .24).normalized;
   }
 
   Obstacle? _obstruction(Vec3 origin, Vec3 direction, double distance) {
@@ -1082,13 +1337,25 @@ class GameController extends ChangeNotifier {
     final absorbed = math.min(bot.shield, amount.toDouble());
     bot.shield -= absorbed;
     bot.health = math.max(0, bot.health - (amount - absorbed));
-    bot.hurtRemaining = .55;
-    bot.heardRemaining = 5;
-    bot.heardPosition = world.player.position;
+    bot.pose.triggerHurt(critical ? 1.0 : 0.8);
+    bot.hurtRemaining = .65;
+    bot.heardRemaining = 10.0;
+    final jitter = (_random.nextDouble() - 0.5) * 3.0;
+    bot.heardPosition = world.player.position + Vec3(jitter, 0, -jitter);
     effects.damage(bot.position + const Vec3(0, 2.2, 0), amount,
         shield: shield, critical: critical);
-    hitMarker = .18;
-    audio?.play(GameSound.hitmarker, volume: .35);
+    effects.burst(
+        bot.position + Vec3(0, critical ? 1.8 : 1.15, 0),
+        critical
+            ? const Color(0xFFFF8830)
+            : shield
+                ? const Color(0xFF5AD8FF)
+                : const Color(0xFFFFDF7A),
+        count: critical ? 8 : 5,
+        force: critical ? 2.2 : 1.4);
+    hitMarker = critical ? .26 : .18;
+    audio?.play(critical ? GameSound.headshot : GameSound.hitmarker,
+        volume: critical ? .48 : .36);
     if (shield && bot.shield == 0) {
       audio?.play(GameSound.shieldBreak);
     }
@@ -1098,6 +1365,7 @@ class GameController extends ChangeNotifier {
   }
 
   void _eliminate(Bot bot, bool credited, {String killer = 'TEMPESTADE'}) {
+    bot.deathTimer = 1.15;
     killFeed.insert(
         0,
         KillEvent(
@@ -1115,9 +1383,11 @@ class GameController extends ChangeNotifier {
     bot.fsm.transition(PlayerState.eliminated);
     bot.brain.transition(BotState.eliminated);
     effects.burst(bot.position + const Vec3(0, 1, 0), const Color(0xFFC6B794),
-        count: 5, force: 1.5);
+        count: 7, force: 1.8);
     if (credited) {
       eliminations++;
+      killMarker = .42;
+      audio?.play(GameSound.kill, volume: .52);
       world.loot.add(Loot(bot.position, LootKind.ammo));
       world.loot.add(Loot(bot.position + const Vec3(1, 0, 0), LootKind.wood));
       announce('ELIMINAÇÃO  +25 XP');
@@ -1155,33 +1425,82 @@ class GameController extends ChangeNotifier {
     final distance = horizontalDistance(bot.position, player.position);
     final eye = bot.position + const Vec3(0, 1.4, 0);
     final line = player.position + const Vec3(0, 1.1, 0) - eye;
-    final visible = distance < 58 &&
+    final hasLos = distance < 58 &&
         world.raycastObstacles(eye, line.normalized, line.length) >=
             line.length - .5;
+    // Vision cone check (160 deg forward, or immediate close/hurt awareness).
+    final facingDot = line.normalized.dot(const Vec3(0, 0, 1).rotateY(bot.yaw));
+    final visible = hasLos &&
+        (distance < 26 || bot.hurtRemaining > 0 || facingDot > -0.25);
+
+    // 250ms human reaction delay on unseen -> seen transition + 10s target memory.
+    if (visible && !bot.hadLineOfSight) {
+      bot.reactionRemaining = math.max(bot.reactionRemaining, 0.24);
+    }
+    bot.hadLineOfSight = visible;
+    bot.reactionRemaining = math.max(0, bot.reactionRemaining - dt);
+
+    if (visible) {
+      bot.lastKnownTargetPos = player.position;
+      bot.targetMemoryRemaining = 10.0;
+      bot.focusTime = math.min(3.5, bot.focusTime + dt);
+    } else {
+      bot.targetMemoryRemaining = math.max(0, bot.targetMemoryRemaining - dt);
+      bot.focusTime = math.max(0, bot.focusTime - dt * 1.8);
+      if (bot.targetMemoryRemaining <= 0) {
+        bot.lastKnownTargetPos = null;
+      }
+    }
+
+    // Bots also hear non-crouching player sprints within 18m with distance noise.
+    if (!visible &&
+        player.alive &&
+        !player.crouching &&
+        player.speed > 7.5 &&
+        distance < 18) {
+      bot.heardRemaining = math.max(bot.heardRemaining, 3.5);
+      bot.heardPosition ??= player.position +
+          Vec3((_random.nextDouble() - .5) * 4, 0,
+              (_random.nextDouble() - .5) * 4);
+    }
+
     bot.heardRemaining -= dt;
     bot.hurtRemaining -= dt;
-    Loot? nearestLoot;
-    var lootScore = 45.0;
-    for (final item in world.loot) {
-      if (item.collected ||
-          horizontalDistance(item.position, Vec3.zero) >
-              world.stormRadius - 3) {
-        continue;
-      }
-      final distance = horizontalDistance(bot.position, item.position);
-      final score = distance * (item.kind == LootKind.chest ? .65 : 1);
-      if (distance < 45 && score < lootScore) {
-        nearestLoot = item;
-        lootScore = score;
-      }
+
+    // Half-bot staggered tick for O(N) loot scan to halve perception CPU cost.
+    Loot? nearestLoot = bot.lootTarget;
+    if (nearestLoot != null && nearestLoot.collected) {
+      nearestLoot = null;
+      bot.lootTarget = null;
     }
-    if (bot.lootTarget != nearestLoot) {
-      bot.chestProgress = 0;
-      bot.lootTarget = nearestLoot;
+    if ((simulationSteps + bot.id).isEven || nearestLoot == null) {
+      Loot? scanned;
+      var lootScore = 45.0;
+      for (final item in world.loot) {
+        if (item.collected ||
+            horizontalDistance(item.position, Vec3.zero) >
+                world.stormRadius - 3) {
+          continue;
+        }
+        final dLoot = horizontalDistance(bot.position, item.position);
+        final score = dLoot * (item.kind == LootKind.chest ? .65 : 1);
+        if (dLoot < 45 && score < lootScore) {
+          scanned = item;
+          lootScore = score;
+        }
+      }
+      if (bot.lootTarget != scanned) {
+        bot.chestProgress = 0;
+        bot.lootTarget = scanned;
+      }
+      nearestLoot = scanned;
     }
+
     final lootDistance = nearestLoot == null
         ? double.infinity
         : horizontalDistance(bot.position, nearestLoot.position);
+    final hasMemoryOrSound =
+        bot.heardRemaining > 0 || bot.targetMemoryRemaining > 0;
     bot.brain.step(
         lootAvailable: nearestLoot != null,
         atChest: nearestLoot?.kind == LootKind.chest && lootDistance < 2.1,
@@ -1190,14 +1509,16 @@ class GameController extends ChangeNotifier {
         health: bot.health,
         distance: distance,
         visible: visible,
-        heardShot: bot.heardRemaining > 0,
+        heardShot: hasMemoryOrSound,
         recentlyHurt: bot.hurtRemaining > 0,
         safeToHeal: !visible && bot.hurtRemaining <= -1.8 && bot.healBudget > 0,
         dt: dt);
     if (bot.hurtRemaining > 0 &&
         !bot.builtCover &&
         world.obstacles.where((o) => o.built).length < 48) {
-      final threat = (bot.heardPosition ?? player.position) - bot.position;
+      final threat =
+          (bot.lastKnownTargetPos ?? bot.heardPosition ?? player.position) -
+              bot.position;
       final toward = Vec3(threat.x, 0, threat.z).normalized;
       final p = bot.position + toward * 2.8;
       if (!world.blocked(p) && horizontalDistance(p, player.position) > 3) {
@@ -1205,7 +1526,7 @@ class GameController extends ChangeNotifier {
             position: Vec3(p.x, GameWorld.terrainHeight(p.x, p.z), p.z),
             size: const Vec3(3, 2.8, .35),
             kind: ObstacleKind.wall,
-            yaw: math.atan2(delta.x, delta.z),
+            yaw: math.atan2(threat.x, threat.z),
             built: true));
         bot.builtCover = true;
       }
@@ -1228,7 +1549,14 @@ class GameController extends ChangeNotifier {
               nearestLoot.collected = true;
               if (chest) {
                 nearestLoot.openedAt = world.elapsed;
-                audio?.play(GameSound.chest, volume: .18);
+                audio?.playSpatial(
+                  GameSound.chest,
+                  listener: player.position,
+                  listenerYaw: player.yaw,
+                  source: bot.position,
+                  maxDistance: 36,
+                  volume: .32,
+                );
               }
               bot.lootCollected++;
               if (nearestLoot.rarity.index > bot.rarity.index) {
@@ -1254,16 +1582,32 @@ class GameController extends ChangeNotifier {
                   .toDouble());
         }
       case BotState.investigate:
-        target = bot.heardPosition ?? target;
-        moveSpeed = 4;
+        final mem = bot.lastKnownTargetPos ?? bot.heardPosition;
+        if (mem != null) {
+          // Approach via slight flank rather than straight-line wall-hack.
+          final toMem = mem - bot.position;
+          final perp = Vec3(toMem.z, 0, -toMem.x).normalized *
+              (bot.id.isEven ? 3.2 : -3.2);
+          target = toMem.length > 7 ? mem + perp : mem;
+        }
+        moveSpeed = 4.1;
       case BotState.engage:
-        target = distance > 13 ? player.position : bot.position;
+        if (visible) {
+          final flank = Vec3(delta.z, 0, -delta.x).normalized *
+              (bot.id.isEven ? 2.5 : -2.5);
+          target = distance > 14 ? player.position + flank : bot.position;
+        } else {
+          target = bot.lastKnownTargetPos ?? bot.patrolTarget;
+        }
+        moveSpeed = 3.6;
       case BotState.strafe:
         target = bot.position +
-            Vec3(delta.z, 0, -delta.x).normalized * (bot.id.isEven ? 4 : -4);
-        moveSpeed = 3.8;
+            Vec3(delta.z, 0, -delta.x).normalized * (bot.id.isEven ? 4.5 : -4.5);
+        moveSpeed = 4.0;
       case BotState.takeCover:
-        bot.cover ??= _coverFor(bot);
+        if ((simulationSteps + bot.id).isEven || bot.cover == null) {
+          bot.cover ??= _coverFor(bot);
+        }
         target = bot.cover!;
         moveSpeed = 5;
         if (!bot.builtCover &&
@@ -1311,9 +1655,12 @@ class GameController extends ChangeNotifier {
       moveSpeed = 6;
     }
     final direction = target - bot.position;
-    bot.yaw = visible
-        ? math.atan2(delta.x, delta.z)
-        : math.atan2(direction.x, direction.z);
+    final aimRef = visible
+        ? delta
+        : (bot.lastKnownTargetPos != null
+            ? bot.lastKnownTargetPos! - bot.position
+            : direction);
+    bot.yaw = math.atan2(aimRef.x, aimRef.z);
     if (horizontalDistance(target, bot.position) > .3) {
       final steering = botNavigation.steer(world, bot, target, dt);
       world.move(bot, steering * (dt * moveSpeed));
@@ -1322,25 +1669,56 @@ class GameController extends ChangeNotifier {
     }
     _gravity(bot, dt);
     bot.speed = dt > 0 ? horizontalDistance(old, bot.position) / dt : 0;
+    if (bot.speed > 1.5 &&
+        bot.grounded &&
+        distance < 25 &&
+        (simulationSteps + bot.id * 5) % 20 == 0) {
+      _emitSoundCue(bot.position, SoundCueKind.step, 0.45);
+      audio?.playFootstep(
+        surface: world.surfaceMaterialAt(bot.position),
+        volume: 0.22,
+        listener: player.position,
+        listenerYaw: player.yaw,
+        source: bot.position,
+      );
+    }
     bot.shotCooldown -= dt;
     final firingState = bot.brain.state == BotState.engage ||
         bot.brain.state == BotState.strafe;
     if (player.alive &&
         visible &&
+        bot.reactionRemaining <= 0 &&
         distance < 55 &&
         firingState &&
         bot.shotCooldown <= 0) {
       bot.burstShots++;
       bot.shotCooldown =
-          bot.burstShots % 3 == 0 ? 1.2 + _random.nextDouble() * .5 : .18;
-      final accurate = _random.nextDouble() < .52;
+          bot.burstShots % 3 == 0 ? 1.05 + _random.nextDouble() * .25 : .18;
+      // Distance-based dispersion tightening over focusTime and widening on movement.
+      final hitChance = (0.62 -
+              distance * 0.0065 +
+              math.min(0.18, bot.focusTime * 0.07) -
+              (player.speed > 7.5 ? 0.14 : 0.0) -
+              (!player.grounded ? 0.16 : 0.0) -
+              (bot.speed > 2.5 ? 0.08 : 0.0))
+          .clamp(0.18, 0.72);
+      final accurate = _random.nextDouble() < hitChance;
+      final missSpread = (1.1 + distance * 0.035) * (_random.nextBool() ? 1 : -1);
       final end = accurate
           ? player.position + const Vec3(0, 1.1, 0)
-          : player.position + const Vec3(3, 2, 0);
+          : player.position +
+              Vec3(missSpread, 0.8 + _random.nextDouble() * 0.9, -missSpread * .6);
       world.trace(eye, end, enemy: true);
       bot.pose.shot();
-      audio?.play(GameSound.rifle,
-          volume: (.25 * (1 - distance / 35)).clamp(0.0, .25).toDouble());
+      _emitSoundCue(bot.position, SoundCueKind.shot, 0.85);
+      audio?.playSpatial(
+        bot.weapon == WeaponSlot.shotgun ? GameSound.shotgun : GameSound.rifle,
+        listener: player.position,
+        listenerYaw: player.yaw,
+        source: bot.position,
+        maxDistance: 58,
+        volume: .42,
+      );
       if (accurate) {
         final amount = bot.weapon == WeaponSlot.shotgun
             ? (24 * (1 - distance / 40).clamp(.2, 1)).toDouble()
@@ -1366,15 +1744,17 @@ class GameController extends ChangeNotifier {
         bot.yaw = math.atan2(aim.x, aim.z);
         world.trace(eye, other.position + const Vec3(0, 1.1, 0), enemy: true);
         bot.pose.shot();
+        _emitSoundCue(bot.position, SoundCueKind.shot, 0.7);
         bot.shotCooldown =
             1.3 - _random.nextDouble() * .3 - bot.rarity.index * .08;
         final amount = 14.0 + bot.rarity.index * 3;
         final absorbed = math.min(other.shield, amount);
         other.shield -= absorbed;
         other.health = math.max(0, other.health - (amount - absorbed));
+        other.pose.triggerHurt(0.75);
         other.hurtRemaining = .55;
         other.heardPosition = bot.position;
-        other.heardRemaining = 4;
+        other.heardRemaining = 6;
         if (!other.alive) {
           _eliminate(other, false, killer: 'ECO-${bot.id + 1}');
         }
@@ -1382,7 +1762,7 @@ class GameController extends ChangeNotifier {
       }
     }
     _orientLegs(bot, bot.position - old, dt);
-    _animate(bot, dt, aiming: visible, shooting: bot.shotCooldown > 1.0);
+    _animate(bot, dt, aiming: visible, shooting: bot.shotCooldown > 0.95);
   }
 
   Vec3 _coverFor(Bot bot) {
@@ -1395,85 +1775,103 @@ class GameController extends ChangeNotifier {
         distance = d;
       }
     }
+    final threatOrigin =
+        bot.lastKnownTargetPos ?? bot.heardPosition ?? world.player.position;
     if (best == null) {
-      return bot.position +
-          (bot.position - world.player.position).normalized * 7;
+      return bot.position + (bot.position - threatOrigin).normalized * 7;
     }
-    final away = (best.position - world.player.position).normalized;
+    final away = (best.position - threatOrigin).normalized;
     return best.position +
         Vec3(away.x, 0, away.z).normalized *
             (math.max(best.size.x, best.size.z) / 2 + 1.4);
   }
 
-  void _damage(Actor actor, double amount, {Vec3? source}) {
+  void _damage(Actor actor, double amount,
+      {Vec3? source, bool silentTick = false}) {
     if (actor == world.player && amount > 0) {
       _cancelHeal();
     }
-    final shield = actor.shield;
+    final prevShield = actor.shield;
     final absorbed = math.min(actor.shield, amount);
     actor.shield -= absorbed;
     actor.health = math.max(0, actor.health - (amount - absorbed));
-    damageFlash = .65;
-    if (source != null) {
-      directionalHit = .65;
-      damageDirection =
-          math.atan2(source.x - actor.position.x, source.z - actor.position.z);
-      cameraRig.kick(.35);
+    actor.pose.triggerHurt(source != null ? 0.9 : 0.45);
+    if (actor == world.player && amount > 0) {
+      lastHitWasShield = absorbed > 0 && actor.health > 0;
+      damageFlash = .65;
+      directionalHit = math.max(directionalHit, source != null ? .72 : .42);
+      if (source != null) {
+        damageDirection = math.atan2(
+            source.x - actor.position.x, source.z - actor.position.z);
+        cameraRig.kick(.32);
+      }
+      if (!silentTick) {
+        audio?.play(GameSound.damage, volume: .42);
+      }
     }
-    if (shield > 0 && actor.shield == 0) {
+    if (prevShield > 0 && actor.shield == 0) {
       audio?.play(GameSound.shieldBreak);
     }
   }
 
+  bool _collectSingleLoot(Loot loot) {
+    if (loot.collected) return false;
+    switch (loot.kind) {
+      case LootKind.health:
+        if (world.player.health >= 100) {
+          return false;
+        }
+        world.player.health = math.min(100, world.player.health + 40);
+        announce('+40 de vida');
+      case LootKind.shield:
+        if (world.player.shield >= 100) {
+          return false;
+        }
+        world.player.shield = math.min(100, world.player.shield + 50);
+        announce('+50 de escudo');
+      case LootKind.ammo:
+        reserve += 45;
+        announce('+45 munições');
+      case LootKind.wood:
+        wood += 60;
+        announce('+60 de madeira');
+      case LootKind.stone:
+        stone += 60;
+        announce('+60 de pedra');
+      case LootKind.weapon:
+        if (loot.rarity.index <= rarity.index) {
+          return false;
+        }
+        rarity = loot.rarity;
+        announce('RIFLE ${rarity.name.toUpperCase()}  •  dano ampliado');
+      case LootKind.chest:
+        loot.openedAt = world.elapsed;
+        reserve += 30;
+        wood += 40;
+        medkits++;
+        if (loot.rarity.index > rarity.index) {
+          rarity = loot.rarity;
+        }
+        audio?.play(GameSound.chest);
+        effects.burst(
+            loot.position + const Vec3(0, 1, 0), const Color(0xFFFFDB71),
+            count: 5);
+        announce('BAÚ ABERTO  •  arma, munição e kit');
+    }
+    loot.collected = true;
+    return true;
+  }
+
   void _collectLoot() {
+    if (!settings.autoPickup) {
+      return;
+    }
     for (final loot in world.loot) {
       if (loot.collected ||
           loot.position.distanceTo(world.player.position) > 2.1) {
         continue;
       }
-      switch (loot.kind) {
-        case LootKind.health:
-          if (world.player.health >= 100) {
-            continue;
-          }
-          world.player.health = math.min(100, world.player.health + 40);
-          announce('+40 de vida');
-        case LootKind.shield:
-          if (world.player.shield >= 100) {
-            continue;
-          }
-          world.player.shield = math.min(100, world.player.shield + 50);
-          announce('+50 de escudo');
-        case LootKind.ammo:
-          reserve += 45;
-          announce('+45 munições');
-        case LootKind.wood:
-          wood += 60;
-          announce('+60 de madeira');
-        case LootKind.stone:
-          stone += 60;
-          announce('+60 de pedra');
-        case LootKind.weapon:
-          if (loot.rarity.index <= rarity.index) {
-            continue;
-          }
-          rarity = loot.rarity;
-          announce('RIFLE ${rarity.name.toUpperCase()}  •  dano ampliado');
-        case LootKind.chest:
-          loot.openedAt = world.elapsed;
-          reserve += 30;
-          wood += 40;
-          medkits++;
-          if (loot.rarity.index > rarity.index) {
-            rarity = loot.rarity;
-          }
-          audio?.play(GameSound.chest);
-          effects.burst(
-              loot.position + const Vec3(0, 1, 0), const Color(0xFFFFDB71),
-              count: 5);
-          announce('BAÚ ABERTO  •  arma, munição e kit');
-      }
-      loot.collected = true;
+      _collectSingleLoot(loot);
     }
   }
 

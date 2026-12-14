@@ -4,8 +4,15 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 
 class VirtualJoystick extends StatefulWidget {
-  const VirtualJoystick({super.key, required this.onChanged});
+  const VirtualJoystick({
+    super.key,
+    required this.onChanged,
+    this.onDoubleTap,
+    this.autoRun = false,
+  });
   final ValueChanged<Offset> onChanged;
+  final VoidCallback? onDoubleTap;
+  final bool autoRun;
 
   @override
   State<VirtualJoystick> createState() => _VirtualJoystickState();
@@ -14,6 +21,7 @@ class VirtualJoystick extends StatefulWidget {
 class _VirtualJoystickState extends State<VirtualJoystick> {
   int? _pointer;
   Offset _offset = Offset.zero;
+  int _lastDownEpochMs = 0;
 
   void _move(Offset point) {
     final delta = (point - const Offset(65, 65)) / 45;
@@ -33,6 +41,13 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
           if (_pointer != null) return;
+          final now = DateTime.now().millisecondsSinceEpoch;
+          if (now - _lastDownEpochMs < 320) {
+            widget.onDoubleTap?.call();
+            _lastDownEpochMs = 0;
+          } else {
+            _lastDownEpochMs = now;
+          }
           _pointer = e.pointer;
           _move(e.localPosition);
         },
@@ -56,19 +71,34 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
                 height: 118,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0x66EDE8D6),
-                  border: Border.all(color: const Color(0x6651654D), width: 2),
+                  color: widget.autoRun
+                      ? const Color(0x88E9C96D)
+                      : const Color(0x66EDE8D6),
+                  border: Border.all(
+                      color: widget.autoRun
+                          ? GameColors.yellow
+                          : const Color(0x6651654D),
+                      width: 2),
                 ),
               ),
-              const Icon(Icons.add, color: Color(0x6651654D), size: 40),
+              Icon(
+                widget.autoRun ? Icons.keyboard_double_arrow_up : Icons.add,
+                color: const Color(0x8851654D),
+                size: 36,
+              ),
               Transform.translate(
-                offset: _offset * 36,
+                offset: (widget.autoRun && _offset == Offset.zero
+                        ? const Offset(0, -0.75)
+                        : _offset) *
+                    36,
                 child: Container(
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xCCDAD3B7),
+                    color: widget.autoRun
+                        ? GameColors.yellow
+                        : const Color(0xCCDAD3B7),
                     border:
                         Border.all(color: const Color(0x9951654D), width: 2),
                   ),
@@ -139,7 +169,9 @@ class _TouchActionState extends State<TouchAction> {
                   : selected
                       ? const Color(0xE6D7C99E)
                       : const Color(0xCCEDE8D6),
-              border: Border.all(color: const Color(0x66394D46))),
+              border: Border.all(
+                  color: selected ? GameColors.yellow : const Color(0x66394D46),
+                  width: selected ? 1.6 : 1.0)),
           child:
               Icon(widget.icon, size: widget.size * .44, color: GameColors.ink),
         ),
