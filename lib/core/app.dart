@@ -79,7 +79,6 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
   Future<void> _initServices() async {
     await _profile.load();
     await _audio.initialize();
-    unawaited(PerfDiagnosticsService.instance.resolveFilesDir());
     _syncAudioState();
   }
 

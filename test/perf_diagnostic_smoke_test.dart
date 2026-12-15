@@ -40,10 +40,10 @@ void main() {
     var nativeDrawCalls = 0;
     var matchMs = 0;
 
-    // Simulate 35 slices of 2 seconds (= 70s total, 4200 frames).
+    // Simulate 35 slices of 2.000s (= 70s total: 120 * 16ms + 2 * 40ms = 2000ms).
     for (var slice = 0; slice < 35; slice++) {
-      for (var f = 0; f < 120; f++) {
-        // Inject 2 frames > 33 ms per 2s slice; remaining 118 frames at 16 ms.
+      for (var f = 0; f < 122; f++) {
+        // Inject 2 frames > 33 ms per 2s slice; remaining 120 frames at 16 ms.
         final frameUs = (f == 10 || f == 70) ? 40000 : 16000;
         matchMs += frameUs ~/ 1000;
 
@@ -90,24 +90,6 @@ void main() {
           overlayEnabled: true,
         );
       }
-      // Top up the remaining 16 ms so each slice crosses the 2.0s threshold.
-      matchMs += 16;
-      profiler.recordFrameAndLogic(
-        frameUs: 16000,
-        logicUs: 800,
-        matchElapsedMs: matchMs,
-        paused: false,
-        phaseIndex: 0,
-        playerStateIndex: 2,
-        motionStateIndex: 9,
-        actionStateIndex: 4,
-        qualityPresetIndex: 1,
-        effectiveTier: 1,
-        renderScale: 0.80,
-        thermalStatus: 1,
-        thermalHeadroom: 0.62,
-        overlayEnabled: true,
-      );
     }
 
     await profiler.flushPending();
@@ -187,10 +169,10 @@ void main() {
         thermalStatus: 2,
         thermalHeadroom: 0.88,
       );
-      for (var f = 0; f < 125; f++) {
+      for (var f = 0; f < 122; f++) {
         profiler.recordRenderSend(sceneBuildUs: 500, nativeSendUs: 1200);
         profiler.recordFrameAndLogic(
-          frameUs: f == 0 ? 38000 : 16500,
+          frameUs: (f == 0 || f == 60) ? 40000 : 16000,
           logicUs: 900,
           matchElapsedMs: (slice + 1) * 2000,
           paused: false,
@@ -251,7 +233,7 @@ void main() {
     expect(android14Text, contains('mandar pro renderizador nativo='));
     expect(android14Text, contains('desenhar='));
     expect(android14Text, contains('Etapa mais lenta: desenhar'));
-    expect(android14Text, contains('Quadros acima de 33 ms: 30'));
+    expect(android14Text, contains('Quadros acima de 33 ms: 60'));
     expect(android14Text, contains('ÚLTIMAS 20 TRANSIÇÕES'));
 
     // Also verify Android < 11 fallback and strict 8 KB ceiling on huge input.

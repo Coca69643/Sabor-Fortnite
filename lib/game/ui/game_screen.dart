@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -113,7 +112,6 @@ class _GameScreenState extends State<GameScreen>
         audio: widget.audio,
         mode: widget.profile.mode);
     PerfDiagnosticsService.instance.attachMatchProfiler(_game.profiler);
-    unawaited(PerfDiagnosticsService.instance.resolveFilesDir());
     _perfOverlayListenable =
         Listenable.merge([widget.profile, _game.profiler.overlayRevision]);
     _feedback = CombatFeedback(_game);
