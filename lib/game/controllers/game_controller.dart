@@ -1,6 +1,7 @@
 import 'character_controller.dart';
 import 'bot_navigation.dart';
 import '../engine/quality_scaler.dart';
+import '../telemetry/perf_diagnostics.dart';
 import '../engine/mesh_buffer.dart';
 import '../engine/mesh.dart';
 import '../engine/fixed_pool.dart';
@@ -113,6 +114,7 @@ class GameController extends ChangeNotifier {
   final AudioManager? audio;
   final effects = Effects();
   final cameraRig = CameraRig();
+  final profiler = FrameProfiler();
   final hud = ValueNotifier<int>(0);
   MatchPhase phase = MatchPhase.playing;
   Offset movement = Offset.zero;
@@ -1877,6 +1879,7 @@ class GameController extends ChangeNotifier {
 
   @override
   void dispose() {
+    profiler.dispose();
     hud.dispose();
     super.dispose();
   }

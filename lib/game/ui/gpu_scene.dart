@@ -204,10 +204,16 @@ class _GpuSceneState extends State<GpuScene>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _channel = MethodChannel('timberfall/gpu');
   final _packet = GpuScenePacket();
+  final Map<String, Object?> _frameArgs = <String, Object?>{
+    'id': null,
+    'data': null,
+    'width': 0,
+    'height': 0,
+  };
   late final Ticker _ticker;
   int? _texture;
-  bool _creating = false, _busy = false, _suspended = false;
-  double _last = -1, _lastThermalPoll = -20;
+  bool _creating = false, _busy = false, _suspended = false, _pollingSnap = false;
+  double _last = -1, _lastSnapPoll = -5;
   String? _error;
   Size _size = Size.zero;
   double _pixelRatio = 1;
@@ -242,9 +248,9 @@ class _GpuSceneState extends State<GpuScene>
           game.settings.quality = game.quality.recommendedInitialQuality!;
           game.settings.benchmarkDone = true;
         }
-        if (t - _lastThermalPoll >= 11.0) {
-          _lastThermalPoll = t;
-          unawaited(_pollThermal());
+        if (t - _lastSnapPoll >= 1.0 && !_pollingSnap) {
+          _lastSnapPoll = t;
+          unawaited(_pollPerfSnapshot());
         }
       }
       _last = t;
@@ -277,17 +283,42 @@ class _GpuSceneState extends State<GpuScene>
     }
   }
 
-  Future<void> _pollThermal() async {
+  Future<void> _pollPerfSnapshot() async {
     final game = widget.game;
-    if (game == null || !_android) return;
+    final tex = _texture;
+    if (game == null || tex == null || !_android) return;
+    _pollingSnap = true;
     try {
-      final res = await _channel.invokeMapMethod<String, dynamic>('thermal');
+      final res =
+          await _channel.invokeMapMethod<String, dynamic>('perfSnapshot', tex);
       if (res != null) {
-        final hr = (res['headroom'] as num?)?.toDouble() ?? -1.0;
-        final st = (res['status'] as num?)?.toInt() ?? -1;
+        final hr = (res['thermalHeadroom'] as num?)?.toDouble() ?? -1.0;
+        final st = (res['thermalStatus'] as num?)?.toInt() ?? -1;
         game.quality.applyThermal(headroom: hr, status: st);
+        final nativeKb = (res['nativeHeapKb'] as num?)?.toDouble() ?? -1.0;
+        final javaKb = (res['javaHeapKb'] as num?)?.toDouble() ?? -1.0;
+        game.profiler.updateNativeSnapshot(
+          totalFrames: (res['frames'] as num?)?.toInt(),
+          totalDrawNs: (res['totalDrawNs'] as num?)?.toInt(),
+          totalTriangles: (res['totalTriangles'] as num?)?.toInt(),
+          totalDrawCalls: (res['totalDrawCalls'] as num?)?.toInt(),
+          lastDrawMs: (res['lastDrawMs'] as num?)?.toDouble(),
+          lastTriangles: (res['triangles'] as num?)?.toInt(),
+          lastDrawCalls: (res['drawCalls'] as num?)?.toInt(),
+          nativeHeapMb: nativeKb >= 0 ? nativeKb / 1024.0 : null,
+          javaHeapMb: javaKb >= 0 ? javaKb / 1024.0 : null,
+          availRamMb: (res['availRamMb'] as num?)?.toInt(),
+          totalRamMb: (res['totalRamMb'] as num?)?.toInt(),
+          thermalStatus: st,
+          thermalHeadroom: hr,
+          resolvedFilesDir: res['filesDir'] as String?,
+        );
       }
-    } catch (_) {}
+    } catch (_) {
+      // Non-fatal if channel is unavailable in tests.
+    } finally {
+      _pollingSnap = false;
+    }
   }
 
   Future<void> _create(Size size) async {
@@ -331,15 +362,25 @@ class _GpuSceneState extends State<GpuScene>
   Future<void> _send() async {
     _busy = true;
     try {
+      final game = widget.game;
+      final profiler = game?.profiler;
+      final t0 = profiler?.clockUs ?? 0;
       _packet.write(
-          widget.game, _lobbyClock.elapsedMicroseconds / 1e6, widget.lobbyYaw,
+          game, _lobbyClock.elapsedMicroseconds / 1e6, widget.lobbyYaw,
           appearance: widget.appearance, previewKind: widget.previewKind);
-      await _channel.invokeMethod<void>('frame', {
-        'id': _texture,
-        'data': _packet.bytes,
-        'width': (_size.width * _pixelRatio).round(),
-        'height': (_size.height * _pixelRatio).round(),
-      });
+      final t1 = profiler?.clockUs ?? 0;
+      _frameArgs['id'] = _texture;
+      _frameArgs['data'] = _packet.bytes;
+      _frameArgs['width'] = (_size.width * _pixelRatio).round();
+      _frameArgs['height'] = (_size.height * _pixelRatio).round();
+      await _channel.invokeMethod<void>('frame', _frameArgs);
+      final t2 = profiler?.clockUs ?? 0;
+      if (profiler != null && game != null && !game.paused) {
+        profiler.recordRenderSend(
+          sceneBuildUs: t1 - t0,
+          nativeSendUs: t2 - t1,
+        );
+      }
     } on PlatformException catch (e) {
       widget.game?.setPaused(true);
       if (mounted) {

@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../core/profile/player_profile.dart';
 import '../audio/audio_manager.dart';
+import '../telemetry/perf_diagnostics.dart';
 import 'settings_panel.dart';
 import 'mobile_touch_guide.dart';
 import '../controllers/game_controller.dart';
@@ -32,8 +33,9 @@ class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late GameController _game;
   late CombatFeedback _feedback;
+  late Listenable _perfOverlayListenable;
   late final Ticker _ticker;
-  Duration? _last;
+  int _lastUs = -1;
   bool _gpuReady = false;
   bool _rewarded = false;
   MatchReward? _reward;
@@ -48,10 +50,32 @@ class _GameScreenState extends State<GameScreen>
     _createGame();
     SchedulerBinding.instance.addTimingsCallback(_timings);
     _ticker = createTicker((elapsed) {
-      final dt =
-          _last == null ? 0.0 : (elapsed - _last!).inMicroseconds / 1000000;
-      _last = elapsed;
-      if (_gpuReady) _game.update(dt);
+      final nowUs = elapsed.inMicroseconds;
+      final dtUs = _lastUs < 0 ? 0 : (nowUs - _lastUs);
+      _lastUs = nowUs;
+      final dt = dtUs / 1000000.0;
+      if (_gpuReady) {
+        final t0 = _game.profiler.clockUs;
+        _game.update(dt);
+        final t1 = _game.profiler.clockUs;
+        final tier = _game.quality.level(_game.settings.quality);
+        _game.profiler.recordFrameAndLogic(
+          frameUs: dtUs,
+          logicUs: t1 - t0,
+          matchElapsedMs: (_game.world.elapsed * 1000).round(),
+          paused: _game.paused || _game.phase != MatchPhase.playing,
+          phaseIndex: _game.phase.index,
+          playerStateIndex: _game.world.player.fsm.state.index,
+          motionStateIndex: _game.world.player.fsm.hfsm.motion.state.index,
+          actionStateIndex: _game.world.player.fsm.hfsm.action.state.index,
+          qualityPresetIndex: _game.settings.quality.index,
+          effectiveTier: tier,
+          renderScale: _game.settings.effectiveRenderScale(tier),
+          thermalStatus: _game.quality.lastThermalStatus,
+          thermalHeadroom: _game.quality.lastThermalHeadroom,
+          overlayEnabled: widget.profile.settings.showPerfOverlay,
+        );
+      }
       if (!_rewarded && !_game.training && _game.phase != MatchPhase.playing) {
         _rewarded = true;
         widget.profile.recordMatch(
@@ -87,17 +111,21 @@ class _GameScreenState extends State<GameScreen>
         appearance: widget.profile.appearance,
         audio: widget.audio,
         mode: widget.profile.mode);
+    PerfDiagnosticsService.instance.attachMatchProfiler(_game.profiler);
+    _perfOverlayListenable =
+        Listenable.merge([widget.profile, _game.profiler.overlayRevision]);
     _feedback = CombatFeedback(_game);
     _gpuReady = false;
     _rewarded = false;
     _reward = null;
-    _last = null;
+    _lastUs = -1;
     _keys.clear();
     _lookPointer = null;
   }
 
   void _restart() {
     setState(() {
+      PerfDiagnosticsService.instance.detachMatchProfiler(_game.profiler);
       _feedback.dispose();
       _game.dispose();
       _createGame();
@@ -114,7 +142,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _pause();
-    _last = null;
+    _lastUs = -1;
     if (state == AppLifecycleState.resumed) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
@@ -247,6 +275,73 @@ class _GameScreenState extends State<GameScreen>
                   child: SafeArea(
                     child: GameHud(
                         key: ObjectKey(_game), game: _game, onPause: _pause),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    child: IgnorePointer(
+                      child: ListenableBuilder(
+                        listenable: _perfOverlayListenable,
+                        builder: (context, _) {
+                          if (!widget.profile.settings.showPerfOverlay) {
+                            return const SizedBox.shrink();
+                          }
+                          final p = _game.profiler;
+                          final stage = FrameProfiler
+                              .stageNames[p.overlaySlowestStageIndex];
+                          final fps = p.overlayFps > 0
+                              ? p.overlayFps.round().toString()
+                              : '--';
+                          final p95 = p.overlayP95Ms > 0
+                              ? p.overlayP95Ms.toStringAsFixed(1)
+                              : '--';
+                          final stMs = p.overlaySlowestStageMs > 0
+                              ? ' (${p.overlaySlowestStageMs.toStringAsFixed(1)} ms)'
+                              : '';
+                          return Align(
+                            alignment: Alignment.topLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 16, top: 58),
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 320),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xCC09131C),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                        color: const Color(0x55FFFFFF)),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        'FPS $fps  •  p95 $p95 ms  •  Mais lenta: $stage$stMs',
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
                 Positioned.fill(
@@ -392,6 +487,7 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    PerfDiagnosticsService.instance.detachMatchProfiler(_game.profiler);
     WidgetsBinding.instance.removeObserver(this);
     SchedulerBinding.instance.removeTimingsCallback(_timings);
     _ticker.dispose();

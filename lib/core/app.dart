@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../game/audio/audio_manager.dart';
+import '../game/telemetry/perf_diagnostics.dart';
 import '../game/ui/game_screen.dart';
 import '../game/ui/lobby_character.dart';
 import '../game/ui/settings_panel.dart';
@@ -70,6 +71,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PerfDiagnosticsService.instance.recordAppNavigation(_nav.current.index);
     _nav.addListener(_onNavChanged);
     unawaited(_initServices());
   }
@@ -81,6 +83,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
   }
 
   void _onNavChanged() {
+    PerfDiagnosticsService.instance.recordAppNavigation(_nav.current.index);
     if (!mounted) return;
     _syncAudioState();
     setState(() {});
