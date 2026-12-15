@@ -1124,7 +1124,7 @@ class PerformanceReportBuilder {
             ? (((qObj['renderScale'] as num?) ?? 0) * 100).round()
             : 0;
         buf.writeln(
-          '[${t}s] p50=$p50 p95=$p95 p99=$p99 >33=$o33 | L=$lg C=$sc E=$sn D=$dr | tri=$tri dc=$dc | ${mem}MB | $th | $tier@${scl}%',
+          '[${t}s] p50=$p50 p95=$p95 p99=$p99 >33=$o33 | L=$lg C=$sc E=$sn D=$dr | tri=$tri dc=$dc | ${mem}MB | $th | $tier@$scl%',
         );
       }
     }
