@@ -1,8 +1,11 @@
 package com.sabor.royale;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.os.Build;
+import android.os.Debug;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -13,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel;
 import io.flutter.view.TextureRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** EGL/OpenGL ES scene bridge. Every EGL/GL operation is confined to its thread.
@@ -128,6 +132,62 @@ public final class TimberGpuPlugin {
         result.success(th);
         return;
       }
+      if (call.method.equals("perfSnapshot")) {
+        pollThermalOnMainThread();
+        long targetId = call.arguments instanceof Number
+          ? ((Number) call.arguments).longValue()
+          : -1L;
+        Session target = sessions.get(targetId);
+        if (target == null) {
+          for (Session cand : sessions.values()) {
+            target = cand;
+          }
+        }
+        Map<String, Object> snap = new HashMap<>();
+        if (target != null) {
+          snap.put("frames", target.renderer.totalFrames());
+          snap.put("totalDrawNs", target.renderer.totalDrawNs());
+          snap.put("totalTriangles", target.renderer.totalTriangles());
+          snap.put("totalDrawCalls", target.renderer.totalDrawCalls());
+          snap.put("triangles", target.renderer.lastTriangles());
+          snap.put("drawCalls", target.renderer.lastDrawCalls());
+          snap.put("lastDrawMs", (double) target.renderer.lastDrawMs());
+        }
+        fillMemoryInfo(snap);
+        snap.put("thermalHeadroom", (double) cachedThermalHeadroom);
+        snap.put("thermalStatus", cachedThermalStatus);
+        snap.put("sdkInt", Build.VERSION.SDK_INT);
+        snap.put("filesDir", context.getFilesDir().getAbsolutePath());
+        result.success(snap);
+        return;
+      }
+      if (call.method.equals("deviceExitReport")) {
+        pollThermalOnMainThread();
+        Map<String, Object> info = new HashMap<>();
+        info.put("manufacturer", Build.MANUFACTURER);
+        info.put("brand", Build.BRAND);
+        info.put("model", Build.MODEL);
+        info.put("device", Build.DEVICE);
+        info.put("hardware", Build.HARDWARE);
+        info.put("androidRelease", Build.VERSION.RELEASE);
+        info.put("sdkInt", Build.VERSION.SDK_INT);
+        info.put("gpuVendor", TimberRenderer.gpuVendor);
+        info.put("gpuRenderer", TimberRenderer.gpuRenderer);
+        info.put("gpuVersion", TimberRenderer.gpuVersion);
+        info.put("thermalHeadroom", (double) cachedThermalHeadroom);
+        info.put("thermalStatus", cachedThermalStatus);
+        info.put("filesDir", context.getFilesDir().getAbsolutePath());
+        fillMemoryInfo(info);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          info.put("exitSupported", true);
+          Api30ExitHelper.fillExitReason(context, info);
+        } else {
+          info.put("exitSupported", false);
+          info.put("hasExit", false);
+        }
+        result.success(info);
+        return;
+      }
       long id;
       if (call.method.equals("dispose")) {
         id = ((Number) call.arguments).longValue();
@@ -180,6 +240,120 @@ public final class TimberGpuPlugin {
       }
       result.notImplemented();
     });
+  }
+
+  private void fillMemoryInfo(Map<String, Object> out) {
+    try {
+      long nativeKb = Debug.getNativeHeapAllocatedSize() / 1024L;
+      Runtime rt = Runtime.getRuntime();
+      long javaKb = (rt.totalMemory() - rt.freeMemory()) / 1024L;
+      out.put("nativeHeapKb", nativeKb);
+      out.put("javaHeapKb", javaKb);
+    } catch (Throwable ignored) {
+      out.put("nativeHeapKb", -1L);
+      out.put("javaHeapKb", -1L);
+    }
+    try {
+      ActivityManager am = (ActivityManager) context.getSystemService(
+        Context.ACTIVITY_SERVICE
+      );
+      if (am != null) {
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        out.put("availRamMb", mi.availMem / (1024L * 1024L));
+        out.put("totalRamMb", mi.totalMem / (1024L * 1024L));
+        out.put("lowMemory", mi.lowMemory);
+        return;
+      }
+    } catch (Throwable ignored) {}
+    out.put("availRamMb", -1L);
+    out.put("totalRamMb", -1L);
+    out.put("lowMemory", false);
+  }
+
+  private static final class Api30ExitHelper {
+
+    static void fillExitReason(Context context, Map<String, Object> out) {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        out.put("hasExit", false);
+        return;
+      }
+      try {
+        ActivityManager am = (ActivityManager) context.getSystemService(
+          Context.ACTIVITY_SERVICE
+        );
+        if (am == null) {
+          out.put("hasExit", false);
+          return;
+        }
+        List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(
+          context.getPackageName(),
+          0,
+          1
+        );
+        if (exits == null || exits.isEmpty()) {
+          out.put("hasExit", false);
+          return;
+        }
+        ApplicationExitInfo exit = exits.get(0);
+        int reason = exit.getReason();
+        out.put("hasExit", true);
+        out.put("exitReasonCode", reason);
+        out.put("exitReasonName", reasonName(reason));
+        out.put("exitStatus", exit.getStatus());
+        out.put("exitImportance", exit.getImportance());
+        out.put("exitPssKb", exit.getPss());
+        out.put("exitRssKb", exit.getRss());
+        out.put("exitTimestampMs", exit.getTimestamp());
+        String desc = exit.getDescription();
+        if (desc != null && desc.length() > 240) {
+          desc = desc.substring(0, 240);
+        }
+        out.put("exitDescription", desc == null ? "" : desc);
+      } catch (Throwable t) {
+        out.put("hasExit", false);
+        out.put("exitError", t.getClass().getSimpleName());
+      }
+    }
+
+    private static String reasonName(int reason) {
+      switch (reason) {
+        case ApplicationExitInfo.REASON_EXIT_SELF:
+          return "EXIT_SELF (encerramento próprio)";
+        case ApplicationExitInfo.REASON_SIGNALED:
+          return "SIGNALED (sinal do sistema)";
+        case ApplicationExitInfo.REASON_LOW_MEMORY:
+          return "LOW_MEMORY (falta de RAM / LMK)";
+        case ApplicationExitInfo.REASON_CRASH:
+          return "CRASH (exceção não tratada)";
+        case ApplicationExitInfo.REASON_CRASH_NATIVE:
+          return "CRASH_NATIVE (falha nativa C/GLES)";
+        case ApplicationExitInfo.REASON_ANR:
+          return "ANR (aplicativo parou de responder)";
+        case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE:
+          return "INITIALIZATION_FAILURE (falha ao iniciar)";
+        case ApplicationExitInfo.REASON_PERMISSION_CHANGE:
+          return "PERMISSION_CHANGE (mudança de permissão)";
+        case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:
+          return "EXCESSIVE_RESOURCE_USAGE (uso excessivo de recursos)";
+        case ApplicationExitInfo.REASON_USER_REQUESTED:
+          return "USER_REQUESTED (fechado pelo usuário)";
+        case ApplicationExitInfo.REASON_USER_STOPPED:
+          return "USER_STOPPED (usuário parado)";
+        case ApplicationExitInfo.REASON_DEPENDENCY_DIED:
+          return "DEPENDENCY_DIED (serviço dependente encerrado)";
+        case ApplicationExitInfo.REASON_OTHER:
+          return "OTHER (outro motivo do sistema)";
+        case 14:
+          return "FREEZER (congelamento de processo)";
+        case 15:
+          return "PACKAGE_STATE_CHANGE (mudança de pacote)";
+        case 16:
+          return "PACKAGE_UPDATED (atualização do app)";
+        default:
+          return "UNKNOWN (" + reason + ")";
+      }
+    }
   }
 
   private void pollThermalOnMainThread() {

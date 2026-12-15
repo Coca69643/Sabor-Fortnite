@@ -118,9 +118,14 @@ final class TimberRenderer {
     "Sniper",
     "Medkit",
   };
+  static volatile String gpuVendor = "";
+  static volatile String gpuRenderer = "";
+  static volatile String gpuVersion = "";
+
   private int contextVersion = 2;
-  private volatile long frames;
-  private long lastLog, totalDrawNs, lastResize, lastFrameStartNs;
+  private volatile long frames, totalDrawNs, totalTriangles, totalDrawCalls;
+  private volatile float lastDrawMs;
+  private long lastLog, lastResize, lastFrameStartNs;
   private volatile int drawCalls,
     triangles,
     nonSkySamples,
@@ -291,14 +296,20 @@ final class TimberRenderer {
       }
     }
     lastLog = System.nanoTime();
+    String vStr = glGetString(GL_VENDOR);
+    String rStr = glGetString(GL_RENDERER);
+    String verStr = glGetString(GL_VERSION);
+    if (vStr != null) gpuVendor = vStr;
+    if (rStr != null) gpuRenderer = rStr;
+    if (verStr != null) gpuVersion = verStr;
     Log.i(
       "TIMBERFALL-GPU",
       "Native GLES renderer ready; vendor=" +
-        glGetString(GL_VENDOR) +
+        vStr +
         " renderer=" +
-        glGetString(GL_RENDERER) +
+        rStr +
         " version=" +
-        glGetString(GL_VERSION) +
+        verStr +
         " rigAnims=" +
         rigAnimations +
         " benchmark=" +
@@ -568,8 +579,11 @@ final class TimberRenderer {
       "EGL swap failed: " + EGL14.eglGetError()
     );
     long end = System.nanoTime();
-    frames++;
+    lastDrawMs = (end - start) / 1e6f;
     totalDrawNs += end - start;
+    totalTriangles += triangles;
+    totalDrawCalls += drawCalls;
+    frames++;
     recordTelemetry(start, end);
     if (frames < 5 || frames % 120 == 0) check(
       glGetError() == GL_NO_ERROR,
@@ -1807,7 +1821,39 @@ final class TimberRenderer {
     stats.put("avgSubmitMs", (double) avgSubmitMs);
     stats.put("p95SubmitMs", (double) p95SubmitMs);
     stats.put("p99SubmitMs", (double) p99SubmitMs);
+    stats.put("lastDrawMs", (double) lastDrawMs);
+    stats.put("totalDrawNs", totalDrawNs);
+    stats.put("totalTriangles", totalTriangles);
+    stats.put("totalDrawCalls", totalDrawCalls);
     return stats;
+  }
+
+  long totalFrames() {
+    return frames;
+  }
+
+  long totalDrawNs() {
+    return totalDrawNs;
+  }
+
+  long totalTriangles() {
+    return totalTriangles;
+  }
+
+  long totalDrawCalls() {
+    return totalDrawCalls;
+  }
+
+  int lastTriangles() {
+    return triangles;
+  }
+
+  int lastDrawCalls() {
+    return drawCalls;
+  }
+
+  float lastDrawMs() {
+    return lastDrawMs;
   }
 
   void dispose() {

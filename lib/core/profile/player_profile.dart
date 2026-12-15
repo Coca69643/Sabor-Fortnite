@@ -23,6 +23,7 @@ class GameSettings {
   bool autoPickup = true;
   bool leftHanded = false;
   bool debugBounds = false;
+  bool showPerfOverlay = false;
   bool benchmarkDone = false;
   double renderScale = 0.0; // 0.0 = automatic preset (0.60 / 0.80 / 1.00)
   double hudScale = 1.0;
@@ -284,6 +285,7 @@ class PlayerProfile extends ChangeNotifier {
       settings.lobbyMusic = data['lobbyMusic'] != false;
       settings.autoPickup = data['autoPickup'] != false;
       settings.leftHanded = data['leftHanded'] == true;
+      settings.showPerfOverlay = data['showPerfOverlay'] == true;
       settings.benchmarkDone = data['benchmarkDone'] == true;
       settings.renderScale = ((data['renderScale'] as num?)?.toDouble() ?? 0.0)
           .clamp(0.0, 1.0)
@@ -361,6 +363,7 @@ class PlayerProfile extends ChangeNotifier {
             'lobbyMusic': settings.lobbyMusic,
             'autoPickup': settings.autoPickup,
             'leftHanded': settings.leftHanded,
+            'showPerfOverlay': settings.showPerfOverlay,
             'benchmarkDone': settings.benchmarkDone,
             'renderScale': settings.renderScale,
             'hudScale': settings.hudScale,
