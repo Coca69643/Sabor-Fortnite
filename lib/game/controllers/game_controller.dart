@@ -750,6 +750,7 @@ class GameController extends ChangeNotifier {
     _updateFalling(dt);
     _traversalCooldown = math.max(0, _traversalCooldown - dt);
     final player = world.player;
+    world.spatial.rebuildActors(player, world.bots);
     final previous = player.position;
     if (autoRun && (movement.dy > 0.35 || firing || aiming || building)) {
       autoRun = false;
@@ -863,7 +864,8 @@ class GameController extends ChangeNotifier {
         aiming: aiming,
         shooting: (firing || autoTriggered) && _shotCooldown > 0,
         strafeInput: input.dx);
-    for (final bot in world.bots) {
+    for (var i = 0; i < world.bots.length; i++) {
+      final bot = world.bots[i];
       if (bot.alive) {
         if (training) {
           _gravity(bot, dt);
@@ -886,6 +888,7 @@ class GameController extends ChangeNotifier {
         );
       }
     }
+    world.separateActors(dt);
     if (outsideStorm) {
       final wasAlive = player.alive;
       _damage(player, dt * 8, silentTick: simulationSteps % 45 != 0);
@@ -1053,18 +1056,8 @@ class GameController extends ChangeNotifier {
                 : GameSound.rifle,
         pitch: (slot == WeaponSlot.sniper ? 0.84 : 1.0) + rarity.index * .05);
     // Distance-noised gunshot perception: bots hear approximate origin, never exact GPS.
-    for (final bot in world.bots) {
-      if (!bot.alive) continue;
-      final dist = horizontalDistance(bot.position, world.player.position);
-      if (dist < (melee ? 16 : 52)) {
-        final noiseAmp = (dist * 0.13).clamp(0.4, 6.5);
-        final jitterAngle = _random.nextDouble() * math.pi * 2;
-        bot.heardRemaining = 10.0;
-        bot.heardPosition = world.player.position +
-            Vec3(math.cos(jitterAngle) * noiseAmp, 0,
-                math.sin(jitterAngle) * noiseAmp);
-      }
-    }
+    _broadcastGunshot(world.player.position,
+        shooter: world.player, maxRange: melee ? 16 : 52);
     if (melee) {
       Bot? nearest;
       for (final b in world.bots) {
@@ -1327,6 +1320,99 @@ class GameController extends ChangeNotifier {
     ][resource.index]}');
   }
 
+  void _broadcastGunshot(Vec3 origin,
+      {required Actor shooter, required double maxRange}) {
+    for (var i = 0; i < world.bots.length; i++) {
+      final listener = world.bots[i];
+      if (!listener.alive || listener.gliding || identical(listener, shooter)) {
+        continue;
+      }
+      final dist = horizontalDistance(listener.position, origin);
+      if (dist >= maxRange) {
+        continue;
+      }
+      final currentHeardDist =
+          listener.heardPosition != null && listener.heardRemaining > 0
+              ? horizontalDistance(listener.position, listener.heardPosition!)
+              : double.infinity;
+      if (dist <= currentHeardDist + 4.0) {
+        final noiseAmp = (dist * 0.13).clamp(0.4, 6.5);
+        final jitterAngle = _random.nextDouble() * math.pi * 2;
+        listener.heardRemaining = 10.0;
+        listener.heardPosition = Vec3(
+          origin.x + math.cos(jitterAngle) * noiseAmp,
+          origin.y,
+          origin.z + math.sin(jitterAngle) * noiseAmp,
+        );
+      }
+    }
+  }
+
+  void _applyBotDamageReaction(Bot victim, Actor attacker, Vec3 source,
+      {bool forceHurt = false}) {
+    victim.lastAttacker = attacker;
+    victim.combatTarget = attacker;
+    victim.lastKnownTargetPos = source;
+    victim.targetMemoryRemaining = 10.0;
+    victim.heardRemaining = math.max(victim.heardRemaining, 10.0);
+    victim.heardPosition = source;
+    final dx = source.x - victim.position.x,
+        dz = source.z - victim.position.z;
+    if (dx * dx + dz * dz > 0.0025) {
+      victim.yaw = math.atan2(dx, dz);
+    }
+    if (forceHurt || victim.health < 32 || victim.coverCooldown <= 0) {
+      victim.hurtRemaining = .65;
+      victim.cover = null;
+      victim.coverCooldown = 3.2;
+    } else {
+      victim.hurtRemaining = math.max(victim.hurtRemaining, .18);
+    }
+  }
+
+  int _builtObstacleCount() {
+    var count = 0;
+    for (var i = 0; i < world.obstacles.length; i++) {
+      if (world.obstacles[i].built) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  double _canBotSee(Bot bot, Vec3 eye, double forwardX, double forwardZ,
+      Actor candidate, double maxDist) {
+    if (!candidate.alive || candidate.gliding || identical(candidate, bot)) {
+      return -1;
+    }
+    final dist = horizontalDistance(bot.position, candidate.position);
+    if (dist >= maxDist) {
+      return -1;
+    }
+    final tx = candidate.position.x - eye.x,
+        ty = candidate.position.y + 1.1 - eye.y,
+        tz = candidate.position.z - eye.z;
+    final len = math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (len >= 0.05) {
+      final inv = 1.0 / len;
+      if (world.raycastObstacles(eye, Vec3(tx * inv, ty * inv, tz * inv), len) <
+          len - .5) {
+        return -1;
+      }
+    }
+    final facingDot =
+        len < 0.05 ? 1.0 : (tx * forwardX + tz * forwardZ) / len;
+    final isRecentAttacker = identical(candidate, bot.lastAttacker) &&
+        bot.targetMemoryRemaining > 7.5;
+    if (dist < 26 ||
+        bot.hurtRemaining > 0 ||
+        isRecentAttacker ||
+        facingDot > -0.25) {
+      return dist;
+    }
+    return -1;
+  }
+
   void _hitBot(Bot bot, int amount, bool critical, {bool ranged = true}) {
     if (ranged) shotsHit++;
     if (training) {
@@ -1340,10 +1426,17 @@ class GameController extends ChangeNotifier {
     bot.shield -= absorbed;
     bot.health = math.max(0, bot.health - (amount - absorbed));
     bot.pose.triggerHurt(critical ? 1.0 : 0.8);
-    bot.hurtRemaining = .65;
-    bot.heardRemaining = 10.0;
-    final jitter = (_random.nextDouble() - 0.5) * 3.0;
-    bot.heardPosition = world.player.position + Vec3(jitter, 0, -jitter);
+    if (!training && bot.alive) {
+      _applyBotDamageReaction(bot, world.player, world.player.position,
+          forceHurt: true);
+      final jitter = (_random.nextDouble() - 0.5) * 3.0;
+      bot.heardPosition = world.player.position + Vec3(jitter, 0, -jitter);
+    } else {
+      bot.hurtRemaining = .65;
+      bot.heardRemaining = 10.0;
+      final jitter = (_random.nextDouble() - 0.5) * 3.0;
+      bot.heardPosition = world.player.position + Vec3(jitter, 0, -jitter);
+    }
     effects.damage(bot.position + const Vec3(0, 2.2, 0), amount,
         shield: shield, critical: critical);
     effects.burst(
@@ -1423,51 +1516,121 @@ class GameController extends ChangeNotifier {
     }
     final player = world.player;
     final old = bot.position;
-    final delta = player.position - bot.position;
-    final distance = horizontalDistance(bot.position, player.position);
+    final playerDistance = horizontalDistance(bot.position, player.position);
     final eye = bot.position + const Vec3(0, 1.4, 0);
-    final line = player.position + const Vec3(0, 1.1, 0) - eye;
-    final hasLos = distance < 58 &&
-        world.raycastObstacles(eye, line.normalized, line.length) >=
-            line.length - .5;
-    // Vision cone check (160 deg forward, or immediate close/hurt awareness).
-    final facingDot = line.normalized.dot(const Vec3(0, 0, 1).rotateY(bot.yaw));
-    final visible = hasLos &&
-        (distance < 26 || bot.hurtRemaining > 0 || facingDot > -0.25);
+    bot.coverCooldown = math.max(0, bot.coverCooldown - dt);
 
-    // 250ms human reaction delay on unseen -> seen transition + 10s target memory.
-    if (visible && !bot.hadLineOfSight) {
+    if (bot.combatTarget != null &&
+        (!bot.combatTarget!.alive || bot.combatTarget!.gliding)) {
+      bot.combatTarget = null;
+      bot.lastKnownTargetPos = null;
+      bot.targetMemoryRemaining = 0;
+      bot.hadLineOfSight = false;
+    }
+    if (bot.lastAttacker != null && !bot.lastAttacker!.alive) {
+      bot.lastAttacker = null;
+    }
+
+    // Choose nearest visible target (player or another alive bot).
+    final forwardX = math.sin(bot.yaw), forwardZ = math.cos(bot.yaw);
+    Actor? bestVisible;
+    var bestVisibleDist = 58.0;
+    final playerVisDist =
+        _canBotSee(bot, eye, forwardX, forwardZ, player, bestVisibleDist);
+    if (playerVisDist >= 0) {
+      bestVisible = player;
+      bestVisibleDist = playerVisDist;
+    }
+    for (var i = 0; i < world.bots.length; i++) {
+      final other = world.bots[i];
+      final d =
+          _canBotSee(bot, eye, forwardX, forwardZ, other, bestVisibleDist);
+      if (d >= 0) {
+        bestVisible = other;
+        bestVisibleDist = d;
+      }
+    }
+
+    final visible = bestVisible != null;
+    final switchedTarget =
+        visible && !identical(bestVisible, bot.combatTarget);
+    // ~240ms human reaction delay on unseen -> seen transition at medium/long range.
+    if (visible &&
+        (!bot.hadLineOfSight || switchedTarget) &&
+        bestVisibleDist >= 6.5) {
       bot.reactionRemaining = math.max(bot.reactionRemaining, 0.24);
     }
     bot.hadLineOfSight = visible;
     bot.reactionRemaining = math.max(0, bot.reactionRemaining - dt);
 
-    if (visible) {
-      bot.lastKnownTargetPos = player.position;
+    if (bestVisible != null) {
+      bot.combatTarget = bestVisible;
+      bot.lastKnownTargetPos = bestVisible.position;
       bot.targetMemoryRemaining = 10.0;
-      bot.focusTime = math.min(3.5, bot.focusTime + dt);
+      bot.focusTime =
+          switchedTarget ? dt : math.min(3.5, bot.focusTime + dt);
     } else {
       bot.targetMemoryRemaining = math.max(0, bot.targetMemoryRemaining - dt);
       bot.focusTime = math.max(0, bot.focusTime - dt * 1.8);
       if (bot.targetMemoryRemaining <= 0) {
         bot.lastKnownTargetPos = null;
+        bot.combatTarget = null;
       }
     }
 
-    // Bots also hear non-crouching player sprints within 18m with distance noise.
-    if (!visible &&
-        player.alive &&
-        !player.crouching &&
-        player.speed > 7.5 &&
-        distance < 18) {
-      bot.heardRemaining = math.max(bot.heardRemaining, 3.5);
-      bot.heardPosition ??= player.position +
-          Vec3((_random.nextDouble() - .5) * 4, 0,
-              (_random.nextDouble() - .5) * 4);
+    // Bots hear non-crouching sprints within 18m (player or nearby bots).
+    if (!visible) {
+      Actor? loudRunner;
+      var loudDist = 18.0;
+      if (player.alive &&
+          !player.gliding &&
+          !player.crouching &&
+          player.speed > 7.5 &&
+          playerDistance < loudDist) {
+        loudRunner = player;
+        loudDist = playerDistance;
+      }
+      for (var i = 0; i < world.bots.length; i++) {
+        final other = world.bots[i];
+        if (identical(other, bot) ||
+            !other.alive ||
+            other.gliding ||
+            other.crouching ||
+            other.speed <= 7.5) {
+          continue;
+        }
+        final d = horizontalDistance(bot.position, other.position);
+        if (d < loudDist) {
+          loudRunner = other;
+          loudDist = d;
+        }
+      }
+      if (loudRunner != null) {
+        bot.heardRemaining = math.max(bot.heardRemaining, 3.5);
+        bot.heardPosition ??= loudRunner.position +
+            Vec3((_random.nextDouble() - .5) * 4, 0,
+                (_random.nextDouble() - .5) * 4);
+      }
     }
 
-    bot.heardRemaining -= dt;
+    bot.heardRemaining = math.max(0, bot.heardRemaining - dt);
+    if (bot.heardRemaining <= 0) {
+      bot.heardPosition = null;
+    }
     bot.hurtRemaining -= dt;
+
+    final Vec3? threatPos = bestVisible != null
+        ? bestVisible.position
+        : (bot.lastKnownTargetPos ??
+            (bot.heardRemaining > 0 ? bot.heardPosition : null));
+    final delta = threatPos != null
+        ? threatPos - bot.position
+        : Vec3(forwardX, 0, forwardZ);
+    final distance = visible
+        ? bestVisibleDist
+        : (threatPos != null
+            ? horizontalDistance(bot.position, threatPos)
+            : 999.0);
 
     // Half-bot staggered tick for O(N) loot scan to halve perception CPU cost.
     Loot? nearestLoot = bot.lootTarget;
@@ -1478,7 +1641,8 @@ class GameController extends ChangeNotifier {
     if ((simulationSteps + bot.id).isEven || nearestLoot == null) {
       Loot? scanned;
       var lootScore = 45.0;
-      for (final item in world.loot) {
+      for (var i = 0; i < world.loot.length; i++) {
+        final item = world.loot[i];
         if (item.collected ||
             horizontalDistance(item.position, Vec3.zero) >
                 world.stormRadius - 3) {
@@ -1504,6 +1668,7 @@ class GameController extends ChangeNotifier {
     final hasMemoryOrSound =
         bot.heardRemaining > 0 || bot.targetMemoryRemaining > 0;
     bot.brain.step(
+        target: visible ? bestVisible : bot.combatTarget,
         lootAvailable: nearestLoot != null,
         atChest: nearestLoot?.kind == LootKind.chest && lootDistance < 2.1,
         stormThreat:
@@ -1515,15 +1680,16 @@ class GameController extends ChangeNotifier {
         recentlyHurt: bot.hurtRemaining > 0,
         safeToHeal: !visible && bot.hurtRemaining <= -1.8 && bot.healBudget > 0,
         dt: dt);
+    final wallOrigin = threatPos ?? player.position;
     if (bot.hurtRemaining > 0 &&
         !bot.builtCover &&
-        world.obstacles.where((o) => o.built).length < 48) {
-      final threat =
-          (bot.lastKnownTargetPos ?? bot.heardPosition ?? player.position) -
-              bot.position;
+        _builtObstacleCount() < 48) {
+      final threat = wallOrigin - bot.position;
       final toward = Vec3(threat.x, 0, threat.z).normalized;
       final p = bot.position + toward * 2.8;
-      if (!world.blocked(p) && horizontalDistance(p, player.position) > 3) {
+      if (!world.blocked(p) &&
+          horizontalDistance(p, wallOrigin) > 3 &&
+          horizontalDistance(p, player.position) > 3) {
         world.obstacles.add(Obstacle(
             position: Vec3(p.x, GameWorld.terrainHeight(p.x, p.z), p.z),
             size: const Vec3(3, 2.8, .35),
@@ -1575,49 +1741,64 @@ class GameController extends ChangeNotifier {
         }
         if (horizontalDistance(bot.position, target) < 2) {
           bot.patrolTarget = Vec3(
-              (bot.position.x + _random.nextDouble() * 18 - 9)
+              (bot.position.x * 0.78 + _random.nextDouble() * 20 - 10)
                   .clamp(-145.0, 145.0)
                   .toDouble(),
               0,
-              (bot.position.z + _random.nextDouble() * 18 - 9)
+              (bot.position.z * 0.78 + _random.nextDouble() * 20 - 10)
                   .clamp(-145.0, 145.0)
                   .toDouble());
         }
       case BotState.investigate:
         final mem = bot.lastKnownTargetPos ?? bot.heardPosition;
         if (mem != null) {
-          // Approach via slight flank rather than straight-line wall-hack.
-          final toMem = mem - bot.position;
-          final perp = Vec3(toMem.z, 0, -toMem.x).normalized *
-              (bot.id.isEven ? 3.2 : -3.2);
-          target = toMem.length > 7 ? mem + perp : mem;
+          if (bot.lastKnownTargetPos == null &&
+              bot.heardPosition != null &&
+              horizontalDistance(bot.position, bot.heardPosition!) < 2.2) {
+            bot.heardRemaining = 0;
+            bot.heardPosition = null;
+          } else {
+            // Approach via slight flank rather than straight-line wall-hack.
+            final toMem = mem - bot.position;
+            final perp = Vec3(toMem.z, 0, -toMem.x).normalized *
+                (bot.id.isEven ? 3.2 : -3.2);
+            target = toMem.length > 7 ? mem + perp : mem;
+          }
         }
         moveSpeed = 4.1;
       case BotState.engage:
-        if (visible) {
+        if (bestVisible != null) {
           final flank = Vec3(delta.z, 0, -delta.x).normalized *
               (bot.id.isEven ? 2.5 : -2.5);
-          target = distance > 14 ? player.position + flank : bot.position;
+          target = distance > 14 ? bestVisible.position + flank : bot.position;
         } else {
-          target = bot.lastKnownTargetPos ?? bot.patrolTarget;
+          target =
+              bot.lastKnownTargetPos ?? bot.heardPosition ?? bot.patrolTarget;
         }
         moveSpeed = 3.6;
       case BotState.strafe:
-        target = bot.position +
-            Vec3(delta.z, 0, -delta.x).normalized * (bot.id.isEven ? 4.5 : -4.5);
+        final strafeUnit = Vec3(delta.z, 0, -delta.x).normalized;
+        var side = bot.id.isEven ? 4.5 : -4.5;
+        if (!world.traversable(
+            bot, bot.position + strafeUnit * (side > 0 ? 1.2 : -1.2))) {
+          side = -side;
+        }
+        target = bot.position + strafeUnit * side;
         moveSpeed = 4.0;
       case BotState.takeCover:
         if ((simulationSteps + bot.id).isEven || bot.cover == null) {
-          bot.cover ??= _coverFor(bot);
+          bot.cover ??= _coverFor(bot, wallOrigin);
         }
         target = bot.cover!;
         moveSpeed = 5;
         if (!bot.builtCover &&
             bot.brain.elapsed < .1 &&
-            world.obstacles.where((o) => o.built).length < 48) {
+            _builtObstacleCount() < 48) {
           final toward = Vec3(delta.x, 0, delta.z).normalized;
           final p = bot.position + toward * 3;
-          if (!world.blocked(p) && horizontalDistance(p, player.position) > 3) {
+          if (!world.blocked(p) &&
+              horizontalDistance(p, wallOrigin) > 3 &&
+              horizontalDistance(p, player.position) > 3) {
             world.obstacles.add(Obstacle(
                 position: Vec3(p.x, GameWorld.terrainHeight(p.x, p.z), p.z),
                 size: const Vec3(3, 2.8, .35),
@@ -1630,7 +1811,7 @@ class GameController extends ChangeNotifier {
       case BotState.flee:
         target = bot.position + Vec3(-delta.x, 0, -delta.z).normalized * 8;
         moveSpeed = 5;
-        bot.cover ??= _coverFor(bot);
+        bot.cover ??= _coverFor(bot, wallOrigin);
         if (bot.cover != null && bot.position.distanceTo(bot.cover!) > 1) {
           target = bot.cover!;
         }
@@ -1661,8 +1842,12 @@ class GameController extends ChangeNotifier {
         ? delta
         : (bot.lastKnownTargetPos != null
             ? bot.lastKnownTargetPos! - bot.position
-            : direction);
-    bot.yaw = math.atan2(aimRef.x, aimRef.z);
+            : (bot.heardRemaining > 0 && bot.heardPosition != null
+                ? bot.heardPosition! - bot.position
+                : direction));
+    if (aimRef.x * aimRef.x + aimRef.z * aimRef.z > 1e-6) {
+      bot.yaw = math.atan2(aimRef.x, aimRef.z);
+    }
     if (horizontalDistance(target, bot.position) > .3) {
       final steering = botNavigation.steer(world, bot, target, dt);
       world.move(bot, steering * (dt * moveSpeed));
@@ -1673,7 +1858,7 @@ class GameController extends ChangeNotifier {
     bot.speed = dt > 0 ? horizontalDistance(old, bot.position) / dt : 0;
     if (bot.speed > 1.5 &&
         bot.grounded &&
-        distance < 25 &&
+        playerDistance < 25 &&
         (simulationSteps + bot.id * 5) % 20 == 0) {
       _emitSoundCue(bot.position, SoundCueKind.step, 0.45);
       audio?.playFootstep(
@@ -1686,9 +1871,10 @@ class GameController extends ChangeNotifier {
     }
     bot.shotCooldown -= dt;
     final firingState = bot.brain.state == BotState.engage ||
-        bot.brain.state == BotState.strafe;
-    if (player.alive &&
-        visible &&
+        bot.brain.state == BotState.strafe ||
+        (bot.brain.state == BotState.takeCover && bot.brain.elapsed > 0.35);
+    if (bestVisible != null &&
+        bestVisible.alive &&
         bot.reactionRemaining <= 0 &&
         distance < 55 &&
         firingState &&
@@ -1696,23 +1882,30 @@ class GameController extends ChangeNotifier {
       bot.burstShots++;
       bot.shotCooldown =
           bot.burstShots % 3 == 0 ? 1.05 + _random.nextDouble() * .25 : .18;
-      // Distance-based dispersion tightening over focusTime and widening on movement.
-      final hitChance = (0.62 -
-              distance * 0.0065 +
-              math.min(0.18, bot.focusTime * 0.07) -
-              (player.speed > 7.5 ? 0.14 : 0.0) -
-              (!player.grounded ? 0.16 : 0.0) -
-              (bot.speed > 2.5 ? 0.08 : 0.0))
-          .clamp(0.18, 0.72);
+      // Guaranteed hit at point-blank (<6.5m); distance dispersion beyond that.
+      final hitChance = distance < 6.5
+          ? 1.0
+          : (0.62 -
+                  distance * 0.0065 +
+                  math.min(0.18, bot.focusTime * 0.07) -
+                  (bestVisible.speed > 7.5 ? 0.14 : 0.0) -
+                  (!bestVisible.grounded ? 0.16 : 0.0) -
+                  (bot.speed > 2.5 ? 0.08 : 0.0))
+              .clamp(0.18, 0.72);
       final accurate = _random.nextDouble() < hitChance;
-      final missSpread = (1.1 + distance * 0.035) * (_random.nextBool() ? 1 : -1);
+      final missSpread =
+          (1.1 + distance * 0.035) * (_random.nextBool() ? 1 : -1);
       final end = accurate
-          ? player.position + const Vec3(0, 1.1, 0)
-          : player.position +
-              Vec3(missSpread, 0.8 + _random.nextDouble() * 0.9, -missSpread * .6);
+          ? bestVisible.position + const Vec3(0, 1.1, 0)
+          : bestVisible.position +
+              Vec3(missSpread, 0.8 + _random.nextDouble() * 0.9,
+                  -missSpread * .6);
       world.trace(eye, end, enemy: true);
       bot.pose.shot();
-      _emitSoundCue(bot.position, SoundCueKind.shot, 0.85);
+      _broadcastGunshot(bot.position, shooter: bot, maxRange: 52);
+      if (playerDistance < 65) {
+        _emitSoundCue(bot.position, SoundCueKind.shot, 0.85);
+      }
       audio?.playSpatial(
         bot.weapon == WeaponSlot.shotgun ? GameSound.shotgun : GameSound.rifle,
         listener: player.position,
@@ -1722,70 +1915,60 @@ class GameController extends ChangeNotifier {
         volume: .42,
       );
       if (accurate) {
-        final amount = bot.weapon == WeaponSlot.shotgun
-            ? (24 * (1 - distance / 40).clamp(.2, 1)).toDouble()
-            : 3.5 + bot.rarity.index;
-        _damage(player, amount, source: bot.position);
-        if (!player.alive) {
-          killFeed.insert(
-              0, KillEvent('ECO-${bot.id + 1}', 'VOCÊ', world.elapsed));
+        if (identical(bestVisible, player)) {
+          final amount = bot.weapon == WeaponSlot.shotgun
+              ? (24 * (1 - distance / 40).clamp(.2, 1)).toDouble()
+              : 3.5 + bot.rarity.index;
+          _damage(player, amount, source: bot.position);
+          if (!player.alive) {
+            killFeed.insert(
+                0, KillEvent('ECO-${bot.id + 1}', 'VOCÊ', world.elapsed));
+          }
+        } else if (bestVisible is Bot) {
+          final amount = bot.weapon == WeaponSlot.shotgun
+              ? (24 * (1 - distance / 40).clamp(.2, 1)).toDouble()
+              : 11.0 + bot.rarity.index * 2.5;
+          final absorbed = math.min(bestVisible.shield, amount);
+          bestVisible.shield -= absorbed;
+          bestVisible.health =
+              math.max(0, bestVisible.health - (amount - absorbed));
+          bestVisible.pose.triggerHurt(0.8);
+          if (bestVisible.alive) {
+            _applyBotDamageReaction(bestVisible, bot, bot.position);
+          } else {
+            _eliminate(bestVisible, false, killer: 'ECO-${bot.id + 1}');
+          }
         }
-      }
-    }
-    if (!visible && bot.shotCooldown <= 0) {
-      for (final other in world.bots) {
-        if (other == bot || !other.alive) {
-          continue;
-        }
-        final aim = other.position + const Vec3(0, 1.1, 0) - eye;
-        if (aim.length > 25 ||
-            world.raycastObstacles(eye, aim.normalized, aim.length) <
-                aim.length - .5) {
-          continue;
-        }
-        bot.yaw = math.atan2(aim.x, aim.z);
-        world.trace(eye, other.position + const Vec3(0, 1.1, 0), enemy: true);
-        bot.pose.shot();
-        _emitSoundCue(bot.position, SoundCueKind.shot, 0.7);
-        bot.shotCooldown =
-            1.3 - _random.nextDouble() * .3 - bot.rarity.index * .08;
-        final amount = 14.0 + bot.rarity.index * 3;
-        final absorbed = math.min(other.shield, amount);
-        other.shield -= absorbed;
-        other.health = math.max(0, other.health - (amount - absorbed));
-        other.pose.triggerHurt(0.75);
-        other.hurtRemaining = .55;
-        other.heardPosition = bot.position;
-        other.heardRemaining = 6;
-        if (!other.alive) {
-          _eliminate(other, false, killer: 'ECO-${bot.id + 1}');
-        }
-        break;
       }
     }
     _orientLegs(bot, bot.position - old, dt);
     _animate(bot, dt, aiming: visible, shooting: bot.shotCooldown > 0.95);
   }
 
-  Vec3 _coverFor(Bot bot) {
+  Vec3 _coverFor(Bot bot, Vec3 threatOrigin) {
     Obstacle? best;
     var distance = 22.0;
-    for (final o in world.obstacles) {
+    for (var i = 0; i < world.obstacles.length; i++) {
+      final o = world.obstacles[i];
       final d = horizontalDistance(bot.position, o.position);
       if (o.kind != ObstacleKind.tree && o.size.y > 2 && d < distance) {
         best = o;
         distance = d;
       }
     }
-    final threatOrigin =
-        bot.lastKnownTargetPos ?? bot.heardPosition ?? world.player.position;
     if (best == null) {
-      return bot.position + (bot.position - threatOrigin).normalized * 7;
+      final retreat = bot.position - threatOrigin;
+      final dir = horizontalDistance(bot.position, threatOrigin) > 0.05
+          ? Vec3(retreat.x, 0, retreat.z).normalized
+          : const Vec3(0, 0, -1);
+      return bot.position + dir * 7;
     }
-    final away = (best.position - threatOrigin).normalized;
+    final away = best.position - threatOrigin;
+    final dir = horizontalDistance(best.position, threatOrigin) > 0.05
+        ? Vec3(away.x, 0, away.z).normalized
+        : const Vec3(0, 0, -1);
     return best.position +
-        Vec3(away.x, 0, away.z).normalized *
-            (math.max(best.size.x, best.size.z) / 2 + 1.4);
+        dir * (math.max(best.size.x, best.size.z) / 2 + 1.4);
   }
 
   void _damage(Actor actor, double amount,

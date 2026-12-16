@@ -2,6 +2,7 @@ import 'fixed_pool.dart';
 import 'spatial_index.dart';
 import 'terrain.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../entities/entities.dart';
 import 'math3d.dart';
@@ -190,6 +191,7 @@ class GameWorld {
   final player = Actor(const Vec3(0, 0, -5))..shield = 50;
   final obstacles = ObstacleList();
   final spatial = SpatialIndex();
+  final Float64List _sepPush = Float64List(SpatialIndex.actorCapacity * 2);
   final List<Bot> bots = [];
   final List<Loot> loot = [];
   final tracers = FixedPool<Tracer>(96, (_) => Tracer.pooled());
@@ -224,19 +226,22 @@ class GameWorld {
 
   /// Ramps rise from local -Z to +Z. Their actual triangular volume is used
   /// for bullets and their inclined plane is used for grounded movement.
-  double floorAt(Vec3 point, double currentY) {
-    var floor = terrainHeight(point.x, point.z);
-    final candidates = spatial.query(obstacles, point.x, point.z);
+  double floorAt(Vec3 point, double currentY) =>
+      floorAtXZ(point.x, point.z, currentY);
+
+  double floorAtXZ(double pointX, double pointZ, double currentY) {
+    var floor = terrainHeight(pointX, pointZ);
+    final candidates = spatial.query(obstacles, pointX, pointZ);
     for (var index = 0; index < candidates; index++) {
       final o = spatial[index];
       final extent = (o.size.x + o.size.z) * .5 + 1;
-      if ((point.x - o.position.x).abs() > extent ||
-          (point.z - o.position.z).abs() > extent) {
+      if ((pointX - o.position.x).abs() > extent ||
+          (pointZ - o.position.z).abs() > extent) {
         continue;
       }
       final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
           sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
-      final xx = point.x - o.position.x, zz = point.z - o.position.z;
+      final xx = pointX - o.position.x, zz = pointZ - o.position.z;
       final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
       if (o.kind != ObstacleKind.ramp) {
         final top = o.position.y + o.size.y;
@@ -258,49 +263,53 @@ class GameWorld {
     return floor;
   }
 
-  bool blocked(Vec3 point, {double radius = 0.48}) {
-    if (point.x.abs() > 158 || point.z.abs() > 158) {
+  bool blocked(Vec3 point, {double radius = 0.48}) =>
+      blockedXYZ(point.x, point.y, point.z, radius: radius);
+
+  bool blockedXYZ(double pointX, double pointY, double pointZ,
+      {double radius = 0.48}) {
+    if (pointX.abs() > 158 || pointZ.abs() > 158) {
       return true;
     }
-    final candidates = spatial.query(obstacles, point.x, point.z);
+    final candidates = spatial.query(obstacles, pointX, pointZ);
     for (var index = 0; index < candidates; index++) {
       final o = spatial[index];
       final extent = (o.size.x + o.size.z) * .5 + 1;
-      if ((point.x - o.position.x).abs() > extent ||
-          (point.z - o.position.z).abs() > extent) {
+      if ((pointX - o.position.x).abs() > extent ||
+          (pointZ - o.position.z).abs() > extent) {
         continue;
       }
       final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
           sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
-      final xx = point.x - o.position.x, zz = point.z - o.position.z;
+      final xx = pointX - o.position.x, zz = pointZ - o.position.z;
       final px = xx * cy - zz * sy, pz = xx * sy + zz * cy;
       // Walls/headers/decks above the head must not block the entire column.
       // Required for real doorways and entering houses beneath a walkable roof.
-      if (point.y + 1.85 <= o.position.y) {
+      if (pointY + 1.85 <= o.position.y) {
         continue;
       }
       if (o.kind == ObstacleKind.ramp) {
         if (px.abs() < o.size.x / 2 + radius &&
             pz.abs() < o.size.z / 2 + radius) {
           final surface = (pz / o.size.z + 0.5).clamp(0.0, 1.0) * o.size.y;
-          if (surface + o.position.y > point.y + 0.65) {
+          if (surface + o.position.y > pointY + 0.65) {
             return true;
           }
         }
         continue;
       }
-      if (point.y >= o.size.y + o.position.y) {
+      if (pointY >= o.size.y + o.position.y) {
         continue;
       }
       // Thin roof/bridge lips are walkable steps, not full-height walls.
       if (o.kind == ObstacleKind.floor &&
-          point.y >= o.position.y + o.size.y - .3) {
+          pointY >= o.position.y + o.size.y - .3) {
         continue;
       }
       // Player-edited doorway walls allow walking through the central opening.
       if (o.doorway &&
           px.abs() < o.size.x * .22 - radius * .25 &&
-          point.y + 1.55 < o.position.y + o.size.y * .78) {
+          pointY + 1.55 < o.position.y + o.size.y * .78) {
         continue;
       }
       final tree = o.kind == ObstacleKind.tree;
@@ -351,38 +360,227 @@ class GameWorld {
     return ceiling;
   }
 
-  bool traversable(Actor actor, Vec3 destination) {
-    final floor = floorAt(destination, actor.position.y);
+  int _slotOf(Actor actor) {
+    if (identical(actor, player)) {
+      return 0;
+    }
+    for (var i = 0; i < bots.length; i++) {
+      if (identical(actor, bots[i])) {
+        return i + 1;
+      }
+    }
+    return -1;
+  }
+
+  Actor _actorAtSlot(int slot) => slot == 0 ? player : bots[slot - 1];
+
+  double _groundNormalY(double px, double pz, double surface) {
+    for (var i = 0; i < obstacles.length; i++) {
+      final o = obstacles[i];
+      if (o.kind != ObstacleKind.ramp) {
+        continue;
+      }
+      final cy = o.yaw == 0 ? 1.0 : math.cos(o.yaw),
+          sy = o.yaw == 0 ? 0.0 : math.sin(o.yaw);
+      final xx = px - o.position.x, zz = pz - o.position.z;
+      final lx = xx * cy - zz * sy, lz = xx * sy + zz * cy;
+      final y = o.position.y + (lz / o.size.z + .5) * o.size.y;
+      if (lx.abs() <= o.size.x / 2 + .25 &&
+          lz.abs() <= o.size.z / 2 &&
+          (y - surface).abs() < .03) {
+        final slope = o.size.y / o.size.z;
+        return 1.0 / math.sqrt(1.0 + slope * slope);
+      }
+    }
+    return (surface - terrainHeight(px, pz)).abs() < .03
+        ? Terrain.normal(px, pz).y
+        : 1.0;
+  }
+
+  bool actorBlocked(Actor actor, double nx, double ny, double nz) {
+    if (!actor.alive || actor.gliding) {
+      return false;
+    }
+    final selfSlot = _slotOf(actor);
+    final hits =
+        spatial.queryActors(player, bots, nx, nz, actor.bodyRadius + 0.65);
+    final cx = actor.position.x, cz = actor.position.z;
+    for (var h = 0; h < hits; h++) {
+      final slot = spatial.actorSlotAt(h);
+      if (slot == selfSlot) {
+        continue;
+      }
+      final other = _actorAtSlot(slot);
+      if (!other.alive || other.gliding) {
+        continue;
+      }
+      if ((ny - other.position.y).abs() >= 1.75) {
+        continue;
+      }
+      final ox = other.position.x, oz = other.position.z;
+      final minDist = (actor.bodyRadius + other.bodyRadius) * 0.90;
+      final nextDx = nx - ox, nextDz = nz - oz;
+      final nextDistSq = nextDx * nextDx + nextDz * nextDz;
+      if (nextDistSq >= minDist * minDist) {
+        continue;
+      }
+      final curDx = cx - ox, curDz = cz - oz;
+      final curDistSq = curDx * curDx + curDz * curDz;
+      if (nextDistSq < curDistSq - 1e-9) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _traversableXZ(
+      Actor actor, double destX, double destY, double destZ, bool checkActors) {
+    final floor = floorAtXZ(destX, destZ, actor.position.y);
     final rise = floor - actor.position.y;
     if (rise > .6) {
       return false;
     }
-    if (actor.grounded && rise > .02 && groundNormal(destination).y < .64) {
+    if (actor.grounded &&
+        rise > .02 &&
+        _groundNormalY(destX, destZ, floor) < .64) {
       return false;
     }
-    final feet = actor.grounded && rise >= 0
-        ? Vec3(destination.x, floor, destination.z)
-        : destination;
-    return !blocked(feet);
+    final feetY = actor.grounded && rise >= 0 ? floor : destY;
+    if (blockedXYZ(destX, feetY, destZ, radius: actor.bodyRadius)) {
+      return false;
+    }
+    if (checkActors && actorBlocked(actor, destX, feetY, destZ)) {
+      return false;
+    }
+    return true;
   }
+
+  bool traversable(Actor actor, Vec3 destination) => _traversableXZ(
+      actor, destination.x, destination.y, destination.z, true);
 
   void move(Actor actor, Vec3 delta) {
     // Swept substeps prevent tunnelling through thin walls or ramp risers.
     final steps = math.max(1, (delta.length / .2).ceil());
+    final selfSlot = _slotOf(actor);
     for (var i = 0; i < steps; i++) {
       for (var axis = 0; axis < 2; axis++) {
-        final next = Vec3(
-            actor.position.x + (axis == 0 ? delta.x / steps : 0),
-            actor.position.y,
-            actor.position.z + (axis == 1 ? delta.z / steps : 0));
-        if (!traversable(actor, next)) {
+        final stepDelta = (axis == 0 ? delta.x : delta.z) / steps;
+        if (stepDelta.abs() < 1e-9) {
           continue;
         }
-        final floor = floorAt(next, actor.position.y);
-        actor.position =
+        final nextX = actor.position.x + (axis == 0 ? stepDelta : 0);
+        final nextY = actor.position.y;
+        final nextZ = actor.position.z + (axis == 1 ? stepDelta : 0);
+        if (!_traversableXZ(actor, nextX, nextY, nextZ, true)) {
+          continue;
+        }
+        final floor = floorAtXZ(nextX, nextZ, actor.position.y);
+        final finalY =
             actor.grounded && (floor - actor.position.y).abs() <= .6
-                ? Vec3(next.x, floor, next.z)
-                : next;
+                ? floor
+                : nextY;
+        actor.position = Vec3(nextX, finalY, nextZ);
+        if (selfSlot >= 0) {
+          spatial.updateActorPosition(selfSlot, nextX, finalY, nextZ);
+        }
+      }
+    }
+  }
+
+  /// Smooth spring separation between close actors using the preallocated
+  /// SpatialIndex actor grid; allocates zero collections or temporaries.
+  void separateActors(double dt) {
+    if (!dt.isFinite || dt <= 0) {
+      return;
+    }
+    final total = math.min(SpatialIndex.actorCapacity, 1 + bots.length);
+    _sepPush.fillRange(0, total * 2, 0.0);
+    spatial.rebuildActors(player, bots);
+    final maxStep = 4.2 * dt;
+    for (var slotA = 0; slotA < total; slotA++) {
+      if (!spatial.actorActive(slotA)) {
+        continue;
+      }
+      final ax = spatial.actorX(slotA),
+          ay = spatial.actorY(slotA),
+          az = spatial.actorZ(slotA),
+          ar = spatial.actorRadius(slotA);
+      final hits = spatial.queryActors(player, bots, ax, az, ar + 0.65);
+      var pushX = 0.0, pushZ = 0.0;
+      for (var h = 0; h < hits; h++) {
+        final slotB = spatial.actorSlotAt(h);
+        if (slotB == slotA || !spatial.actorActive(slotB)) {
+          continue;
+        }
+        final by = spatial.actorY(slotB);
+        if ((ay - by).abs() >= 1.75) {
+          continue;
+        }
+        final bx = spatial.actorX(slotB),
+            bz = spatial.actorZ(slotB),
+            br = spatial.actorRadius(slotB);
+        final sepDist = ar + br + 0.08;
+        final dx = ax - bx, dz = az - bz;
+        final distSq = dx * dx + dz * dz;
+        if (distSq >= sepDist * sepDist) {
+          continue;
+        }
+        double dirX, dirZ, dist;
+        if (distSq < 1e-8) {
+          final angle =
+              slotA * 2.399963229728653 + slotB * 0.7548776662466927;
+          dirX = math.cos(angle);
+          dirZ = math.sin(angle);
+          dist = 0.0;
+        } else {
+          dist = math.sqrt(distSq);
+          dirX = dx / dist;
+          dirZ = dz / dist;
+        }
+        final overlap = sepDist - dist;
+        final speed = math.min(4.2, overlap * 6.5);
+        pushX += dirX * speed * dt;
+        pushZ += dirZ * speed * dt;
+      }
+      final pushMagSq = pushX * pushX + pushZ * pushZ;
+      if (pushMagSq > maxStep * maxStep) {
+        final scale = maxStep / math.sqrt(pushMagSq);
+        pushX *= scale;
+        pushZ *= scale;
+      }
+      _sepPush[slotA * 2] = pushX;
+      _sepPush[slotA * 2 + 1] = pushZ;
+    }
+
+    for (var slot = 0; slot < total; slot++) {
+      final px = _sepPush[slot * 2], pz = _sepPush[slot * 2 + 1];
+      if (px * px + pz * pz < 1e-12) {
+        continue;
+      }
+      final actor = _actorAtSlot(slot);
+      var curX = actor.position.x,
+          curY = actor.position.y,
+          curZ = actor.position.z;
+      var moved = false;
+      if (px.abs() > 1e-9 && _traversableXZ(actor, curX + px, curY, curZ, false)) {
+        curX += px;
+        final floor = floorAtXZ(curX, curZ, curY);
+        if (actor.grounded && (floor - curY).abs() <= .6) {
+          curY = floor;
+        }
+        moved = true;
+      }
+      if (pz.abs() > 1e-9 && _traversableXZ(actor, curX, curY, curZ + pz, false)) {
+        curZ += pz;
+        final floor = floorAtXZ(curX, curZ, curY);
+        if (actor.grounded && (floor - curY).abs() <= .6) {
+          curY = floor;
+        }
+        moved = true;
+      }
+      if (moved) {
+        actor.position = Vec3(curX, curY, curZ);
+        spatial.updateActorPosition(slot, curX, curY, curZ);
       }
     }
   }

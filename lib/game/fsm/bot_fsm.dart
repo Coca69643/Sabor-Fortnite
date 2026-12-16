@@ -1,3 +1,4 @@
+import '../entities/entities.dart';
 import 'state_machine.dart';
 import 'actor_hfsm.dart';
 
@@ -21,12 +22,14 @@ class BotSignals {
       {required this.health,
       required this.distance,
       required this.visible,
+      this.target,
       this.heardShot = false,
       this.recentlyHurt = false,
       this.lootAvailable = false,
       this.atChest = false,
       this.stormThreat = false,
       this.safeToHeal = false});
+  final Actor? target;
   final bool lootAvailable, atChest, stormThreat;
   final double health, distance;
   final bool visible, heardShot, recentlyHurt, safeToHeal;
@@ -36,10 +39,13 @@ class BotFsm extends StateMachine<BotState> {
   BotFsm() : super(BotState.patrol, terminal: BotState.eliminated);
 
   final hfsm = BotHfsm();
+  Actor? currentTarget;
+
   void update(BotSignals s, double dt) => step(
       health: s.health,
       distance: s.distance,
       visible: s.visible,
+      target: s.target,
       heardShot: s.heardShot,
       recentlyHurt: s.recentlyHurt,
       lootAvailable: s.lootAvailable,
@@ -51,6 +57,7 @@ class BotFsm extends StateMachine<BotState> {
       {required double health,
       required double distance,
       required bool visible,
+      Actor? target,
       bool heardShot = false,
       bool recentlyHurt = false,
       bool lootAvailable = false,
@@ -59,6 +66,7 @@ class BotFsm extends StateMachine<BotState> {
       bool safeToHeal = false,
       bool airDrop = false,
       required double dt}) {
+    currentTarget = health > 0 ? target : null;
     hfsm.step(
         dt: dt,
         alive: health > 0,
