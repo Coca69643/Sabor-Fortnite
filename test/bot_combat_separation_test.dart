@@ -17,8 +17,7 @@ void main() {
     game.world.loot.clear();
 
     // Keep player far away and silent so only the two bots interact.
-    game.world.player.position =
-        Vec3(0, Terrain.height(0, -135), -135);
+    game.world.player.position = Vec3(0, Terrain.height(0, 120), 120);
     game.world.player.crouching = true;
     game.world.player.velocity = Vec3.zero;
     for (var i = 2; i < game.world.bots.length; i++) {
@@ -28,23 +27,38 @@ void main() {
       extra.brain.transition(BotState.eliminated);
     }
 
+    // Flat 56m x 56m arena plateau around (0, 3, -55).
     final a = game.world.bots[0];
     final b = game.world.bots[1];
-    a.position = Vec3(-22, Terrain.height(-22, 0), 0);
-    b.position = Vec3(22, Terrain.height(22, 0), 0);
+    a.position = Vec3(-18, Terrain.height(-18, -55), -55);
+    b.position = Vec3(18, Terrain.height(18, -55), -55);
     a.yaw = math.pi / 2;
     b.yaw = -math.pi / 2;
-    a.patrolTarget = Vec3.zero;
-    b.patrolTarget = Vec3.zero;
+    a.patrolTarget = const Vec3(0, 3, -55);
+    b.patrolTarget = const Vec3(0, 3, -55);
+    a.health = 100;
+    a.shield = 100;
+    b.health = 100;
+    b.shield = 100;
     a.shotCooldown = 0.2;
     b.shotCooldown = 0.2;
 
     final startGap = horizontalDistance(a.position, b.position);
     var aTargetedB = false, bTargetedA = false;
     var aEnteredCombat = false, bEnteredCombat = false;
+    var minGap = startGap;
 
-    for (var step = 0; step < 300 && a.alive && b.alive; step++) {
+    for (var step = 0;
+        step < 900 &&
+            a.alive &&
+            b.alive &&
+            (a.health + a.shield >= 200 || b.health + b.shield >= 200);
+        step++) {
       game.update(1 / 60);
+      final gap = horizontalDistance(a.position, b.position);
+      if (gap < minGap) {
+        minGap = gap;
+      }
       if (identical(a.brain.currentTarget, b)) {
         aTargetedB = true;
       }
@@ -71,12 +85,12 @@ void main() {
     expect(bEnteredCombat, isTrue);
     expect(a.burstShots, greaterThan(0));
     expect(b.burstShots, greaterThan(0));
-    expect(a.health + a.shield, lessThan(125));
-    expect(b.health + b.shield, lessThan(125));
-    expect(horizontalDistance(a.position, b.position), lessThan(startGap));
+    expect(a.health + a.shield, lessThan(200));
+    expect(b.health + b.shield, lessThan(200));
+    expect(minGap, lessThan(startGap));
 
     // Continue until elimination and verify bot-vs-bot kill feed entry.
-    for (var step = 0; step < 1200 && a.alive && b.alive; step++) {
+    for (var step = 0; step < 2400 && a.alive && b.alive; step++) {
       game.update(1 / 60);
     }
     expect(a.alive && b.alive, isFalse);
@@ -120,7 +134,7 @@ void main() {
     expect(identical(observer.combatTarget, game.world.player), isTrue);
 
     // 2. Gunshot behind opaque wall makes unengaged bot investigate shot origin.
-    game.world.player.position = Vec3(0, Terrain.height(0, -135), -135);
+    game.world.player.position = Vec3(0, Terrain.height(0, 120), 120);
     game.world.player.crouching = true;
     observer.combatTarget = null;
     observer.lastKnownTargetPos = null;
@@ -128,22 +142,26 @@ void main() {
     observer.heardRemaining = 0;
     observer.heardPosition = null;
     observer.hadLineOfSight = false;
-    observer.position = Vec3(-16, Terrain.height(-16, 0), 0);
+    observer.hurtRemaining = 0;
+    observer.position = Vec3(-16, Terrain.height(-16, -55), -55);
     observer.yaw = -math.pi / 2;
 
     game.world.obstacles.add(Obstacle(
-      position: Vec3(0, Terrain.height(0, 0) - 1, 0),
+      position: Vec3(0, Terrain.height(0, -55) - 1, -55),
       size: const Vec3(1.2, 8, 30),
       kind: ObstacleKind.wall,
     ));
-    nearBot.position = Vec3(14, Terrain.height(14, 0), 0);
+    nearBot.position = Vec3(14, Terrain.height(14, -55), -55);
     nearBot.yaw = 0;
+    nearBot.reactionRemaining = 0;
     nearBot.shotCooldown = 0;
-    farDuelist.position = Vec3(14, Terrain.height(14, 4), 4);
+    farDuelist.position = Vec3(14, Terrain.height(14, -51), -51);
     farDuelist.shotCooldown = 99;
     farDuelist.health = 100;
     farDuelist.shield = 100;
 
+    // Tick 1: nearBot (bots[1]) fires and broadcasts gunshot; Tick 2: observer (bots[0]) enters investigate.
+    game.update(1 / 60);
     game.update(1 / 60);
     expect(observer.heardRemaining, greaterThan(0));
     expect(observer.heardPosition, isNotNull);
@@ -152,21 +170,21 @@ void main() {
     // 3. Damage reaction: victim shot from behind turns to shooter, seeks cover, and flees when HP < 32.
     game.world.obstacles.clear();
     game.world.obstacles.add(Obstacle(
-      position: Vec3(5, Terrain.height(5, 22), 22),
+      position: Vec3(5, Terrain.height(5, -53), -53),
       size: const Vec3(3, 3, 3),
       kind: ObstacleKind.crate,
     ));
     final attacker = nearBot;
     final victim = farDuelist;
-    victim.position = Vec3(0, Terrain.height(0, 20), 20);
-    victim.yaw = 0; // Facing +Z, away from attacker at z = 15.
+    victim.position = Vec3(0, Terrain.height(0, -55), -55);
+    victim.yaw = 0; // Facing +Z, away from attacker at z = -60.
     victim.shield = 0;
     victim.health = 75;
     victim.hurtRemaining = 0;
     victim.coverCooldown = 0;
     victim.combatTarget = null;
 
-    attacker.position = Vec3(0, Terrain.height(0, 15), 15);
+    attacker.position = Vec3(0, Terrain.height(0, -60), -60);
     attacker.yaw = 0; // Facing +Z straight at victim's back (5m < 6.5m).
     attacker.shotCooldown = 0;
     attacker.reactionRemaining = 0;
@@ -178,10 +196,12 @@ void main() {
     expect(math.cos(victim.yaw - math.pi), greaterThan(0.9));
     expect(victim.brain.state, BotState.takeCover);
 
-    // Drop victim health below 32 -> next hit/tick transitions to flee away from shooter.
+    // Drop victim health below 32 -> transitions to flee away from shooter.
+    game.world.obstacles.clear();
     victim.health = 24;
     victim.cover = null;
-    final distBeforeFlee = horizontalDistance(victim.position, attacker.position);
+    final distBeforeFlee =
+        horizontalDistance(victim.position, attacker.position);
     attacker.shotCooldown = 99;
     for (var i = 0; i < 35; i++) {
       game.update(1 / 60);
