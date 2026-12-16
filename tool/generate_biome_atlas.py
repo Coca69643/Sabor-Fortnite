@@ -1,14 +1,46 @@
 #!/usr/bin/env python3
-"""Original, seamless world-space biome splat atlas for the 384m island."""
+"""World-space biome color map for the 384m island derived from CC0 surface palettes.
+Smooth regional transitions without procedural noise or repeating tile stripes on grass.
+"""
 from pathlib import Path
 import hashlib
 import json
 import math
-from PIL import Image
+from PIL import Image, ImageStat
 
 root = Path(__file__).resolve().parent.parent
-names = ['grass', 'dirt', 'stone']
-tiles = [Image.open(root / f'assets/textures/{n}.png').convert('RGB') for n in names]
+grass_img = Image.open(root / 'assets/textures/grass.png').convert('RGB')
+dirt_img = Image.open(root / 'assets/textures/dirt.png').convert('RGB')
+stone_img = Image.open(root / 'assets/textures/stone.png').convert('RGB')
+
+g_mean = ImageStat.Stat(grass_img).mean
+d_mean = ImageStat.Stat(dirt_img).mean
+s_mean = ImageStat.Stat(stone_img).mean
+
+# Stylized vibrant Fortnite-mobile biome colors anchored to CC0 surface averages,
+# rendered smoothly across the 384m world with zero periodic tile stripes or grain.
+grass_lush = (
+    max(68.0, min(112.0, g_mean[0] * 0.72)),
+    max(148.0, min(188.0, g_mean[1] * 1.08)),
+    max(58.0, min(94.0, g_mean[2] * 0.68)),
+)
+grass_sunlit = (
+    min(255.0, grass_lush[0] * 1.16),
+    min(255.0, grass_lush[1] * 1.10),
+    min(255.0, grass_lush[2] * 1.12),
+)
+dirt_col = (
+    max(150.0, min(198.0, d_mean[0] * 1.08)),
+    max(126.0, min(168.0, d_mean[1] * 1.02)),
+    max(94.0, min(132.0, d_mean[2] * 0.94)),
+)
+stone_col = (
+    max(138.0, min(176.0, s_mean[0] * 0.98)),
+    max(138.0, min(176.0, s_mean[1] * 0.98)),
+    max(134.0, min(172.0, s_mean[2] * 0.98)),
+)
+sand_col = (224.0, 208.0, 164.0)
+
 out = Image.new('RGB', (1024, 1024))
 px = out.load()
 
@@ -25,7 +57,6 @@ for j in range(1024):
         r = math.hypot(x, z)
         path = abs(z - 12 - 3 * math.sin((x + 27) * 0.07))
         dirt = (1 - smooth(0.7, 2.6, path)) * (1 - smooth(42, 52, abs(x + 12)))
-        # Regional POI ground identity: cobbled town square, golden farm soil, steel rift pad.
         city_plaza = (1 - smooth(18, 28, max(abs(x), abs(z + 55)))) * 0.65
         farm_yard = (1 - smooth(22, 32, max(abs(x - 85), abs(z - 35)))) * 0.72
         rift_pad = (1 - smooth(16, 25, max(abs(x - 65), abs(z - 100)))) * 0.68
@@ -42,20 +73,17 @@ for j in range(1024):
             * smooth(18, 30, r)
         )
         sand = max(smooth(138, 174, r), lagoon_sand, river_sand, winding)
-        rock = max(
-            smooth(0.5, 0.9, math.sin(x * 0.062) * math.cos(z * 0.048)) * (1 - sand) * 0.7,
-            city_plaza,
-            rift_pad,
-        )
-        p = [t.getpixel(((i * 8) % 512, (j * 8) % 512)) for t in tiles]
+        rock = max(city_plaza, rift_pad)
+
+        # Broad non-periodic hilltop warmth (100m+ wavelength, zero stripes).
+        hill_warmth = smooth(-40.0, 90.0, x * 0.6 + z * 0.4) * 0.35
         color = []
-        variation = 0.96 + 0.04 * math.sin(x * 0.19 + z * 0.11) * math.sin(z * 0.17)
         for c in range(3):
-            grass = p[0][c] * [0.58, 0.88, 0.48][c]
-            v = grass * (1 - dirt) + p[1][c] * [1.04, 0.95, 0.82][c] * dirt
-            v = v * (1 - rock) + p[2][c] * rock
-            v = v * (1 - sand) + [214, 199, 158][c] * sand
-            color.append(round(max(0, min(255, v * variation))))
+            g = grass_lush[c] * (1.0 - hill_warmth) + grass_sunlit[c] * hill_warmth
+            v = g * (1.0 - dirt) + dirt_col[c] * dirt
+            v = v * (1.0 - rock) + stone_col[c] * rock
+            v = v * (1.0 - sand) + sand_col[c] * sand
+            color.append(round(max(0.0, min(255.0, v))))
         px[i, j] = tuple(color)
 
 out.save(root / 'assets/textures/terrain.png', optimize=True)

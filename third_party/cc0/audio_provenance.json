@@ -1,0 +1,137 @@
+[
+  {
+    "local": "third_party/cc0/audio/rifle_qubodup_GunShot.wav",
+    "repo": "opengameart-sound-effect-12",
+    "repo_path": "tiny-naval-battle-sounds-set/qubodup-NavalBattleSoundSet-cc0_0/qubodup-NavalBattleSoundSet-cc0/GunShot.wav",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-sound-effect-12/blob/main/tiny-naval-battle-sounds-set/qubodup-NavalBattleSoundSet-cc0_0/qubodup-NavalBattleSoundSet-cc0/GunShot.wav",
+    "upstream": "https://opengameart.org/sites/default/files/qubodup-NavalBattleSoundSet-cc0_0.7z \u2192 qubodup-NavalBattleSoundSet-cc0/GunShot.wav",
+    "bytes": 176510,
+    "sha256": "9f92266b6d45c83429c7a1e114edb5f10f78dc67ecb6d12d7d1e4549f5c82f12"
+  },
+  {
+    "local": "third_party/cc0/audio/shotgun_shotty.wav",
+    "repo": "opengameart-sound-effect-11",
+    "repo_path": "gunshot-sounds/sounds/sounds/shotty.wav",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-sound-effect-11/blob/main/gunshot-sounds/sounds/sounds/shotty.wav",
+    "upstream": "https://opengameart.org/sites/default/files/sounds.zip \u2192 sounds/shotty.wav",
+    "bytes": 134104,
+    "sha256": "2e4b51fafbc93ea2b9aa0cf2428d6bad6cfa79817f2d0d7aa38c64dc97afa02f"
+  },
+  {
+    "local": "third_party/cc0/audio/pickaxe_kenney_chop.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "50-rpg-sound-effects/RPGsounds_Kenney/OGG/chop.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/50-rpg-sound-effects/RPGsounds_Kenney/OGG/chop.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip \u2192 OGG/chop.ogg",
+    "bytes": 9370,
+    "sha256": "d00c2b3c9fff07e376145c8c8c45c90e5084ec192f6ce0387db233f7b86f1486"
+  },
+  {
+    "local": "third_party/cc0/audio/headshot_kenney_impactMetal_000.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "sci-fi-sounds/sci-fi_sounds/Audio/impactMetal_000.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/sci-fi-sounds/sci-fi_sounds/Audio/impactMetal_000.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/sci-fi_sounds.zip \u2192 Audio/impactMetal_000.ogg",
+    "bytes": 15491,
+    "sha256": "956c6612a256aa1a67a2327fffe2454f6b1d82e4c1c2be28fd66916335d5b1d6"
+  },
+  {
+    "local": "third_party/cc0/audio/kill_kenney_jingles_STEEL00.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "85-short-music-jingles/jingleSounds_Kenney/OGG/jingles_STEEL/jingles_STEEL00.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/85-short-music-jingles/jingleSounds_Kenney/OGG/jingles_STEEL/jingles_STEEL00.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/jingleSounds_Kenney.zip \u2192 OGG/jingles_STEEL/jingles_STEEL00.ogg",
+    "bytes": 15691,
+    "sha256": "8799eb726d784ae0aa1a9df80648a873ac60015bc00aea12c8e2dd1431a2bd7d"
+  },
+  {
+    "local": "third_party/cc0/audio/damage_kenney_lowFrequency_explosion_001.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "sci-fi-sounds/sci-fi_sounds/Audio/lowFrequency_explosion_001.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/sci-fi-sounds/sci-fi_sounds/Audio/lowFrequency_explosion_001.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/sci-fi_sounds.zip \u2192 Audio/lowFrequency_explosion_001.ogg",
+    "bytes": 9408,
+    "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b"
+  },
+  {
+    "local": "third_party/cc0/audio/shieldBreak_BreakGlass_01.wav",
+    "repo": "opengameart-sound-effect",
+    "repo_path": "150-combat-sound-effects/150gameeffectsounds/03_explosions_destruction/BreakGlass_01_s01.wav",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-sound-effect/blob/main/150-combat-sound-effects/150gameeffectsounds/03_explosions_destruction/BreakGlass_01_s01.wav",
+    "upstream": "https://opengameart.org/sites/default/files/150gameeffectsounds.zip \u2192 03_explosions_destruction/BreakGlass_01_s01.wav",
+    "bytes": 31564,
+    "sha256": "5fce08891254af0264e60567f0f096348df0152374539a2bdfcd937f625263bd"
+  },
+  {
+    "local": "third_party/cc0/audio/chest_kenney_handleCoins.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "50-rpg-sound-effects/RPGsounds_Kenney/OGG/handleCoins.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/50-rpg-sound-effects/RPGsounds_Kenney/OGG/handleCoins.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip \u2192 OGG/handleCoins.ogg",
+    "bytes": 25394,
+    "sha256": "8a91f969e932df709df80ee124d86a51389eed9b67f22e5e716bc2bbf60d8dab"
+  },
+  {
+    "local": "third_party/cc0/audio/build_kenney_doorClose_1.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "50-rpg-sound-effects/RPGsounds_Kenney/OGG/doorClose_1.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/50-rpg-sound-effects/RPGsounds_Kenney/OGG/doorClose_1.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip \u2192 OGG/doorClose_1.ogg",
+    "bytes": 18564,
+    "sha256": "834d29c60a8a8bfb50b158cdb6b7dfa8f02812a408a1ee9703d038dfab0b1aeb"
+  },
+  {
+    "local": "third_party/cc0/audio/heal_HealingSpell_10.wav",
+    "repo": "opengameart-sound-effect",
+    "repo_path": "150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Healing Spell Impact 10_s08.wav",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-sound-effect/blob/main/150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Healing%20Spell%20Impact%2010_s08.wav",
+    "upstream": "https://opengameart.org/sites/default/files/150gameeffectsounds.zip \u2192 04_magic_spells/Healing Spell Impact 10_s08.wav",
+    "bytes": 384044,
+    "sha256": "b2cf213585ee02f6461f93f164ec06c8485429e32a2bb5da1a32838328557c3d"
+  },
+  {
+    "local": "third_party/cc0/audio/jump_avalanche_jump.ogg",
+    "repo": "opengameart-sound-effect-3",
+    "repo_path": "25-sounds-from-avalanche-minigame/25_sounds_from_avalanche_minigame/Character/jump.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-sound-effect-3/blob/main/25-sounds-from-avalanche-minigame/25_sounds_from_avalanche_minigame/Character/jump.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/25_sounds_from_avalanche_minigame.zip \u2192 Character/jump.ogg",
+    "bytes": 7238,
+    "sha256": "1bd6d71cc6adebd3c5c841e5a1cf33fc92bbacf3691b38194ce75b464752fed6"
+  },
+  {
+    "local": "third_party/cc0/audio/step_kenney_footstep00.ogg",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "50-rpg-sound-effects/RPGsounds_Kenney/OGG/footstep00.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/50-rpg-sound-effects/RPGsounds_Kenney/OGG/footstep00.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip \u2192 OGG/footstep00.ogg",
+    "bytes": 9475,
+    "sha256": "6fe61ef1fc3bcf0e253bf2eb64759db6cb69e2fe452f4d88cc597ecf78a3d601"
+  },
+  {
+    "local": "third_party/cc0/audio/lobbyMusic_Town.ogg",
+    "repo": "opengameart-music-2",
+    "repo_path": "bite-sized-rpg-tunes/bite_sized_rpg_tunes/Bite Sized RPG Tunes/OGG/05 - Town.ogg",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-music-2/blob/main/bite-sized-rpg-tunes/bite_sized_rpg_tunes/Bite%20Sized%20RPG%20Tunes/OGG/05%20-%20Town.ogg",
+    "upstream": "https://opengameart.org/sites/default/files/bite_sized_rpg_tunes.zip \u2192 Bite Sized RPG Tunes/OGG/05 - Town.ogg",
+    "bytes": 519680,
+    "sha256": "9da934a89b81bf59c71f54a9bf130dd582bc34bd4b483c3629f0af22356986a7"
+  },
+  {
+    "local": "third_party/cc0/audio/hitmarker_kenney_click1.wav",
+    "repo": "opengameart-kenney-sound-effect",
+    "repo_path": "51-ui-sound-effects-buttons-switches-and-clicks/UI_SFX_Set/click1.wav",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-sound-effect/blob/main/51-ui-sound-effects-buttons-switches-and-clicks/UI_SFX_Set/click1.wav",
+    "upstream": "https://opengameart.org/sites/default/files/UI_SFX_Set.zip \u2192 click1.wav",
+    "bytes": 16596,
+    "sha256": "359c8c98ecd48368f45b84d3a9b9d7e68cf3ac2fefcdbf32367b8482da76c9c7"
+  },
+  {
+    "local": "third_party/cc0/audio/storm_WindSpell_1.wav",
+    "repo": "opengameart-sound-effect",
+    "repo_path": "150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Wind Spell Impact 1_s07.wav",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-sound-effect/blob/main/150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Wind%20Spell%20Impact%201_s07.wav",
+    "upstream": "https://opengameart.org/sites/default/files/150gameeffectsounds.zip \u2192 04_magic_spells/Wind Spell Impact 1_s07.wav",
+    "bytes": 685100,
+    "sha256": "da9549fc91e83486914635d0968d7c5176175ef345dc3cd359ed8ce0a752cc36"
+  }
+]

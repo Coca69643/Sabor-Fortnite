@@ -26,6 +26,9 @@ ios/Runner/GeneratedPluginRegistrant.*
 
 # Downloaded CI deliverables; binaries are not versioned.
 artifacts/
+.venv/
+__pycache__/
+*.pyc
 
 # Deliberately public development identity; never a store key.
 !android/dev-signing/debug.keystore

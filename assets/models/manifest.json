@@ -1,27 +1,61 @@
 {
-  "benchmark_5000.glb": {
-    "bytes": 511160,
-    "triangles_all_LODs": 5000,
-    "sha256": "307a440350e4c3add987303763c287b7ebec54b06a9c1ae7230b81594559d0e6"
-  },
-  "character_rig.glb": {
-    "bytes": 272404,
-    "triangles_all_LODs": 2288,
-    "sha256": "430348379ba7c810e6b750052f3b44d09717dc16110247ada662f15030753f40"
-  },
-  "environment_props.glb": {
-    "bytes": 571248,
-    "triangles_all_LODs": 5306,
-    "sha256": "485281a58bc4c9b935948f3115ca00a50f5c57444a41f3b5869a23f6024722f4"
-  },
-  "island_world.glb": {
-    "bytes": 3999988,
-    "triangles_all_LODs": 25269,
-    "sha256": "6592a3189bc1ba5e9cb4dbb238aace9a940d654246e77ac708ef14242a7ecbf6"
-  },
-  "weapons_and_builds.glb": {
-    "bytes": 188744,
-    "triangles_all_LODs": 1736,
-    "sha256": "f468d73c2e469bdf6fe7323c74923df15bacc6deaf6f8cba3afd1a8fadfed4ee"
-  }
+  "generator": "tool/generate_models.py (Kenney & Quaternius CC0 1.0 Universal)",
+  "format": "glTF 2.0 binary (.glb)",
+  "models": [
+    {
+      "file": "assets/models/island_world.glb",
+      "bytes": 3149520,
+      "sha256": "a70d57a245b5b4fb80eb4fd2e2f994af325b36225861ca3b19a198a1fd0d29c6",
+      "meshes": 391,
+      "nodes": 455,
+      "materials": 6,
+      "animations": 0,
+      "vertices": 78502,
+      "triangles": 33084
+    },
+    {
+      "file": "assets/models/environment_props.glb",
+      "bytes": 684172,
+      "sha256": "8c44ebaaaefb88d175f649097b210fdec74ee2101e93c072ca5a7a6969e9129b",
+      "meshes": 38,
+      "nodes": 44,
+      "materials": 32,
+      "animations": 0,
+      "vertices": 18784,
+      "triangles": 8122
+    },
+    {
+      "file": "assets/models/character_rig.glb",
+      "bytes": 489196,
+      "sha256": "c24ceb42af65932ae8169151b7e9017ed065b835ec3de945185cd0ffd0359181",
+      "meshes": 25,
+      "nodes": 39,
+      "materials": 9,
+      "animations": 14,
+      "vertices": 12897,
+      "triangles": 4974
+    },
+    {
+      "file": "assets/models/weapons_and_builds.glb",
+      "bytes": 358520,
+      "sha256": "c7c9e814c943920ca108831f079af7e0639e4b5fc2e55b6141b75ea8c725990e",
+      "meshes": 15,
+      "nodes": 15,
+      "materials": 11,
+      "animations": 0,
+      "vertices": 9706,
+      "triangles": 5682
+    },
+    {
+      "file": "assets/models/benchmark_5000.glb",
+      "bytes": 590188,
+      "sha256": "7716d26508328bc0ea2c5eeaa502d27c77898894a65029db7c6316ca317675d1",
+      "meshes": 1,
+      "nodes": 1,
+      "materials": 1,
+      "animations": 0,
+      "vertices": 17468,
+      "triangles": 5000
+    }
+  ]
 }

@@ -1,0 +1,65 @@
+[
+  {
+    "local": "third_party/cc0/textures/Grass001_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-grass",
+    "repo_path": "Grass001/1K-JPG/Grass001_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-grass/blob/main/Grass001/1K-JPG/Grass001_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Grass001_1K-JPG.zip \u2192 Grass001_1K-JPG_Color.jpg",
+    "bytes": 1764300,
+    "sha256": "b9b6d61bc3b6137b868a3447eef18737896acd26d58fe2f4b83ce8c0e9d3f8ad"
+  },
+  {
+    "local": "third_party/cc0/textures/Rock001_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-rock",
+    "repo_path": "Rock001/1K-JPG/Rock001_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-rock/blob/main/Rock001/1K-JPG/Rock001_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Rock001_1K-JPG.zip \u2192 Rock001_1K-JPG_Color.jpg",
+    "bytes": 965596,
+    "sha256": "3c4e4915ff214401ac0709c6e5f385d95439ca9692dbda2551e97f0b060aeb38"
+  },
+  {
+    "local": "third_party/cc0/textures/Metal001_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-metal",
+    "repo_path": "Metal001/1K-JPG/Metal001_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-metal/blob/main/Metal001/1K-JPG/Metal001_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Metal001_1K-JPG.zip \u2192 Metal001_1K-JPG_Color.jpg",
+    "bytes": 933701,
+    "sha256": "730f8c7cf08c63e68051112ab44094334c66cf35aff54478a32c1651138ec2ea"
+  },
+  {
+    "local": "third_party/cc0/textures/Leather001_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-leather",
+    "repo_path": "Leather001/1K-JPG/Leather001_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-leather/blob/main/Leather001/1K-JPG/Leather001_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Leather001_1K-JPG.zip \u2192 Leather001_1K-JPG_Color.jpg",
+    "bytes": 687577,
+    "sha256": "65e1a0fcc16cd9939881abe8e92cfd27114ef2f62ebfe09f66203a293c12be66"
+  },
+  {
+    "local": "third_party/cc0/textures/Ground003_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-ground",
+    "repo_path": "Ground003/1K-JPG/Ground003_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-ground/blob/main/Ground003/1K-JPG/Ground003_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Ground003_1K-JPG.zip \u2192 Ground003_1K-JPG_Color.jpg",
+    "bytes": 2016811,
+    "sha256": "97849943ad98437d84fbb257a5d498134fbe52308ebb3985dab6577514a86037"
+  },
+  {
+    "local": "third_party/cc0/textures/Planks003_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-planks",
+    "repo_path": "Planks003/1K-JPG/Planks003_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-planks/blob/main/Planks003/1K-JPG/Planks003_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Planks003_1K-JPG.zip \u2192 Planks003_1K-JPG_Color.jpg",
+    "bytes": 1236130,
+    "sha256": "9a275d16597c93eb62bf001cd5db1a8cb60d0619dfddab2727c067053841ee97"
+  },
+  {
+    "local": "third_party/cc0/textures/Fabric004_1K-JPG_Color.jpg",
+    "repo": "ambientcg-materials-fabric",
+    "repo_path": "Fabric004/1K-JPG/Fabric004_1K-JPG_Color.jpg",
+    "github_url": "https://github.com/zuujis-cc0/ambientcg-materials-fabric/blob/main/Fabric004/1K-JPG/Fabric004_1K-JPG_Color.jpg",
+    "upstream": "https://ambientcg.com/get?file=Fabric004_1K-JPG.zip \u2192 Fabric004_1K-JPG_Color.jpg",
+    "bytes": 173775,
+    "sha256": "6f825ef50cab7a7d12af2a4726aab8311fb96d574062397c27d984cdf64652a4"
+  }
+]
