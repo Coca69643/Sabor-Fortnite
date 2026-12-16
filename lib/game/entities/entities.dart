@@ -20,8 +20,11 @@ enum BuildKind { wall, ramp, floor }
 enum MaterialKind { wood, stone, metal }
 
 class Actor {
-  Actor(this.position, {this.yaw = 0, this.health = 100});
+  Actor(this.position,
+      {this.yaw = 0, this.health = 100, this.bodyRadius = defaultBodyRadius});
+  static const double defaultBodyRadius = 0.48;
   Vec3 position;
+  double bodyRadius;
   double yaw;
   double? _legsYaw;
   double get legsYaw => _legsYaw ?? yaw;
@@ -67,6 +70,9 @@ class Actor {
 class Bot extends Actor {
   Bot(super.position, {required this.id, required this.patrolTarget});
   final brain = BotFsm();
+  Actor? combatTarget;
+  Actor? lastAttacker;
+  double coverCooldown = 0;
   double heardRemaining = 0, hurtRemaining = 0, healBudget = 50;
   Vec3? heardPosition;
   Vec3? lastKnownTargetPos;
