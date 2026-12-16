@@ -1364,18 +1364,14 @@ def build_character_rig() -> dict:
     sb.add_node("tactical_webbing", part_geo("tactical_webbing", p_chest, "webbing"), parent=chest)
     sb.add_node("vest_pouches", part_geo("vest_pouches", p_chest, "reflective_trim"), parent=chest)
 
-    # Backpack & pack_pockets: Kenney CC0 item-luggage.glb + Quaternius CC0 Backpack.obj
+    # Backpack & pack_pockets: Kenney CC0 item-luggage.glb (body + side pocket)
     bag_geos = fit_geos(
         lib.load_parts("kenney_mini_characters/item-luggage.glb", materials_out=sb.materials, mat_prefix="bag"),
         target_min=(-0.15, 0.0, -0.32),
         target_max=(0.15, 0.34, -0.16),
     )
     sb.add_single_mesh_node("backpack", bag_geos, "armor", parent=chest)
-    pouch_geos = fit_geos(
-        lib.load_parts("quaternius_survival/Backpack.obj", materials_out=sb.materials, mat_prefix="qbag"),
-        target_min=(-0.14, -0.06, -0.36),
-        target_max=(0.14, 0.28, -0.18),
-    )
+    pouch_geos = [g.transformed(scale=(0.82, 0.42, 0.55), translate=(0.0, -0.04, -0.09)) for g in bag_geos]
     sb.add_single_mesh_node("pack_pockets", pouch_geos, "webbing", parent=chest)
 
     head = sb.add_node("head", translation=tuple(p_head - p_chest), parent=chest)

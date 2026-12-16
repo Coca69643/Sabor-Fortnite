@@ -26,14 +26,14 @@
     },
     {
       "file": "assets/models/character_rig.glb",
-      "bytes": 489196,
-      "sha256": "c24ceb42af65932ae8169151b7e9017ed065b835ec3de945185cd0ffd0359181",
+      "bytes": 372300,
+      "sha256": "1471accaa26b37642adaa68ca0a8816c409e9a5d5d5594504f1f5d0c81ecee05",
       "meshes": 25,
       "nodes": 39,
       "materials": 9,
       "animations": 14,
-      "vertices": 12897,
-      "triangles": 4974
+      "vertices": 9558,
+      "triangles": 3302
     },
     {
       "file": "assets/models/weapons_and_builds.glb",

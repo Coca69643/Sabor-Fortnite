@@ -543,7 +543,7 @@ final class TimberRenderer {
       }
     }
 
-    if (diagnostics && (frames == 0 || frames % 120 == 0)) {
+    if (diagnostics && (frames <= 3 || frames % 30 == 0 || cornerAlpha == 0)) {
       long checksum = 0;
       int changed = 0;
       for (int py = 1; py <= 5; py++) for (int px = 1; px <= 5; px++) {
