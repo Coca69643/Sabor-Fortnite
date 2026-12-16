@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabor_royale/core/profile/player_profile.dart';
 import 'package:sabor_royale/game/controllers/game_controller.dart';
