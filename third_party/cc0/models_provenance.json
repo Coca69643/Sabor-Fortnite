@@ -1,0 +1,632 @@
+[
+  {
+    "local": "third_party/cc0/models/kenney_survival/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 License.txt",
+    "bytes": 715,
+    "sha256": "62c8356876481204fa4d40dc59183dfed777adf987d7f2a1390fffe8a699f3ff"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/chest.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/chest.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/chest.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/chest.glb",
+    "bytes": 35172,
+    "sha256": "84b03023e425cc1f96c6d0b0f352608be9e8e01b112790e6b00b8651bf84379b"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/fence.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/fence.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/fence.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/fence.glb",
+    "bytes": 6428,
+    "sha256": "5d8050e39c8b83b5835ea38b9b17429b4a03e289b566a1db771b7e1d9c6e4050"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/fence-doorway.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/fence-doorway.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/fence-doorway.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/fence-doorway.glb",
+    "bytes": 13588,
+    "sha256": "f52756aa5150704dba49ef4d4d179a20dfd333e4ce9a914a5e9b0088cf2db933"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/structure.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/structure.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/structure.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/structure.glb",
+    "bytes": 9672,
+    "sha256": "2ff24b6e283bc687c04cd3e0341049e34ce10fe2394a9856af89226a72eebd9d"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/structure-floor.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/structure-floor.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/structure-floor.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/structure-floor.glb",
+    "bytes": 19236,
+    "sha256": "43271d5b1f55c0c832408293454e49c04d8d5d2ed41acdfb9de7fc9d26a5a275"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/structure-metal.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/structure-metal.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/structure-metal.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/structure-metal.glb",
+    "bytes": 19088,
+    "sha256": "36ec4b3e71bb02822f839fa4baf68295b5078aa778a81282c4a4e9348fa56ee5"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/structure-metal-wall.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/structure-metal-wall.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/structure-metal-wall.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/structure-metal-wall.glb",
+    "bytes": 10172,
+    "sha256": "7577a371dde174ba48b59187f3ce0ed2dd9e20c1cca130f38cecafe2d485f5fb"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/tool-pickaxe-upgraded.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/tool-pickaxe-upgraded.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/tool-pickaxe-upgraded.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/tool-pickaxe-upgraded.glb",
+    "bytes": 11168,
+    "sha256": "3a42ad099f37fc064e5c87c7331a4ef96e12b100d6c2e6dc69241085a94c2105"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/tent-canvas.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/tent-canvas.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/tent-canvas.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/tent-canvas.glb",
+    "bytes": 16864,
+    "sha256": "efc4bca46a22e4cc4fe391aeafba161c24bc39bfa75e192c57eaacaf686f9717"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_blaster/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "blaster-kit/kenney_blaster-kit_2.1/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/blaster-kit/kenney_blaster-kit_2.1/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_blaster-kit_2.1.zip \u2192 License.txt",
+    "bytes": 700,
+    "sha256": "bece5f4d99cca9dcf86931221a69909862ff6cc95e1735462ee678516a1063e2"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_blaster/grenade-a.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "blaster-kit/kenney_blaster-kit_2.1/Models/GLB format/grenade-a.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/blaster-kit/kenney_blaster-kit_2.1/Models/GLB%20format/grenade-a.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_blaster-kit_2.1.zip \u2192 Models/GLB format/grenade-a.glb",
+    "bytes": 19280,
+    "sha256": "8b67f9500005efee816f3fe72eb00bcded0282f7a9916f4436bf923877d8a89f"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 License.txt",
+    "bytes": 705,
+    "sha256": "fb8e4817197ef9f62215e95b4451a0f09c769c8e03e416e3a2ce108dfa6117e4"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/wall.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/wall.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/wall.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/wall.glb",
+    "bytes": 4792,
+    "sha256": "cab1dff37610e2a214237cc62ec0b1506e8fd76bb66c29f6c585b4b643b569c4"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/wall-doorway-square.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/wall-doorway-square.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/wall-doorway-square.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/wall-doorway-square.glb",
+    "bytes": 7844,
+    "sha256": "1ad6ca0f201c602d7ead56f395744ffd87ba8e5d6e16148d60d0c13e31cf85f3"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/wall-window-shutters.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/wall-window-shutters.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/wall-window-shutters.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/wall-window-shutters.glb",
+    "bytes": 23892,
+    "sha256": "58a641a03fc4a5a225663969cc257fcf4f2fc63c199b4aca16b612142ff9eed0"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/wall-wood.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/wall-wood.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/wall-wood.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/wall-wood.glb",
+    "bytes": 4808,
+    "sha256": "8699614fdbc99f565942709c0977c964e2c12f3b3c60098a6e2c397c973f08db"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/wall-wood-doorway-square.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/wall-wood-doorway-square.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/wall-wood-doorway-square.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/wall-wood-doorway-square.glb",
+    "bytes": 8664,
+    "sha256": "58b8f042cb1bafc282887d216340f406220b3407685f94e33c6a2f127dc68380"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/roof.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/roof.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/roof.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/roof.glb",
+    "bytes": 9324,
+    "sha256": "8f245dfc04b8e76b2833081462f7530c2aea9114a703161c1d9a4a975927347d"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/roof-gable.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/roof-gable.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/roof-gable.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/roof-gable.glb",
+    "bytes": 7632,
+    "sha256": "4bb6bdbcadbb8ebeb69d720e29f6c2e57c99d98966baa41fd86914d3c13d6039"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/stairs-wood.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/stairs-wood.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/stairs-wood.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/stairs-wood.glb",
+    "bytes": 33384,
+    "sha256": "f6be9e5f77572d493dce374b68d231f116800ce388a3dcb0d646032162ccadd9"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/pillar-wood.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/pillar-wood.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/pillar-wood.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/pillar-wood.glb",
+    "bytes": 5312,
+    "sha256": "569c83dade6063399576640e80db35c34e422817ec132419fc2e2695189be5cf"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/poles.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/poles.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/poles.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/poles.glb",
+    "bytes": 4212,
+    "sha256": "5e6e9cbbcf29b042191781f830f928471c57f1dc7843ee33e2f7c1bff3edf522"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_fantasy_town/fountain-round.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB format/fountain-round.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/fantasy-town-kit/kenney_fantasy-town-kit_2.0/Models/GLB%20format/fountain-round.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_fantasy-town-kit_2.0.zip \u2192 Models/GLB format/fountain-round.glb",
+    "bytes": 84848,
+    "sha256": "8d19741e2cca6cbdce114b950b4aa12af625979bbc17b2910ef2366834af5565"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 License.txt",
+    "bytes": 611,
+    "sha256": "cb96b75e3560ac78d7a53ce6f083f4cdb5c53faea6141b62d63458dcfe1e4b9d"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/tree_oak.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/tree_oak.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/tree_oak.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/tree_oak.glb",
+    "bytes": 14644,
+    "sha256": "d7fd8773674928c50c11b66d12c636d49bdcc15a8b1c7fbb98e6f63a3439a3f3"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/tree_simple.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/tree_simple.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/tree_simple.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/tree_simple.glb",
+    "bytes": 6500,
+    "sha256": "93891ea740447634930de19c31a7c1c9f4add94122e6db03aca9f75aea32f9d6"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/rock_largeA.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/rock_largeA.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/rock_largeA.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/rock_largeA.glb",
+    "bytes": 7552,
+    "sha256": "6dd15390fd96501dcd1454765a17ba61dbbd8d47705dfe5149c8dd92b353ce25"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/bridge_wood.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/bridge_wood.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/bridge_wood.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/bridge_wood.glb",
+    "bytes": 15692,
+    "sha256": "3da4c208b0f72b7f2ba42db521b62ec4b0278050c75256a6982c40d21aab5701"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/grass.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/grass.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/grass.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/grass.glb",
+    "bytes": 11496,
+    "sha256": "260e41d3e5f2472492ed7b475c5b92a30b13ce2bad408535b5ff50574d4575e7"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/flower_yellowA.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/flower_yellowA.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/flower_yellowA.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/flower_yellowA.glb",
+    "bytes": 7120,
+    "sha256": "8a3b08cd2ca411c21f9c581d5bda651d78b13c50cba45ad8fa0389398ead6d1d"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/statue_ring.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/statue_ring.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/statue_ring.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/statue_ring.glb",
+    "bytes": 6568,
+    "sha256": "5c62e4165f7a76436faa0b20e98b47d0a9e5021dcbf2a0eef0cdf0912180f02c"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/platform_stone.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/platform_stone.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/platform_stone.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/platform_stone.glb",
+    "bytes": 13632,
+    "sha256": "bfa5a35bbdc94d5719c3e98b1c7688fa8777e2cb6599a3df579d428f4973dc70"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/path_stoneCircle.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/path_stoneCircle.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/path_stoneCircle.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/path_stoneCircle.glb",
+    "bytes": 13100,
+    "sha256": "d3f2044acdaeb7100d82aca702207e9c2f198aa0f03b9aef79a714e3a4a563f5"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_retro_medieval/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "retro-medieval-kit/kenney_retro-medieval-kit/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/retro-medieval-kit/kenney_retro-medieval-kit/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_retro-medieval-kit.zip \u2192 License.txt",
+    "bytes": 721,
+    "sha256": "b47b7eff0566f59ed0690575c08b1c4e5ca6040c518210dccc81768c5cb97d3d"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_retro_medieval/structure-poles.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB format/structure-poles.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB%20format/structure-poles.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_retro-medieval-kit.zip \u2192 Models/GLB format/structure-poles.glb",
+    "bytes": 11244,
+    "sha256": "4b0d71e8152e9a899d5b04160be1077c94d84b022c42be2c5a6c4cec0f2f0cf8"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_retro_medieval/wood-floor.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB format/wood-floor.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB%20format/wood-floor.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_retro-medieval-kit.zip \u2192 Models/GLB format/wood-floor.glb",
+    "bytes": 4040,
+    "sha256": "05091dd0ab32ec6e5545a335f91edb1efcc289c7d49b40e327315d2df4ebbd45"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_retro_medieval/wood-floor-railing.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB format/wood-floor-railing.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB%20format/wood-floor-railing.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_retro-medieval-kit.zip \u2192 Models/GLB format/wood-floor-railing.glb",
+    "bytes": 9004,
+    "sha256": "c654a81966a5f0571cc076d067a776e9a28fe00c06bd554c154e017c3ebd6270"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_retro_medieval/dock-side.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB format/dock-side.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/retro-medieval-kit/kenney_retro-medieval-kit/Models/GLB%20format/dock-side.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_retro-medieval-kit.zip \u2192 Models/GLB format/dock-side.glb",
+    "bytes": 6456,
+    "sha256": "baf9a847f8cf539cc2e37f756fcb5f0fe4e025e0c07ba132ff1ace112614a8ae"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_castle/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "castle-kit/kenney_castle-kit/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/castle-kit/kenney_castle-kit/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_castle-kit.zip \u2192 License.txt",
+    "bytes": 713,
+    "sha256": "aac944f18106b3a3e29c6fdeec02523d4cab4c735abc01f5a8fa88a79ae173ef"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_castle/tower-hexagon-base.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "castle-kit/kenney_castle-kit/Models/GLB format/tower-hexagon-base.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/castle-kit/kenney_castle-kit/Models/GLB%20format/tower-hexagon-base.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_castle-kit.zip \u2192 Models/GLB format/tower-hexagon-base.glb",
+    "bytes": 8336,
+    "sha256": "1185110eb885e70652558465bfabd07b80bb09afaa7b4be0a2e309fd685982b9"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_castle/tower-hexagon-roof.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "castle-kit/kenney_castle-kit/Models/GLB format/tower-hexagon-roof.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/castle-kit/kenney_castle-kit/Models/GLB%20format/tower-hexagon-roof.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_castle-kit.zip \u2192 Models/GLB format/tower-hexagon-roof.glb",
+    "bytes": 8400,
+    "sha256": "6bd3fb7fd8069419787e806990c9cf3869396e766a1b8cd16c2b3a1414961a0a"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_mini_characters/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "mini-characters/kenney_mini-characters_2.0/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/mini-characters/kenney_mini-characters_2.0/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_mini-characters_2.0.zip \u2192 License.txt",
+    "bytes": 704,
+    "sha256": "92aba6c40f4d09ea7c637c50b36147946632e5ade3c0296ca78be1effcd81661"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_mini_characters/character-soldier.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "mini-characters/kenney_mini-characters_2.0/Models/GLB format/character-soldier.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/mini-characters/kenney_mini-characters_2.0/Models/GLB%20format/character-soldier.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_mini-characters_2.0.zip \u2192 Models/GLB format/character-soldier.glb",
+    "bytes": 281620,
+    "sha256": "5efff735e893f2fb03ef2863140a74cd40e3305ead1a609924738aee51e9b1ad"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_guns/AssaultRifle_1.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate Gun Pack - July 2019/OBJ/AssaultRifle_1.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate%20Gun%20Pack%20-%20July%202019/OBJ/AssaultRifle_1.obj",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_gun_pack_by_quaternius.zip \u2192 Ultimate Gun Pack - July 2019/OBJ/AssaultRifle_1.obj",
+    "bytes": 45902,
+    "sha256": "2a755393626052558165d180b04b0d39a1e3c8a3b608cfe6bf2aa832ad4c656a"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_guns/AssaultRifle_1.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate Gun Pack - July 2019/OBJ/AssaultRifle_1.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate%20Gun%20Pack%20-%20July%202019/OBJ/AssaultRifle_1.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_gun_pack_by_quaternius.zip \u2192 Ultimate Gun Pack - July 2019/OBJ/AssaultRifle_1.mtl",
+    "bytes": 782,
+    "sha256": "a4a2037eb1ca1e3047d4d510c50d36d18a9e975f24392009e2ef83019644ebb1"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_guns/Shotgun_1.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate Gun Pack - July 2019/OBJ/Shotgun_1.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate%20Gun%20Pack%20-%20July%202019/OBJ/Shotgun_1.obj",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_gun_pack_by_quaternius.zip \u2192 Ultimate Gun Pack - July 2019/OBJ/Shotgun_1.obj",
+    "bytes": 49702,
+    "sha256": "5a4bddb00e00dd101bfcba0466ee4b8b46b95076cb5da1f7fecdb3065d499cc2"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_guns/Shotgun_1.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate Gun Pack - July 2019/OBJ/Shotgun_1.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate%20Gun%20Pack%20-%20July%202019/OBJ/Shotgun_1.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_gun_pack_by_quaternius.zip \u2192 Ultimate Gun Pack - July 2019/OBJ/Shotgun_1.mtl",
+    "bytes": 779,
+    "sha256": "5495c9abbff06b9a6da8fbaf8f7eabdb20702487105ba41d596fc26dcb3cfc3d"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_guns/SniperRifle_1.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate Gun Pack - July 2019/OBJ/SniperRifle_1.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate%20Gun%20Pack%20-%20July%202019/OBJ/SniperRifle_1.obj",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_gun_pack_by_quaternius.zip \u2192 Ultimate Gun Pack - July 2019/OBJ/SniperRifle_1.obj",
+    "bytes": 53444,
+    "sha256": "6d9ba49106fcd690bb0328ad177cdee2a68327e69e72801cf230b62978d456eb"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_guns/SniperRifle_1.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate Gun Pack - July 2019/OBJ/SniperRifle_1.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/low-poly-guns-pack/ultimate_gun_pack_by_quaternius/Ultimate%20Gun%20Pack%20-%20July%202019/OBJ/SniperRifle_1.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_gun_pack_by_quaternius.zip \u2192 Ultimate Gun Pack - July 2019/OBJ/SniperRifle_1.mtl",
+    "bytes": 955,
+    "sha256": "3d91a0d98c9a9a3b019a1c4d65d801a866d146d206271d3c80b4a667e7250e4a"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_survival/FirstAidKit.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "lowpoly-survival-pack/survival_pack_-_sept_2020/Survival Pack - Sept 2020/OBJ/FirstAidKit.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/lowpoly-survival-pack/survival_pack_-_sept_2020/Survival%20Pack%20-%20Sept%202020/OBJ/FirstAidKit.obj",
+    "upstream": "https://opengameart.org/sites/default/files/survival_pack_-_sept_2020.zip \u2192 Survival Pack - Sept 2020/OBJ/FirstAidKit.obj",
+    "bytes": 33096,
+    "sha256": "f5f29587d9ae9d1ed5719c62cad24e80de154c95492c78d7b61f46ad46b075a7"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_survival/FirstAidKit.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "lowpoly-survival-pack/survival_pack_-_sept_2020/Survival Pack - Sept 2020/OBJ/FirstAidKit.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/lowpoly-survival-pack/survival_pack_-_sept_2020/Survival%20Pack%20-%20Sept%202020/OBJ/FirstAidKit.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/survival_pack_-_sept_2020.zip \u2192 Survival Pack - Sept 2020/OBJ/FirstAidKit.mtl",
+    "bytes": 596,
+    "sha256": "b561b2b7eff40875df50d9ed3d028fb699ff085e860dc07462fe98bd866d89bf"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_survival/Backpack.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "lowpoly-survival-pack/survival_pack_-_sept_2020/Survival Pack - Sept 2020/OBJ/Backpack.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/lowpoly-survival-pack/survival_pack_-_sept_2020/Survival%20Pack%20-%20Sept%202020/OBJ/Backpack.obj",
+    "upstream": "https://opengameart.org/sites/default/files/survival_pack_-_sept_2020.zip \u2192 Survival Pack - Sept 2020/OBJ/Backpack.obj",
+    "bytes": 83852,
+    "sha256": "3b3b3f30e74cb49454b55e119eec55e455372b555bd45de026b5ebbc5291f13d"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_survival/Backpack.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "lowpoly-survival-pack/survival_pack_-_sept_2020/Survival Pack - Sept 2020/OBJ/Backpack.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/lowpoly-survival-pack/survival_pack_-_sept_2020/Survival%20Pack%20-%20Sept%202020/OBJ/Backpack.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/survival_pack_-_sept_2020.zip \u2192 Survival Pack - Sept 2020/OBJ/Backpack.mtl",
+    "bytes": 773,
+    "sha256": "c91aa20c559b03f65ad0c2021044ea6fb9567788d42cf7ea5eb17987dc070ec4"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_village/Hay.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "lowpoly-medieval-village-pack/medieval_village_pack_-_dec_2020/Medieval Village Pack - Dec 2020/Props/OBJ/Hay.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/lowpoly-medieval-village-pack/medieval_village_pack_-_dec_2020/Medieval%20Village%20Pack%20-%20Dec%202020/Props/OBJ/Hay.obj",
+    "upstream": "https://opengameart.org/sites/default/files/medieval_village_pack_-_dec_2020.zip \u2192 Medieval Village Pack - Dec 2020/Props/OBJ/Hay.obj",
+    "bytes": 22605,
+    "sha256": "8faf992ef76d14250f637e21530d9ad5b0342805748dddd69e1130d533998188"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_village/Hay.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "lowpoly-medieval-village-pack/medieval_village_pack_-_dec_2020/Medieval Village Pack - Dec 2020/Props/OBJ/Hay.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/lowpoly-medieval-village-pack/medieval_village_pack_-_dec_2020/Medieval%20Village%20Pack%20-%20Dec%202020/Props/OBJ/Hay.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/medieval_village_pack_-_dec_2020.zip \u2192 Medieval Village Pack - Dec 2020/Props/OBJ/Hay.mtl",
+    "bytes": 228,
+    "sha256": "0f7ac2ac30d737c2fcd0892633fe21d88939c26593bb1bf2da3536b8b2ef3967"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_character/Soldier_Male.obj",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "animated-characters-pack/ultimate_animated_character_pack_by_quaternius/Ultimate Animated Character Pack - Nov 2019/OBJ/Soldier_Male.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/animated-characters-pack/ultimate_animated_character_pack_by_quaternius/Ultimate%20Animated%20Character%20Pack%20-%20Nov%202019/OBJ/Soldier_Male.obj",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_animated_character_pack_by_quaternius.zip \u2192 Ultimate Animated Character Pack - Nov 2019/OBJ/Soldier_Male.obj",
+    "bytes": 143512,
+    "sha256": "ac5da3ae16c57a41f365d2c988cc160cc86adbaa893af7319de9bbd76fb28d0a"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_character/Soldier_Male.mtl",
+    "repo": "opengameart-quaternius-3d-art",
+    "repo_path": "animated-characters-pack/ultimate_animated_character_pack_by_quaternius/Ultimate Animated Character Pack - Nov 2019/OBJ/Soldier_Male.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art/blob/main/animated-characters-pack/ultimate_animated_character_pack_by_quaternius/Ultimate%20Animated%20Character%20Pack%20-%20Nov%202019/OBJ/Soldier_Male.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/ultimate_animated_character_pack_by_quaternius.zip \u2192 Ultimate Animated Character Pack - Nov 2019/OBJ/Soldier_Male.mtl",
+    "bytes": 1131,
+    "sha256": "5adca722e3b68b653e1d24e299473c4bddf676891c1718e9b938cf79a3b5537e"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_nature/plant_flatShort.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "nature-kit/Nature Kit (2.1)/Models/GLTF format/plant_flatShort.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/nature-kit/Nature%20Kit%20%282.1%29/Models/GLTF%20format/plant_flatShort.glb",
+    "upstream": "https://opengameart.org/sites/default/files/Nature%20Kit%20%282.1%29.zip \u2192 Models/GLTF format/plant_flatShort.glb",
+    "bytes": 3936,
+    "sha256": "5885f6bb6ce004eb7ccc887fd30b7671492a94be76ffeb1e64c07c47d6b7bae1"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_survival/grass.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "survival-kit/kenney_survival-kit/Models/GLB format/grass.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/survival-kit/kenney_survival-kit/Models/GLB%20format/grass.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_survival-kit.zip \u2192 Models/GLB format/grass.glb",
+    "bytes": 5992,
+    "sha256": "f9430602f076fad8f67b396008ba412fc0c073a93eb8c863ec0944564cbda93d"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_platformer/License.txt",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "platformer-kit/kenney_platformerKit_0/License.txt",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/platformer-kit/kenney_platformerKit_0/License.txt",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_platformerKit_0.zip \u2192 License.txt",
+    "bytes": 615,
+    "sha256": "94349c942b1b6f04093b75f508558b5e5e2d7a82f2c1cc66820d028b34a33d67"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_platformer/blockSlope.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "platformer-kit/kenney_platformerKit_0/Models/GLTF format/blockSlope.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/platformer-kit/kenney_platformerKit_0/Models/GLTF%20format/blockSlope.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_platformerKit_0.zip \u2192 Models/GLTF format/blockSlope.glb",
+    "bytes": 5856,
+    "sha256": "dbe4bbf51558e773de8e84084947c375b7754d9faba785c95c503e6b3c81778c"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_mini_characters/item-luggage.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "mini-characters/kenney_mini-characters_2.0/Models/GLB format/item-luggage.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/mini-characters/kenney_mini-characters_2.0/Models/GLB%20format/item-luggage.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_mini-characters_2.0.zip \u2192 Models/GLB format/item-luggage.glb",
+    "bytes": 8896,
+    "sha256": "52a43232de521a4131ca0ae2d6956962d55b72e768470834ba5982801557dcca"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_blaster/blaster-d.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "blaster-kit/kenney_blaster-kit_2.1/Models/GLB format/blaster-d.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/blaster-kit/kenney_blaster-kit_2.1/Models/GLB%20format/blaster-d.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_blaster-kit_2.1.zip \u2192 Models/GLB format/blaster-d.glb",
+    "bytes": 45072,
+    "sha256": "c05bf6af6cded1bc76e32e455507f5d1a21cd58503ce66de33ca39e597b28280"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_blaster/blaster-f.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "blaster-kit/kenney_blaster-kit_2.1/Models/GLB format/blaster-f.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/blaster-kit/kenney_blaster-kit_2.1/Models/GLB%20format/blaster-f.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_blaster-kit_2.1.zip \u2192 Models/GLB format/blaster-f.glb",
+    "bytes": 72460,
+    "sha256": "ea389c88b7d90ede2763e1f2b5834b9fbaaaa56b8a51ebdf21f61ec46d716320"
+  },
+  {
+    "local": "third_party/cc0/models/kenney_blaster/blaster-n.glb",
+    "repo": "opengameart-kenney-3d-art",
+    "repo_path": "blaster-kit/kenney_blaster-kit_2.1/Models/GLB format/blaster-n.glb",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-kenney-3d-art/blob/main/blaster-kit/kenney_blaster-kit_2.1/Models/GLB%20format/blaster-n.glb",
+    "upstream": "https://opengameart.org/sites/default/files/kenney_blaster-kit_2.1.zip \u2192 Models/GLB format/blaster-n.glb",
+    "bytes": 38376,
+    "sha256": "e3faa048f8a90fe57fe838a7f86609bd91815358a1ac3a8dd26432f8010590f6"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_nature/Grass_Common_Short.obj",
+    "repo": "opengameart-quaternius-3d-art-2",
+    "repo_path": "stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Grass_Common_Short.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art-2/blob/main/stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Grass_Common_Short.obj",
+    "upstream": "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip \u2192 OBJ/Grass_Common_Short.obj",
+    "bytes": 14318,
+    "sha256": "e6bfd5c10b076108ab742c5c1ee3f1c9093493ede90855a800dfcc7f123f81d6"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_nature/Grass_Common_Short.mtl",
+    "repo": "opengameart-quaternius-3d-art-2",
+    "repo_path": "stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Grass_Common_Short.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art-2/blob/main/stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Grass_Common_Short.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip \u2192 OBJ/Grass_Common_Short.mtl",
+    "bytes": 238,
+    "sha256": "d3543b515f6b2e70c36c5aae9ef2f18a1858bc69bc882b9716bb06eacf868803"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_nature/Petal_1.obj",
+    "repo": "opengameart-quaternius-3d-art-2",
+    "repo_path": "stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Petal_1.obj",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art-2/blob/main/stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Petal_1.obj",
+    "upstream": "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip \u2192 OBJ/Petal_1.obj",
+    "bytes": 1446,
+    "sha256": "bfee5e0929ff82c45295be41924945ad3b4471a6c84f6604a9d3e3b1b33f3fca"
+  },
+  {
+    "local": "third_party/cc0/models/quaternius_nature/Petal_1.mtl",
+    "repo": "opengameart-quaternius-3d-art-2",
+    "repo_path": "stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Petal_1.mtl",
+    "github_url": "https://github.com/zuujis-cc0/opengameart-quaternius-3d-art-2/blob/main/stylized-nature-megakit/stylized_nature_megakitstandard/OBJ/Petal_1.mtl",
+    "upstream": "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip \u2192 OBJ/Petal_1.mtl",
+    "bytes": 241,
+    "sha256": "b257e0348af5a924e67d3e3c4eb655bff28886d3c01529f566088e04cca92cb0"
+  }
+]

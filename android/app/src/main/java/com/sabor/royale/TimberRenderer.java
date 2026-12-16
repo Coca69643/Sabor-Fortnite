@@ -543,7 +543,7 @@ final class TimberRenderer {
       }
     }
 
-    if (diagnostics && (frames == 0 || frames % 120 == 0)) {
+    if (diagnostics && (frames <= 3 || frames % 30 == 0 || cornerAlpha == 0)) {
       long checksum = 0;
       int changed = 0;
       for (int py = 1; py <= 5; py++) for (int px = 1; px <= 5; px++) {
@@ -638,7 +638,7 @@ final class TimberRenderer {
     transform(model, (float) Math.sin(time * .025) * 3, 0, 0, 0, 1, 1, 1);
     drawNamed(props, "CampClouds", model, true, 1, 1, 1);
     transform(model, 0, -3, -58, 0, .11f, .11f, .11f);
-    drawNamed(props, "CampIsland", model, false, 1, 1, 1);
+    drawNamed(props, "CampIsland", model, true, 1, 1, 1);
   }
 
   private static boolean chunkNearPoi(float cx, float cz) {
@@ -1514,16 +1514,16 @@ final class TimberRenderer {
       "vec3 tex=mix(vec3(1.0),texture2D(uTex,vUv).rgb,uUseTex);vec3 n=normalize(vNormal);vec3 view=normalize(uEye-vWorld);float sun=smoothstep(-0.15,0.85,dot(n,normalize(vec3(-0.4,0.85,-0.35))));" +
       "vec3 ambient=mix(vec3(0.38,0.50,0.66),vec3(0.65,0.77,0.86),n.y*.5+.5);vec3 base=uColor.rgb*tex;" +
       "if(uStyle>0.5&&uStyle<1.5){" +
-      "vec2 uvFine=vWorld.xz*0.24;vec2 uvMacro=vWorld.xz*0.055;" +
-      "vec3 gDet=mix(texture2D(uDetailGrass,uvFine).rgb,texture2D(uDetailGrass,uvMacro).rgb,0.35);" +
-      "vec3 dDet=mix(texture2D(uDetailDirt,uvFine).rgb,texture2D(uDetailDirt,uvMacro).rgb,0.30);" +
+      "vec2 uvFine=vWorld.xz*0.18;vec2 uvMacro=mat2(0.8,-0.6,0.6,0.8)*vWorld.xz*0.041;" +
+      "vec3 gDet=mix(texture2D(uDetailGrass,uvFine).rgb,texture2D(uDetailGrass,uvMacro).rgb,0.45);" +
+      "vec3 dDet=mix(texture2D(uDetailDirt,uvFine).rgb,texture2D(uDetailDirt,uvMacro).rgb,0.40);" +
       "vec3 sDet=texture2D(uDetailStone,uvFine*0.85).rgb;" +
       "float beach=1.0-smoothstep(-0.3,1.9,vWorld.y);" +
       "float dry=clamp((tex.r-tex.g)*3.2+beach*0.8,0.0,1.0);" +
       "float slope=clamp((0.87-n.y)*3.6,0.0,1.0);" +
       "float cobble=clamp((min(tex.r,min(tex.g,tex.b))-0.48)*2.8,0.0,1.0);" +
       "vec3 det=mix(mix(gDet,dDet,dry),sDet,max(slope,cobble*0.72));" +
-      "base=mix(base,vec3(.93,.86,.64),beach*.75)*mix(vec3(1.0),det*1.82,0.58);" +
+      "base=mix(base,vec3(.93,.86,.64),beach*.75)*mix(vec3(1.0),det*1.45,0.22);" +
       "}" +
       "if(uStyle>4.5&&uStyle<5.5){" +
       "vec3 archDet=texture2D(uDetailStone,(vWorld.xz+vec2(vWorld.y))*0.28).rgb;" +
@@ -1591,35 +1591,58 @@ final class TimberRenderer {
     JSONArray meshes = json.getJSONArray("meshes"),
       nodes = json.getJSONArray("nodes"),
       materials = json.getJSONArray("materials");
-    int textureId = 0;
+    int[] imageTextures = new int[0];
     if (json.has("images")) {
-      JSONObject image = json.getJSONArray("images").getJSONObject(0),
-        v = json
-          .getJSONArray("bufferViews")
-          .getJSONObject(image.getInt("bufferView"));
-      Bitmap bitmap = BitmapFactory.decodeByteArray(
-        data,
-        binaryBase + v.optInt("byteOffset", 0),
-        v.getInt("byteLength")
-      );
-      check(bitmap != null, "GLB texture decode");
-      glGenTextures(1, ids, 0);
-      textureId = ids[0];
-      glBindTexture(GL_TEXTURE_2D, textureId);
-      glTexParameteri(
-        GL_TEXTURE_2D,
-        GL_TEXTURE_MIN_FILTER,
-        GL_LINEAR_MIPMAP_LINEAR
-      );
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-      GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
-      glGenerateMipmap(GL_TEXTURE_2D);
-      bitmap.recycle();
+      JSONArray images = json.getJSONArray("images");
+      JSONArray views = json.getJSONArray("bufferViews");
+      JSONArray texDefs = json.optJSONArray("textures");
+      JSONArray samplers = json.optJSONArray("samplers");
+      imageTextures = new int[images.length()];
+      for (int imgIdx = 0; imgIdx < images.length(); imgIdx++) {
+        JSONObject image = images.getJSONObject(imgIdx),
+          v = views.getJSONObject(image.getInt("bufferView"));
+        Bitmap bitmap = BitmapFactory.decodeByteArray(
+          data,
+          binaryBase + v.optInt("byteOffset", 0),
+          v.getInt("byteLength")
+        );
+        check(bitmap != null, "GLB texture decode");
+        glGenTextures(1, ids, 0);
+        int texId = ids[0];
+        imageTextures[imgIdx] = texId;
+        int wrapS = GL_CLAMP_TO_EDGE,
+          wrapT = GL_CLAMP_TO_EDGE;
+        if (texDefs != null && samplers != null) {
+          for (int t = 0; t < texDefs.length(); t++) {
+            JSONObject td = texDefs.getJSONObject(t);
+            if (td.optInt("source", 0) == imgIdx && td.has("sampler")) {
+              JSONObject smp = samplers.getJSONObject(td.getInt("sampler"));
+              wrapS = smp.optInt("wrapS", 10497) == 33071
+                ? GL_CLAMP_TO_EDGE
+                : GL_REPEAT;
+              wrapT = smp.optInt("wrapT", 10497) == 33071
+                ? GL_CLAMP_TO_EDGE
+                : GL_REPEAT;
+              break;
+            }
+          }
+        }
+        glBindTexture(GL_TEXTURE_2D, texId);
+        glTexParameteri(
+          GL_TEXTURE_2D,
+          GL_TEXTURE_MIN_FILTER,
+          GL_LINEAR_MIPMAP_LINEAR
+        );
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT);
+        GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        bitmap.recycle();
+      }
     }
     Model m = new Model(meshes.length(), nodes.length());
-    m.texture = textureId;
+    m.textures = imageTextures;
     if (json.has("animations")) {
       m.animationCount = json.getJSONArray("animations").length();
     }
@@ -1696,9 +1719,20 @@ final class TimberRenderer {
       JSONObject mat = materials
         .getJSONObject(p.getInt("material"))
         .getJSONObject("pbrMetallicRoughness");
-      JSONArray color = mat.getJSONArray("baseColorFactor");
-      for (int c = 0; c < 4; c++) mesh.color[c] = (float) color.getDouble(c);
-      mesh.texture = mat.has("baseColorTexture") ? textureId : 0;
+      JSONArray color = mat.optJSONArray("baseColorFactor");
+      for (int c = 0; c < 4; c++) mesh.color[c] = color != null
+        ? (float) color.getDouble(c)
+        : 1f;
+      if (mat.has("baseColorTexture") && imageTextures.length > 0) {
+        int texIdx = mat.getJSONObject("baseColorTexture").getInt("index");
+        JSONArray texDefs = json.optJSONArray("textures");
+        int srcIdx = texDefs != null
+          ? texDefs.getJSONObject(texIdx).optInt("source", 0)
+          : texIdx;
+        mesh.texture = imageTextures[Math.min(srcIdx, imageTextures.length - 1)];
+      } else {
+        mesh.texture = 0;
+      }
       m.meshes[i] = mesh;
     }
     for (int i = 0; i < nodes.length(); i++) {
@@ -1764,7 +1798,7 @@ final class TimberRenderer {
     final Mesh[] meshes;
     final Node[] nodes;
     final Map<String, Integer> names = new HashMap<>();
-    int texture;
+    int[] textures = new int[0];
     int animationCount;
 
     Model(int meshes, int nodes) {
@@ -1785,9 +1819,8 @@ final class TimberRenderer {
         ids[1] = m.ibo;
         glDeleteBuffers(2, ids, 0);
       }
-      if (texture != 0) {
-        ids[0] = texture;
-        glDeleteTextures(1, ids, 0);
+      if (textures.length > 0) {
+        glDeleteTextures(textures.length, textures, 0);
       }
     }
   }
