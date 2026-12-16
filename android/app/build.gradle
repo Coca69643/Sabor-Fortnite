@@ -5,6 +5,14 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+def pubspecText = rootProject.file("../pubspec.yaml").getText("UTF-8")
+def pubspecVersionMatcher = (pubspecText =~ /(?m)^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$/)
+if (!pubspecVersionMatcher.find()) {
+    throw new GradleException("Expected version: X.Y.Z+N in pubspec.yaml")
+}
+def pubspecVersionName = pubspecVersionMatcher.group(1)
+def pubspecVersionCode = pubspecVersionMatcher.group(2).toInteger()
+
 android {
     namespace = "com.sabor.royale"
     compileSdk = 35
@@ -33,8 +41,8 @@ android {
         applicationId = "com.sabor.royale"
         minSdk = flutter.minSdkVersion
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.6.0"
+        versionCode = pubspecVersionCode
+        versionName = pubspecVersionName
     }
 
     buildTypes {

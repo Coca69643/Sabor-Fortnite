@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-echo "Checking release APK at required output path"
+eval "$(python3 tool/check_version.py --shell-vars)"
+echo "Checking release APK at required output path for v${VERSION_NAME}+${VERSION_CODE}"
 ls -lh build/app/outputs/flutter-apk/
 test -s build/app/outputs/flutter-apk/app-release.apk
 mkdir -p artifacts
@@ -14,9 +15,11 @@ test "$NEW_CERT" = "$(cat android/dev-signing/CERTIFICATE_SHA256.txt)"
 AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk > artifacts/APK-METADATA.txt
 head -3 artifacts/APK-METADATA.txt
-grep "package: name='com.sabor.royale' versionCode='12' versionName='2.6.0'" artifacts/APK-METADATA.txt
-echo "::notice title=Android APK verified::com.sabor.royale versionName 2.6.0 versionCode 12; certificate $NEW_CERT"
+grep "package: name='com.sabor.royale' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'" artifacts/APK-METADATA.txt
+echo "::notice title=Android APK verified::com.sabor.royale versionName ${VERSION_NAME} versionCode ${VERSION_CODE}; certificate $NEW_CERT"
 cp android/dev-signing/README.md artifacts/DEVELOPMENT-SIGNING.md
-cp build/app/outputs/flutter-apk/app-release.apk artifacts/timberfall-v2.6.0-android.apk
+cp build/app/outputs/flutter-apk/app-release.apk artifacts/Timberfall.apk
+cp build/app/outputs/flutter-apk/app-release.apk "artifacts/${ARTIFACT_NAME}.apk"
+python3 tool/check_version.py --apk artifacts/Timberfall.apk --apk "artifacts/${ARTIFACT_NAME}.apk"
 cd artifacts
-sha256sum timberfall-v2.6.0-android.apk > SHA256SUMS.txt
+sha256sum Timberfall.apk "${ARTIFACT_NAME}.apk" > SHA256SUMS.txt
