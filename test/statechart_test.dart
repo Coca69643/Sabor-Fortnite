@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sabor_royale/core/app.dart';
 import 'package:sabor_royale/core/navigation_fsm.dart';
@@ -779,6 +779,9 @@ void main() {
     expect(recent.first.sequence, machine.totalTransitions - 63);
     expect(machine.formatRecentTransitions(), contains('showing 64 of'));
 
+    expect(machine.send(const _PowerOff()), isTrue);
+    expect(machine.isIn(_TestState.shutdown), isTrue);
+
     await Future<void>.delayed(Duration.zero);
     expect(streamEvents, isNotEmpty);
   });
@@ -1087,6 +1090,37 @@ void main() {
           aiming: true),
       50,
       reason: 'shooting beats aiming',
+    );
+    stepBoth(
+      const _PlayerStepEvent(
+          alive: true,
+          grounded: true,
+          verticalSpeed: 0,
+          speed: 0,
+          harvesting: true),
+      50,
+      reason: 'harvesting on ground',
+    );
+    stepBoth(
+      const _PlayerStepEvent(
+          alive: true,
+          grounded: true,
+          verticalSpeed: 0,
+          speed: 0,
+          healing: true,
+          harvesting: true),
+      50,
+      reason: 'healing beats harvesting in action region',
+    );
+    stepBoth(
+      const _PlayerStepEvent(
+          alive: true,
+          grounded: false,
+          verticalSpeed: -12.0,
+          speed: 8.0,
+          skydiving: true),
+      50,
+      reason: 'skydiving disables action region',
     );
     stepBoth(
       const _PlayerStepEvent(
