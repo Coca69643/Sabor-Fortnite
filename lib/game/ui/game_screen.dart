@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/navigation_fsm.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../core/profile/player_profile.dart';
@@ -21,24 +22,26 @@ class GameScreen extends StatefulWidget {
     required this.profile,
     required this.audio,
     required this.onExit,
+    this.navigation,
   });
   final PlayerProfile profile;
   final AudioManager audio;
   final VoidCallback onExit;
+  final AppNavigationFsm? navigation;
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AppNavigationFsm _nav;
+  late final bool _ownsNav;
   late GameController _game;
   late CombatFeedback _feedback;
   late Listenable _perfOverlayListenable;
+  late Listenable _overlayListenable;
   late final Ticker _ticker;
   int _lastUs = -1;
-  bool _gpuReady = false;
-  bool _rewarded = false;
-  MatchReward? _reward;
   final Set<LogicalKeyboardKey> _keys = {};
   int? _lookPointer;
   final FocusNode _focus = FocusNode();
@@ -47,6 +50,8 @@ class _GameScreenState extends State<GameScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _ownsNav = widget.navigation == null;
+    _nav = widget.navigation ?? AppNavigationFsm(initial: AppPage.inMatch);
     _createGame();
     SchedulerBinding.instance.addTimingsCallback(_timings);
     _ticker = createTicker((elapsed) {
@@ -54,7 +59,7 @@ class _GameScreenState extends State<GameScreen>
       final dtUs = _lastUs < 0 ? 0 : (nowUs - _lastUs);
       _lastUs = nowUs;
       final dt = dtUs / 1000000.0;
-      if (_gpuReady) {
+      if (_nav.isMatchGpuReady) {
         final t0 = _game.profiler.clockUs;
         _game.update(dt);
         final t1 = _game.profiler.clockUs;
@@ -76,18 +81,25 @@ class _GameScreenState extends State<GameScreen>
           overlayEnabled: widget.profile.settings.showPerfOverlay,
         );
       }
-      if (!_rewarded && !_game.training && _game.phase != MatchPhase.playing) {
-        _rewarded = true;
-        widget.profile.recordMatch(
-            eliminations: _game.eliminations,
-            victory: _game.phase == MatchPhase.victory,
-            shots: _game.shotsFired,
-            hits: _game.shotsHit,
-            seconds: _game.world.elapsed);
-        _reward = widget.profile.reward(
-            eliminations: _game.eliminations,
-            victory: _game.phase == MatchPhase.victory);
-        widget.profile.save();
+      if (_game.phase != MatchPhase.playing &&
+          _nav.matchStage != MatchStage.report) {
+        MatchReward? reward;
+        if (!_game.training) {
+          widget.profile.recordMatch(
+              eliminations: _game.eliminations,
+              victory: _game.phase == MatchPhase.victory,
+              shots: _game.shotsFired,
+              hits: _game.shotsHit,
+              seconds: _game.world.elapsed);
+          reward = widget.profile.reward(
+              eliminations: _game.eliminations,
+              victory: _game.phase == MatchPhase.victory);
+          widget.profile.save();
+        }
+        _nav.finishMatch(
+          victory: _game.phase == MatchPhase.victory,
+          reward: reward,
+        );
       }
     })
       ..start();
@@ -114,16 +126,15 @@ class _GameScreenState extends State<GameScreen>
     PerfDiagnosticsService.instance.attachMatchProfiler(_game.profiler);
     _perfOverlayListenable =
         Listenable.merge([widget.profile, _game.profiler.overlayRevision]);
+    _overlayListenable = Listenable.merge([_game.hud, _nav]);
     _feedback = CombatFeedback(_game);
-    _gpuReady = false;
-    _rewarded = false;
-    _reward = null;
     _lastUs = -1;
     _keys.clear();
     _lookPointer = null;
   }
 
   void _restart() {
+    _nav.restartMatch();
     setState(() {
       PerfDiagnosticsService.instance.detachMatchProfiler(_game.profiler);
       _feedback.dispose();
@@ -136,7 +147,15 @@ class _GameScreenState extends State<GameScreen>
   void _pause() {
     _keys.clear();
     _lookPointer = null;
-    _game.setPaused(true);
+    if (_nav.pauseMatch()) {
+      _game.setPaused(true);
+    }
+  }
+
+  void _resume() {
+    if (_nav.resumeMatch()) {
+      _game.setPaused(false);
+    }
   }
 
   @override
@@ -157,8 +176,8 @@ class _GameScreenState extends State<GameScreen>
     }
     if (event is KeyDownEvent) {
       if (key == LogicalKeyboardKey.escape) {
-        if (_game.paused) {
-          _game.setPaused(false);
+        if (_nav.matchStage == MatchStage.paused) {
+          _resume();
         } else {
           _pause();
         }
@@ -228,7 +247,7 @@ class _GameScreenState extends State<GameScreen>
                   child: GpuScene(
                       key: ObjectKey(_game),
                       game: _game,
-                      onReady: () => _gpuReady = true),
+                      onReady: _nav.markMatchLoaded),
                 ),
                 Positioned.fill(
                   child: Listener(
@@ -346,10 +365,16 @@ class _GameScreenState extends State<GameScreen>
                 ),
                 Positioned.fill(
                   child: ListenableBuilder(
-                    listenable: _game.hud,
+                    listenable: _overlayListenable,
                     builder: (context, _) {
-                      if (_game.phase != MatchPhase.playing) return _endPanel();
-                      if (_game.paused) return _pausePanel();
+                      final stage = _nav.matchStage;
+                      if (stage == MatchStage.report ||
+                          _game.phase != MatchPhase.playing) {
+                        return _endPanel();
+                      }
+                      if (stage == MatchStage.paused || _game.paused) {
+                        return _pausePanel();
+                      }
                       return const IgnorePointer(child: SizedBox.shrink());
                     },
                   ),
@@ -361,7 +386,10 @@ class _GameScreenState extends State<GameScreen>
       );
 
   Widget _endPanel() {
-    final victory = _game.phase == MatchPhase.victory;
+    final victory = _nav.matchStage == MatchStage.report
+        ? _nav.matchVictory
+        : _game.phase == MatchPhase.victory;
+    final reward = _nav.matchReward;
     return _OverlayPanel(
       children: [
         Icon(
@@ -384,18 +412,18 @@ class _GameScreenState extends State<GameScreen>
           style: const TextStyle(color: Color(0xCC304749)),
         ),
         const SizedBox(height: 12),
-        if (_reward != null)
+        if (reward != null)
           SizedBox(
               width: 340,
               child: Column(children: [
-                Text('+${_reward!.xp} XP    •    +${_reward!.coins} CR',
+                Text('+${reward.xp} XP    •    +${reward.coins} CR',
                     style: const TextStyle(
                         color: GameColors.yellow, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 TweenAnimationBuilder<double>(
                     tween: Tween(
-                        begin: _reward!.previousXp.toDouble(),
-                        end: (_reward!.previousXp + _reward!.xp).toDouble()),
+                        begin: reward.previousXp.toDouble(),
+                        end: (reward.previousXp + reward.xp).toDouble()),
                     duration: const Duration(milliseconds: 1600),
                     builder: (context, xp, _) => Column(children: [
                           LinearProgressIndicator(
@@ -470,7 +498,7 @@ class _GameScreenState extends State<GameScreen>
                             label: 'CONTINUAR',
                             primary: true,
                             onTap: () {
-                              _game.setPaused(false);
+                              _resume();
                               _focus.requestFocus();
                             }),
                         const SizedBox(height: 8),
@@ -494,6 +522,9 @@ class _GameScreenState extends State<GameScreen>
     _feedback.dispose();
     _focus.dispose();
     _game.dispose();
+    if (_ownsNav) {
+      _nav.dispose();
+    }
     super.dispose();
   }
 }
