@@ -225,7 +225,7 @@ StatechartDefinition<_PlayerChartState, _PlayerStepEvent, _PlayerChartContext>
             target: target,
             internal: true,
             guardLabel: label,
-            guard: guard,
+            guard: (ctx, ev) => ev.alive && guard(ctx, ev),
           );
 
   TransitionDef<_PlayerChartState, _PlayerStepEvent, _PlayerChartContext>
@@ -241,7 +241,7 @@ StatechartDefinition<_PlayerChartState, _PlayerStepEvent, _PlayerChartContext>
             target: target,
             internal: true,
             guardLabel: label,
-            guard: guard,
+            guard: (ctx, ev) => ev.alive && guard(ctx, ev),
             action: (ctx, ev) {
               ctx.wasAirborne = airborneAfter;
               ctx.lastGroundSpeed = ev.speed;
@@ -260,7 +260,7 @@ StatechartDefinition<_PlayerChartState, _PlayerStepEvent, _PlayerChartContext>
             target: target,
             internal: true,
             guardLabel: label,
-            guard: guard,
+            guard: (ctx, ev) => ev.alive && guard(ctx, ev),
           );
 
   return StatechartDefinition<
