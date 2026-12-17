@@ -28,6 +28,7 @@ Leia este arquivo antes de iniciar qualquer tarefa neste repositório.
   onde `Nome` descreve a mudança principal em **2 a 4 palavras**. Se entrarem mais mudanças no mesmo PR, o nome pode ser ajustado desde que PR, `README.md` e Release continuem iguais.
 - É proibido usar termos como `"versão não oficial"`, `"não oficial"`, `"rascunho"`, `"draft"` ou `"Passo"` em títulos de PR, `README.md` ou Release.
 - O `README.md` mantém apenas, nesta ordem: número e nome da versão, `## O que é o jogo` (somente o que existe no código, sem texto técnico), link `Baixar APK mais recente` (`https://github.com/Coca69643/Sabor-Fortnite/releases/latest/download/Timberfall.apk`) e `## Changelog` com data `AAAA-MM-DD` em português simples. Notas técnicas ficam em `docs/DESENVOLVIMENTO.md`.
+- No `## Changelog`, a data `AAAA-MM-DD` da versão em aberto deve ser a **data do último commit do PR**, e os itens devem falar **somente do que mudou no jogo** (sem mudanças de README/repositório e sem prometer comportamento não testado).
 
 ## 5. O que o CI confere (`tool/check_version.py`)
 

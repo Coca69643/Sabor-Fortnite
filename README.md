@@ -12,8 +12,7 @@ O jogo conta com três modos no menu principal — Battle Royale Solo contra set
 
 ## Changelog
 
-### v0.1.0 — Ilha do Eco (2026-12-04)
+### v0.1.0 — Ilha do Eco (2026-12-16)
 
-- Abertura da contagem unificada de versões do jogo na Ilha do Eco, reunindo os modos Battle Royale Solo, Arena Rápida e Treino de Construção & Mira, construção em madeira, pedra e metal, Vestiário, Passe de Campo e Carreira.
+- Base do jogo na Ilha do Eco com os modos Battle Royale Solo, Arena Rápida e Treino de Construção & Mira, construção em madeira, pedra e metal, Vestiário, Passe de Campo e Carreira.
 - Bots enfrentam outros bots na partida, investigam disparos próximos, buscam abrigo quando levam dano e desviam sem atravessar o jogador nem outros competidores.
-- Página inicial reorganizada com link fixo para baixar o APK mais recente e instalar por cima da versão anterior no celular sem perder o progresso salvo.
