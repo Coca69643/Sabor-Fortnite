@@ -60,7 +60,11 @@ class GpuScenePacket {
     values[8] = cam.focalScale;
     values[14] = game.settings.debugBounds ? 1 : 0;
     values[15] = game.paused ? 1 : 0;
+    final signalRift = game.world.signalRiftAnchor;
+    values[18] = signalRift?.y ?? 0;
     values[21] = game.settings.effectiveRenderScale(tier);
+    values[22] = signalRift?.x ?? 0;
+    values[23] = signalRift?.z ?? 0;
     _actor(game.world.player, time);
     var actors = 1;
     for (final bot in game.world.bots) {

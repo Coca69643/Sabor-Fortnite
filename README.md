@@ -12,8 +12,9 @@ O jogo conta com três modos no menu principal — Battle Royale Solo contra set
 
 ## Changelog
 
-### v0.1.0 — Ilha do Eco (2026-12-17)
+### v0.1.0 — Ilha do Eco (2026-12-18)
 
 - Base do jogo na Ilha do Eco com os modos Battle Royale Solo, Arena Rápida e Treino de Construção & Mira, construção em madeira, pedra e metal, Vestiário, Passe de Campo e Carreira.
 - Bots enfrentam outros bots na partida, investigam disparos próximos, buscam abrigo quando levam dano e desviam sem atravessar o jogador nem outros competidores.
 - Troca da base interna de navegação do menu, sem alterar nada do que aparece na tela.
+- Casas, celeiro, silo, galpões, píer, pontes, acampamentos, ruínas e torres remodelados em todos os pontos da ilha, com pisos nivelados nas encostas, mais entradas, acesso aos telhados e fenda para voltar a planar nas Torres da Fenda.
