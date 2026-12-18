@@ -611,6 +611,7 @@ abstract final class BuildingGenerator {
           type: BuildingType.torreVigia,
           x: -45,
           z: 26,
+          yaw: math.pi * 0.5,
           styleVariant: 1,
         ),
         _SlotSpec(
