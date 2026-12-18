@@ -29,7 +29,7 @@ abstract final class WorldRegions {
           Vec3(random.nextDouble() * 54 - 27, 0, random.nextDouble() * 54 - 27);
       final groundY = Terrain.height(c.x, c.z);
       if (groundY < BuildingGenerator.waterRejectLevel) continue;
-      if (_nearAnyBuilding(c.x, c.z, 3.6, buildings)) continue;
+      if (_nearAnyBuilding(c.x, c.z, 5.5, buildings)) continue;
       final isRock = i % 5 == 0;
       obstacles.add(Obstacle(
         position: Vec3(c.x, groundY, c.z),

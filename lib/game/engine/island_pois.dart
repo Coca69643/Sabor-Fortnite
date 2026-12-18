@@ -77,7 +77,7 @@ class IslandPois {
       final pz = forest.z + math.cos(a) * r;
       final gy = Terrain.height(px, pz);
       if (gy < BuildingGenerator.waterRejectLevel) continue;
-      if (_insideAnyBuilding(px, pz, 3.6, allBuildings)) continue;
+      if (_insideAnyBuilding(px, pz, 5.5, allBuildings)) continue;
       final isRock = i % 4 == 0;
       obstacles.add(Obstacle(
         position: Vec3(px, gy, pz),

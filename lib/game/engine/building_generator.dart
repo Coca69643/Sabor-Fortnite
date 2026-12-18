@@ -1075,16 +1075,14 @@ abstract final class BuildingGenerator {
       visual: 4,
       story: 1,
     );
-    for (final px in const <double>[1.65, 2.75]) {
-      b.addPillar(
-        lx: px,
-        lz: -4.45,
-        yTop: h,
-        width: 0.24,
-        depth: 0.24,
-        visual: 4,
-      );
-    }
+    b.addPillar(
+      lx: 2.72,
+      lz: -4.45,
+      yTop: h,
+      width: 0.24,
+      depth: 0.24,
+      visual: 4,
+    );
     b.addGroundedStairs(
       lx: 2.20,
       lz: -7.70,
@@ -1095,7 +1093,7 @@ abstract final class BuildingGenerator {
       visual: 9,
     );
 
-    b.addLootSpot(0.9, 0, 1.0);
+    b.addLootSpot(0.0, 0, 0.0);
     b.addLootSpot(-1.0, h + 0.20, -1.6);
   }
 
@@ -1702,8 +1700,8 @@ abstract final class BuildingGenerator {
       ));
     }
 
-    b.addLootSpot(-1.2, 0, 0);
-    b.addLootSpot(1.2, 0, 0);
+    b.addLootSpot(0.0, 0, -0.80);
+    b.addLootSpot(0.0, 0, 0.80);
   }
 
   static void _recipeTorreVigia(_LocalBuilder b, int style) {
@@ -2024,13 +2022,13 @@ abstract final class BuildingGenerator {
     b.silhouetteHeight = 2.05;
 
     const deckBottom = 0.75, deckThick = 0.20, deckTop = 0.95;
-    // Main deck z in [-36.5 .. -4.5] (center z = -20.5, length = 32.0) meeting dry North shore.
+    // Main deck z in [-36.5 .. -4.1] (center z = -20.3, length = 32.4) meeting dry North shore above y = 0.95.
     b.pieces.add(BuildingPiece(
       modularKind: ModularPieceKind.floor,
       story: 0,
       obstacle: Obstacle(
-        position: Vec3(b.cx, deckBottom, b.cz + 3.50),
-        size: const Vec3(3.40, deckThick, 32.00),
+        position: Vec3(b.cx, deckBottom, b.cz + 3.70),
+        size: const Vec3(3.40, deckThick, 32.40),
         kind: ObstacleKind.floor,
         visual: 4,
       ),
@@ -2714,21 +2712,36 @@ class _LocalBuilder {
             ),
           ));
         }
-        final rampDist = fullPad ? (padD * 0.5 + 1.25) : (d * 0.5 + 1.25);
-        final outside = worldPoint(0, 0, sign * rampDist);
-        final foot = worldPoint(0, 0, sign * (rampDist + 1.25));
+        final edgeDist = fullPad ? (padD * 0.5) : (d * 0.5);
+        final probeMid = worldPoint(0, 0, sign * (edgeDist + 1.25));
+        final probeFar = worldPoint(0, 0, sign * (edgeDist + 2.50));
         final outGround = math.min(
-          Terrain.height(outside.x, outside.z),
-          Terrain.height(foot.x, foot.z),
+          Terrain.height(probeMid.x, probeMid.z),
+          Terrain.height(probeFar.x, probeFar.z),
         );
-        if (baseY - outGround > 0.30) {
-          final rBottom = outGround - 0.14;
+        if (baseY - outGround > 0.06) {
+          var rampLen = 2.50;
+          var rBottom = outGround - 0.18;
+          for (var iter = 0; iter < 5; iter++) {
+            final mid = worldPoint(0, 0, sign * (edgeDist + rampLen * 0.5));
+            final foot = worldPoint(0, 0, sign * (edgeDist + rampLen));
+            rBottom = math.min(
+                  outGround,
+                  math.min(
+                    Terrain.height(mid.x, mid.z),
+                    Terrain.height(foot.x, foot.z),
+                  ),
+                ) -
+                0.18;
+            rampLen = math.max(2.50, (baseY - rBottom) / 0.78);
+          }
+          final outside = worldPoint(0, 0, sign * (edgeDist + rampLen * 0.5));
           pieces.add(BuildingPiece(
             modularKind: ModularPieceKind.ramp,
             story: -1,
             obstacle: Obstacle(
               position: Vec3(outside.x, rBottom, outside.z),
-              size: Vec3(doorWidthZ, baseY - rBottom, 2.50),
+              size: Vec3(doorWidthZ, baseY - rBottom, rampLen),
               yaw: wrapAngle(yaw + (sign < 0 ? 0.0 : math.pi)),
               kind: ObstacleKind.ramp,
               stone: true,
@@ -2756,21 +2769,36 @@ class _LocalBuilder {
             ),
           ));
         }
-        final rampDistX = fullPad ? (padW * 0.5 + 1.25) : (w * 0.5 + 1.25);
-        final outside = worldPoint(sign * rampDistX, 0, 0);
-        final foot = worldPoint(sign * (rampDistX + 1.25), 0, 0);
+        final edgeDistX = fullPad ? (padW * 0.5) : (w * 0.5);
+        final probeMid = worldPoint(sign * (edgeDistX + 1.25), 0, 0);
+        final probeFar = worldPoint(sign * (edgeDistX + 2.50), 0, 0);
         final outGround = math.min(
-          Terrain.height(outside.x, outside.z),
-          Terrain.height(foot.x, foot.z),
+          Terrain.height(probeMid.x, probeMid.z),
+          Terrain.height(probeFar.x, probeFar.z),
         );
-        if (baseY - outGround > 0.30) {
-          final rBottom = outGround - 0.14;
+        if (baseY - outGround > 0.06) {
+          var rampLen = 2.50;
+          var rBottom = outGround - 0.18;
+          for (var iter = 0; iter < 5; iter++) {
+            final mid = worldPoint(sign * (edgeDistX + rampLen * 0.5), 0, 0);
+            final foot = worldPoint(sign * (edgeDistX + rampLen), 0, 0);
+            rBottom = math.min(
+                  outGround,
+                  math.min(
+                    Terrain.height(mid.x, mid.z),
+                    Terrain.height(foot.x, foot.z),
+                  ),
+                ) -
+                0.18;
+            rampLen = math.max(2.50, (baseY - rBottom) / 0.78);
+          }
+          final outside = worldPoint(sign * (edgeDistX + rampLen * 0.5), 0, 0);
           pieces.add(BuildingPiece(
             modularKind: ModularPieceKind.ramp,
             story: -1,
             obstacle: Obstacle(
               position: Vec3(outside.x, rBottom, outside.z),
-              size: Vec3(doorWidthX, baseY - rBottom, 2.50),
+              size: Vec3(doorWidthX, baseY - rBottom, rampLen),
               yaw: wrapAngle(
                   yaw + (sign < 0 ? math.pi * 0.5 : -math.pi * 0.5)),
               kind: ObstacleKind.ramp,
