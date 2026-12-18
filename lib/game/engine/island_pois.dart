@@ -70,7 +70,7 @@ class IslandPois {
 
     // Woodland trees & boulders around Bosque Antigo, strictly clear of cabins/camp.
     final random = math.Random(703);
-    for (var i = 0; i < 22; i++) {
+    for (var i = 0; i < 10; i++) {
       final a = i * 2.399963;
       final r = 5 + random.nextDouble() * 15;
       final px = forest.x + math.sin(a) * r;
@@ -126,14 +126,14 @@ class IslandPois {
   ) {
     final faces = <Face3>[];
     final towerRiftY = height(tower.x, tower.z) + 9.25;
-    final signalRiftY = height(65, 101) + 7.25;
+    final signalRiftY = height(65, 106) + 7.25;
     faces.addAll(Meshes.box(
       Vec3(tower.x, towerRiftY, tower.z),
       const Vec3(0.55, 0.95, 0.55),
       const Color(0xFF7AD7FF),
     ));
     faces.addAll(Meshes.box(
-      Vec3(65, signalRiftY, 101),
+      Vec3(65, signalRiftY, 106),
       const Vec3(0.65, 1.10, 0.65),
       const Color(0xFF7AD7FF),
     ));

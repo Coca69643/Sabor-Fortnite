@@ -435,7 +435,7 @@ void main() {
     final game = GameController(aerialDrop: false);
     addTearDown(game.dispose);
     final signalRift = game.world.signalRiftAnchor!;
-    expect(horizontalDistance(signalRift, const Vec3(65, 0, 101)), lessThan(6));
+    expect(horizontalDistance(signalRift, const Vec3(65, 0, 106)), lessThan(6));
     game.world.player.position = signalRift;
     game.world.player.grounded = true;
     game.world.player.gliding = false;

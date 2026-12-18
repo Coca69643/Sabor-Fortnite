@@ -459,8 +459,8 @@ abstract final class BuildingGenerator {
       if (!canonical && slot.allowJitter) {
         for (var k = 0; k < 5; k++) {
           offsets.add((
-            (rng.nextDouble() - 0.5) * 4.4,
-            (rng.nextDouble() - 0.5) * 4.4,
+            (rng.nextDouble() - 0.5) * 2.4,
+            (rng.nextDouble() - 0.5) * 2.4,
           ));
         }
       }
@@ -608,65 +608,52 @@ abstract final class BuildingGenerator {
           lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
         _SlotSpec(
-          type: BuildingType.casa,
-          x: -36,
-          z: 25,
-          yaw: math.pi * 0.5,
-          styleVariant: 0,
-          lootRarities: <WeaponRarity>[WeaponRarity.rare],
-        ),
-        _SlotSpec(
           type: BuildingType.torreVigia,
-          x: -18,
-          z: 2,
+          x: -45,
+          z: 26,
           styleVariant: 1,
         ),
         _SlotSpec(
           type: BuildingType.acampamento,
-          x: -41,
-          z: 18,
+          x: -22,
+          z: 33,
           styleVariant: 0,
+          lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
       ],
     );
 
-    // 2. Bosque Antigo: camp, woodland cabins, and canopy lookout.
+    // 2. Bosque Antigo: camp and woodland cabins.
     buildPoi(
       'bosque',
       'Bosque',
-      const Vec3(-24, 0, -35),
+      const Vec3(-30, 0, -29),
       const <_SlotSpec>[
         _SlotSpec(
           type: BuildingType.acampamento,
-          x: -16,
-          z: -42,
+          x: -48,
+          z: -24,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
         _SlotSpec(
           type: BuildingType.casa,
-          x: -28,
-          z: -31,
+          x: -29,
+          z: -29,
+          allowRotate: false,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
         _SlotSpec(
           type: BuildingType.casa,
-          x: -15,
-          z: -28,
-          yaw: math.pi,
-          styleVariant: 0,
-        ),
-        _SlotSpec(
-          type: BuildingType.torreVigia,
-          x: -28,
-          z: -45,
+          x: -42,
+          z: -48,
           styleVariant: 0,
         ),
       ],
     );
 
-    // 3. Torre do Vigia: central hillside watchtower + guardhouse + shed + ruin.
+    // 3. Torre do Vigia: central hillside watchtower + camp + stone ruin.
     buildPoi(
       'torre_vigia',
       'Torre do Vigia',
@@ -684,23 +671,16 @@ abstract final class BuildingGenerator {
           ],
         ),
         _SlotSpec(
-          type: BuildingType.casa,
-          x: -14,
-          z: 22,
-          allowRotate: false,
-          styleVariant: 0,
+          type: BuildingType.acampamento,
+          x: -2,
+          z: 42,
+          styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
         _SlotSpec(
-          type: BuildingType.acampamento,
-          x: -8,
-          z: 46,
-          styleVariant: 1,
-        ),
-        _SlotSpec(
           type: BuildingType.ruina,
-          x: 2,
-          z: 36,
+          x: -20,
+          z: 52,
           styleVariant: 0,
         ),
       ],
@@ -731,21 +711,21 @@ abstract final class BuildingGenerator {
         ),
         _SlotSpec(
           type: BuildingType.casa,
-          x: 10,
-          z: -36,
+          x: 54,
+          z: -46,
           styleVariant: 1,
         ),
         _SlotSpec(
           type: BuildingType.acampamento,
-          x: 10,
-          z: -50,
+          x: 54,
+          z: -64,
           styleVariant: 0,
         ),
       ],
       lagoonBridgeIndex: 0,
     );
 
-    // 5. Cidade Central: warehouses, two-story low buildings & metal station.
+    // 5. Cidade Central: warehouses, two-story low buildings, station & plaza camp.
     buildPoi(
       'cidade_central',
       'Cidade Central',
@@ -753,8 +733,8 @@ abstract final class BuildingGenerator {
       const <_SlotSpec>[
         _SlotSpec(
           type: BuildingType.predioBaixo,
-          x: -13,
-          z: -66,
+          x: -18,
+          z: -72,
           allowRotate: false,
           styleVariant: 0,
           lootRarities: <WeaponRarity>[
@@ -765,8 +745,8 @@ abstract final class BuildingGenerator {
         ),
         _SlotSpec(
           type: BuildingType.predioBaixo,
-          x: 13,
-          z: -66,
+          x: 18,
+          z: -72,
           allowRotate: false,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[
@@ -777,29 +757,29 @@ abstract final class BuildingGenerator {
         ),
         _SlotSpec(
           type: BuildingType.galpao,
-          x: -14,
-          z: -45,
+          x: -19,
+          z: -46,
           styleVariant: 0,
-          lootRarities: <WeaponRarity>[WeaponRarity.epic],
-        ),
-        _SlotSpec(
-          type: BuildingType.galpao,
-          x: 11,
-          z: -48,
-          styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
         _SlotSpec(
           type: BuildingType.estacaoMetal,
           x: 0,
-          z: -35,
+          z: -36,
           styleVariant: 0,
+          lootRarities: <WeaponRarity>[WeaponRarity.epic],
+        ),
+        _SlotSpec(
+          type: BuildingType.acampamento,
+          x: 0,
+          z: -55,
+          styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
       ],
     );
 
-    // 6. Fazenda: red barn, grain silo, rural shed, farmhouse & fenced corral.
+    // 6. Fazenda: red barn, grain silo, rural shed & fenced corral.
     buildPoi(
       'fazenda',
       'Fazenda',
@@ -807,42 +787,36 @@ abstract final class BuildingGenerator {
       const <_SlotSpec>[
         _SlotSpec(
           type: BuildingType.celeiro,
-          x: 84,
-          z: 39,
+          x: 85,
+          z: 54,
           styleVariant: 0,
           lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
         _SlotSpec(
           type: BuildingType.silo,
-          x: 98,
-          z: 40,
+          x: 104,
+          z: 48,
           allowRotate: false,
           styleVariant: 0,
         ),
         _SlotSpec(
           type: BuildingType.galpao,
-          x: 69,
-          z: 37,
-          styleVariant: 1,
-          lootRarities: <WeaponRarity>[WeaponRarity.epic],
-        ),
-        _SlotSpec(
-          type: BuildingType.casa,
-          x: 84,
+          x: 103,
           z: 20,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
         _SlotSpec(
           type: BuildingType.acampamento,
-          x: 99,
-          z: 22,
+          x: 85,
+          z: 35,
           styleVariant: 0,
+          lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
       ],
     );
 
-    // 7. Torres da Fenda: signal tower (base + stairs + glider redeploy) + metal stations.
+    // 7. Torres da Fenda: signal tower (base + stairs + glider redeploy) + stations.
     buildPoi(
       'torres_fenda',
       'Torres da Fenda',
@@ -851,30 +825,31 @@ abstract final class BuildingGenerator {
         _SlotSpec(
           type: BuildingType.torreSinal,
           x: 65,
-          z: 101,
+          z: 106,
           allowJitter: false,
           allowRotate: false,
           styleVariant: 0,
-          lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
         _SlotSpec(
           type: BuildingType.estacaoMetal,
-          x: 81,
-          z: 99,
+          x: 84,
+          z: 104,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
         _SlotSpec(
           type: BuildingType.galpao,
-          x: 49,
-          z: 99,
+          x: 46,
+          z: 104,
           styleVariant: 0,
         ),
         _SlotSpec(
           type: BuildingType.ruina,
           x: 65,
-          z: 83,
+          z: 86,
+          allowRotate: false,
           styleVariant: 1,
+          lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
       ],
     );
@@ -894,23 +869,24 @@ abstract final class BuildingGenerator {
         ),
         _SlotSpec(
           type: BuildingType.galpao,
-          x: -85,
-          z: -66,
+          x: -106,
+          z: -68,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
         _SlotSpec(
           type: BuildingType.casa,
-          x: -100,
-          z: -66,
+          x: -106,
+          z: -88,
           styleVariant: 1,
           lootRarities: <WeaponRarity>[WeaponRarity.rare],
         ),
         _SlotSpec(
           type: BuildingType.acampamento,
-          x: -70,
-          z: -66,
+          x: -85,
+          z: -72,
           styleVariant: 0,
+          lootRarities: <WeaponRarity>[WeaponRarity.epic],
         ),
       ],
       riverBridgeIndex: 0,
@@ -927,20 +903,8 @@ abstract final class BuildingGenerator {
       ),
       _SlotSpec(
         type: BuildingType.ruina,
-        x: 57,
-        z: 48,
-        lootRarities: <WeaponRarity>[WeaponRarity.epic],
-      ),
-      _SlotSpec(
-        type: BuildingType.ruina,
-        x: -68,
-        z: 42,
-        lootRarities: <WeaponRarity>[WeaponRarity.epic],
-      ),
-      _SlotSpec(
-        type: BuildingType.ruina,
-        x: -50,
-        z: 24,
+        x: 58,
+        z: 52,
         lootRarities: <WeaponRarity>[WeaponRarity.epic],
       ),
     ]) {
@@ -1588,14 +1552,21 @@ abstract final class BuildingGenerator {
 
     b.enclosed = true;
     b.ceilingClearance = math.max(3.0, roomClear);
-    b.entranceCount = 2;
+    b.entranceCount = 4;
     b.hasClimbAccess = true;
     b.silhouetteHeight = (t0 + 8.90) - baseFloorY + 1.40;
     b.riftAnchor = Vec3(b.cx, t0 + 8.90, b.cz);
 
     const w = 5.00, d = 4.80, t = 0.36;
     final wallH = (t0 + 6.50) - baseFloorY;
-    b.addSlopedFoundation(w, d, t, doorWidthZ: 1.90);
+    b.addSlopedFoundation(
+      w,
+      d,
+      t,
+      doorWidthZ: 1.90,
+      doorWidthX: 1.80,
+      padOffsetX: 0.02,
+    );
     b.addDoorwayWallZ(
       lz: -d * 0.5 + t * 0.5,
       span: w,
@@ -1623,18 +1594,16 @@ abstract final class BuildingGenerator {
       story: 0,
     );
     for (final side in const <double>[-1, 1]) {
-      b.addWindowWallX(
+      b.addSideDoorWindowWallX(
         lx: side * (w * 0.5 - t * 0.5),
         span: d - 2 * t,
         thickness: t,
-        y0: 0,
         height: wallH,
-        winWidth: 1.60,
-        sillHeight: 1.15,
-        winTop: 2.30,
+        doorWidth: 1.80,
+        doorHeight: 2.40,
+        outwardSignX: side,
         visual: 4,
         stone: true,
-        story: 0,
       );
     }
 
@@ -2534,7 +2503,7 @@ abstract final class BuildingGenerator {
       stone: true,
     );
 
-    b.addLootSpot(0.0, 0, -0.30);
+    b.addLootSpot(-1.45, 0, -0.30);
   }
 
   static void _recipeEstacaoMetal(_LocalBuilder b, int style) {
@@ -2707,12 +2676,13 @@ class _LocalBuilder {
     double? doorWidthZ,
     double? doorWidthX,
     bool fullPad = false,
+    double padOffsetX = 0.0,
   }) {
     if (site.slopeDrop <= 0.06) return;
     final bottom = site.minTerrainY - 0.16;
-    final padW = fullPad ? w - 0.80 : w - 2 * t;
+    final padW = (fullPad ? w - 0.80 : w - 2 * t) - padOffsetX.abs() * 2;
     final padD = fullPad ? d - 0.80 : d - 2 * t;
-    final pos = worldPoint(0, 0, 0);
+    final pos = worldPoint(padOffsetX, 0, 0);
     pieces.add(BuildingPiece(
       modularKind: ModularPieceKind.foundation,
       story: -1,
@@ -2959,65 +2929,22 @@ class _LocalBuilder {
     bool stone = false,
     bool metal = false,
   }) {
-    final half = span * 0.5;
-    final d0 = -doorWidth * 0.5;
-    final d1 = doorWidth * 0.5;
-    final w0 = -half + 0.34;
-    final w1 = d0 - 0.34;
-
-    // 1. South corner jamb [-half .. w0] x [0 .. doorHeight].
-    addGroundedWall(
-      lx: lx,
-      lz: (-half + w0) * 0.5,
-      sx: w0 - (-half),
-      sz: thickness,
-      yTop: doorHeight,
-      localYaw: math.pi * 0.5,
-      visual: visual,
-      stone: stone,
-      metal: metal,
-      modKind: ModularPieceKind.wallWindow,
-    );
-    // 2. Framed window sill [w0 .. w1] x [0 .. 1.08].
-    addGroundedWall(
-      lx: lx,
-      lz: (w0 + w1) * 0.5,
-      sx: w1 - w0,
-      sz: thickness,
-      yTop: 1.08,
-      localYaw: math.pi * 0.5,
-      visual: visual,
-      stone: stone,
-      metal: metal,
-      modKind: ModularPieceKind.wallWindow,
-    );
-    // 3. Mullion between window and side doorway [w1 .. d0] x [0 .. doorHeight].
-    addGroundedWall(
-      lx: lx,
-      lz: (w1 + d0) * 0.5,
-      sx: d0 - w1,
-      sz: thickness,
-      yTop: doorHeight,
-      localYaw: math.pi * 0.5,
-      visual: visual,
-      stone: stone,
-      metal: metal,
-      modKind: ModularPieceKind.wallDoor,
-    );
-    // 4. North jamb [d1 .. half] x [0 .. doorHeight].
-    addGroundedWall(
-      lx: lx,
-      lz: (d1 + half) * 0.5,
-      sx: half - d1,
-      sz: thickness,
-      yTop: doorHeight,
-      localYaw: math.pi * 0.5,
-      visual: visual,
-      stone: stone,
-      metal: metal,
-      modKind: ModularPieceKind.wallDoor,
-    );
-    // 5. Full-span structural lintel [-half .. half] x [doorHeight .. height].
+    final jambW = (span - doorWidth) * 0.5;
+    final jambOffset = doorWidth * 0.5 + jambW * 0.5;
+    for (final side in const <double>[-1, 1]) {
+      addGroundedWall(
+        lx: lx,
+        lz: side * jambOffset,
+        sx: jambW,
+        sz: thickness,
+        yTop: doorHeight,
+        localYaw: math.pi * 0.5,
+        visual: visual,
+        stone: stone,
+        metal: metal,
+        modKind: ModularPieceKind.wallDoor,
+      );
+    }
     addUpperWall(
       lx: lx,
       ly: doorHeight,

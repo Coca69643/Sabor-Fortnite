@@ -15,8 +15,8 @@ abstract final class WorldRegions {
 
   /// Active two-story urban building centers for [BotNavigation] stair routing.
   static List<Vec3> houses = <Vec3>[
-    const Vec3(-13, 0, -66),
-    const Vec3(13, 0, -66),
+    const Vec3(-18, 0, -72),
+    const Vec3(18, 0, -72),
   ];
 
   static void populateNature(
@@ -24,12 +24,12 @@ abstract final class WorldRegions {
     List<PlacedBuilding> buildings,
   ) {
     final random = math.Random(2309);
-    for (var i = 0; i < 42; i++) {
+    for (var i = 0; i < 20; i++) {
       final c = forest +
           Vec3(random.nextDouble() * 54 - 27, 0, random.nextDouble() * 54 - 27);
       final groundY = Terrain.height(c.x, c.z);
       if (groundY < BuildingGenerator.waterRejectLevel) continue;
-      if (_nearAnyBuilding(c.x, c.z, 3.0, buildings)) continue;
+      if (_nearAnyBuilding(c.x, c.z, 3.6, buildings)) continue;
       final isRock = i % 5 == 0;
       obstacles.add(Obstacle(
         position: Vec3(c.x, groundY, c.z),
@@ -42,12 +42,12 @@ abstract final class WorldRegions {
     }
 
     // Outer farm boundary fence line with road gates, clear of all buildings.
-    for (var i = 0; i < 7; i++) {
-      if (i == 3) continue;
+    for (var i = 0; i < 5; i++) {
+      if (i == 2) continue;
       for (final side in const <double>[-1.0, 1.0]) {
-        final fx = farm.x - 18 + i * 6.0;
+        final fx = farm.x - 12 + i * 6.0;
         final fz = farm.z + side * 27.5;
-        if (_nearAnyBuilding(fx, fz, 2.8, buildings)) continue;
+        if (_nearAnyBuilding(fx, fz, 3.6, buildings)) continue;
         final centerY = Terrain.height(fx, fz);
         if (centerY < BuildingGenerator.waterRejectLevel) continue;
         var low = centerY;

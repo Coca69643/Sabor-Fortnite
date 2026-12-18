@@ -28,7 +28,7 @@ class GameWorld {
         stone: true,
       ),
     ]);
-    for (var i = 0; i < 42; i++) {
+    for (var i = 0; i < 24; i++) {
       final angle = random.nextDouble() * math.pi * 2;
       final radius = 23 + random.nextDouble() * 48;
       final tree = i % 3 != 0;
@@ -195,9 +195,7 @@ class GameWorld {
   Vec3? get signalRiftAnchor => islandLayout.signalRiftAnchor;
   static const ruinCenters = [
     Vec3(-58, 0, -58),
-    Vec3(57, 0, 48),
-    Vec3(21, 0, 35),
-    Vec3(-50, 0, 24),
+    Vec3(58, 0, 52),
   ];
   String poiAt(Vec3 p) => IslandPois.nameAt(p);
   static const terrainCell = Terrain.cell;
