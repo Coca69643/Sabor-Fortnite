@@ -1110,23 +1110,22 @@ abstract final class BuildingGenerator {
 
     b.addSlopedFoundation(w, d, t, doorWidthZ: 2.20);
 
-    // Story 0 & Story 1 perimeter walls: 2 ground entrances (South & North) + side windows.
+    // Story 0 & Story 1 perimeter walls: 2 ground entrances (South & North) + upper/side windows.
     for (var story = 0; story < 2; story++) {
       final y0 = story * storyStep;
-      b.addDoorwayWallZ(
-        lz: -d * 0.5 + t * 0.5,
-        span: w,
-        thickness: t,
-        y0: y0,
-        height: h1,
-        doorWidth: 2.20,
-        doorHeight: 2.45,
-        outwardSignZ: -1,
-        visual: 1,
-        story: story,
-        recordDoor: story == 0,
-      );
       if (story == 0) {
+        b.addDoorwayWallZ(
+          lz: -d * 0.5 + t * 0.5,
+          span: w,
+          thickness: t,
+          y0: y0,
+          height: h1,
+          doorWidth: 2.20,
+          doorHeight: 2.45,
+          outwardSignZ: -1,
+          visual: 1,
+          story: story,
+        );
         b.addDoorwayWallZ(
           lz: d * 0.5 - t * 0.5,
           span: w,
@@ -1140,6 +1139,18 @@ abstract final class BuildingGenerator {
           story: story,
         );
       } else {
+        b.addWindowWallZ(
+          lz: -d * 0.5 + t * 0.5,
+          span: w,
+          thickness: t,
+          y0: y0,
+          height: h1,
+          winWidth: 2.40,
+          sillHeight: 1.05,
+          winTop: 2.25,
+          visual: 1,
+          story: story,
+        );
         b.addWindowWallZ(
           lz: d * 0.5 - t * 0.5,
           span: w,
@@ -1197,14 +1208,14 @@ abstract final class BuildingGenerator {
         story: level,
         isRoof: level == 2,
       );
-      // North stairwell landing: lz in [+1.20 .. +6.15].
+      // North stairwell landing: lz in [+0.40 .. +6.15].
       b.addFloor(
         lx: side * 3.95,
         ly: ySlab,
-        lz: 3.675,
+        lz: 3.275,
         sx: 2.40,
         sy: slabH,
-        sz: 4.95,
+        sz: 5.75,
         visual: 4,
         story: level,
         isRoof: level == 2,
@@ -1213,26 +1224,59 @@ abstract final class BuildingGenerator {
       b.addFloor(
         lx: side * 5.00,
         ly: ySlab,
-        lz: -1.80,
+        lz: -2.20,
         sx: 0.30,
         sy: slabH,
-        sz: 6.00,
+        sz: 5.20,
         visual: 4,
         story: level,
         isRoof: level == 2,
       );
-      // Internal stairs (lx = side * 3.80, width = 2.10 -> [2.75 .. 4.85], lz in [-4.80 .. +1.20]).
+      // Internal stairs (lx = side * 3.80, width = 2.10 -> [2.75 .. 4.85], lz in [-4.80 .. +0.40]).
       b.addUpperStairs(
         lx: side * 3.80,
         ly: (level - 1) * storyStep,
-        lz: -1.80,
+        lz: -2.20,
         rise: storyStep,
         sx: 2.10,
-        sz: 6.00,
+        sz: 5.20,
         localYaw: 0,
         visual: 9,
         story: level - 1,
       );
+      // Inner stairwell balustrade partition + rooftop stairwell guardrail.
+      if (level == 1) {
+        b.addGroundedWall(
+          lx: 2.62,
+          lz: -2.00,
+          sx: 4.80,
+          sz: 0.18,
+          yTop: ySlab - 0.02,
+          localYaw: math.pi * 0.5,
+          visual: 1,
+        );
+      } else {
+        b.addUpperWall(
+          lx: -2.62,
+          ly: storyStep,
+          lz: -1.90,
+          sx: 4.60,
+          sy: h1 - 0.02,
+          sz: 0.18,
+          localYaw: math.pi * 0.5,
+          story: 1,
+          visual: 1,
+        );
+        b.addUpperFence(
+          lx: -2.62,
+          ly: 6.80,
+          lz: -2.10,
+          span: 5.00,
+          height: 0.95,
+          localYaw: math.pi * 0.5,
+          story: 2,
+        );
+      }
     }
 
     // Rear rooftop gable penthouse accent clear of stair exit & rooftop chest.
@@ -1298,37 +1342,35 @@ abstract final class BuildingGenerator {
       );
     }
 
-    // North-East hayloft mezzanine (clear height 3.05 m below) + cross-stair clear of all 4 portals.
+    // North-East hayloft mezzanine (clear height 3.05 m below) + stair clear of all 4 portals.
     b.addFloor(
-      lx: 2.91,
+      lx: 3.00,
       ly: 3.05,
-      lz: 3.45,
-      sx: 3.00,
+      lz: 4.65,
+      sx: 2.80,
       sy: 0.22,
-      sz: 3.90,
+      sz: 1.50,
       visual: 4,
       story: 1,
     );
-    for (final pz in const <double>[1.68, 5.20]) {
-      b.addUpperPillar(
-        lx: 1.56,
-        ly: 0,
-        lz: pz,
-        height: 3.05,
-        width: 0.28,
-        depth: 0.28,
-        visual: 4,
-        story: 0,
-      );
-    }
-    b.addUpperStairs(
-      lx: -0.90,
+    b.addUpperPillar(
+      lx: 1.75,
       ly: 0,
-      lz: 4.15,
+      lz: 4.05,
+      height: 3.05,
+      width: 0.28,
+      depth: 0.28,
+      visual: 4,
+      story: 0,
+    );
+    b.addUpperStairs(
+      lx: 2.95,
+      ly: 0,
+      lz: 2.40,
       rise: 3.27,
-      sx: 1.70,
-      sz: 4.62,
-      localYaw: math.pi * 0.5,
+      sx: 1.60,
+      sz: 3.00,
+      localYaw: 0,
       visual: 9,
       story: 0,
     );
@@ -2886,7 +2928,6 @@ class _LocalBuilder {
     int visual = 1,
     bool stone = false,
     bool metal = false,
-    bool recordDoor = true,
   }) {
     final jambW = (span - doorWidth) * 0.5;
     final jambOffset = doorWidth * 0.5 + jambW * 0.5;
@@ -2935,15 +2976,13 @@ class _LocalBuilder {
       metal: metal,
       modKind: ModularPieceKind.wallDoor,
     );
-    if (recordDoor) {
-      doorways.add(DoorwayOpening(
-        worldCenter: worldPoint(0, y0, lz),
-        outwardNormal: Vec3(0, 0, outwardSignZ).rotateY(yaw),
-        width: doorWidth,
-        height: doorHeight,
-        sillY: baseY + y0,
-      ));
-    }
+    doorways.add(DoorwayOpening(
+      worldCenter: worldPoint(0, y0, lz),
+      outwardNormal: Vec3(0, 0, outwardSignZ).rotateY(yaw),
+      width: doorWidth,
+      height: doorHeight,
+      sillY: baseY + y0,
+    ));
   }
 
   void addSideDoorWindowWallX({
