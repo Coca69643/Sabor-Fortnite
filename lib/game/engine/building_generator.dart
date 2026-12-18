@@ -1208,14 +1208,14 @@ abstract final class BuildingGenerator {
         story: level,
         isRoof: level == 2,
       );
-      // North stairwell landing: lz in [+0.40 .. +6.15].
+      // North stairwell landing: lz in [-0.40 .. +6.15].
       b.addFloor(
         lx: side * 3.95,
         ly: ySlab,
-        lz: 3.275,
+        lz: 2.875,
         sx: 2.40,
         sy: slabH,
-        sz: 5.75,
+        sz: 6.55,
         visual: 4,
         story: level,
         isRoof: level == 2,
@@ -1224,22 +1224,22 @@ abstract final class BuildingGenerator {
       b.addFloor(
         lx: side * 5.00,
         ly: ySlab,
-        lz: -2.20,
+        lz: -2.60,
         sx: 0.30,
         sy: slabH,
-        sz: 5.20,
+        sz: 4.40,
         visual: 4,
         story: level,
         isRoof: level == 2,
       );
-      // Internal stairs (lx = side * 3.80, width = 2.10 -> [2.75 .. 4.85], lz in [-4.80 .. +0.40]).
+      // Internal stairs (lx = side * 3.80, width = 2.10 -> [2.75 .. 4.85], lz in [-4.80 .. -0.40]).
       b.addUpperStairs(
         lx: side * 3.80,
         ly: (level - 1) * storyStep,
-        lz: -2.20,
+        lz: -2.60,
         rise: storyStep,
         sx: 2.10,
-        sz: 5.20,
+        sz: 4.40,
         localYaw: 0,
         visual: 9,
         story: level - 1,
@@ -1248,8 +1248,8 @@ abstract final class BuildingGenerator {
       if (level == 1) {
         b.addGroundedWall(
           lx: 2.62,
-          lz: -2.00,
-          sx: 4.80,
+          lz: -2.40,
+          sx: 4.00,
           sz: 0.18,
           yTop: ySlab - 0.02,
           localYaw: math.pi * 0.5,
@@ -1259,8 +1259,8 @@ abstract final class BuildingGenerator {
         b.addUpperWall(
           lx: -2.62,
           ly: storyStep,
-          lz: -1.90,
-          sx: 4.60,
+          lz: -2.30,
+          sx: 3.80,
           sy: h1 - 0.02,
           sz: 0.18,
           localYaw: math.pi * 0.5,
@@ -1270,8 +1270,8 @@ abstract final class BuildingGenerator {
         b.addUpperFence(
           lx: -2.62,
           ly: 6.80,
-          lz: -2.10,
-          span: 5.00,
+          lz: -2.60,
+          span: 4.40,
           height: 0.95,
           localYaw: math.pi * 0.5,
           story: 2,

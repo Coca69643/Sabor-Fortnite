@@ -455,8 +455,8 @@ void main() {
       expect(world.obstacles.length, lessThan(767));
       expect(world.loot.length, lessThanOrEqualTo(96));
 
-      final nav = BotNavigation();
       for (var li = 0; li < world.loot.length; li++) {
+        final nav = BotNavigation();
         final targetLoot = world.loot[li];
         final start = _findExteriorStart(world, targetLoot);
         final bot = Bot(
