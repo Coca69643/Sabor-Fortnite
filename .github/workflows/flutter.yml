@@ -3,13 +3,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 concurrency:
   group: flutter-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 defaults:
   run:
     shell: bash
@@ -20,8 +21,25 @@ jobs:
     name: Validate and build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      tag: ${{ steps.version.outputs.tag }}
+      release_title: ${{ steps.version.outputs.release_title }}
+      artifact_name: ${{ steps.version.outputs.artifact_name }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Fetch git tags and base branch
+        run: |
+          git fetch origin --tags --force
+          git fetch origin main:refs/remotes/origin/main
+      - name: Verify repository version rules
+        id: version
+        run: |
+          python3 tool/check_version.py --self-test
+          python3 tool/check_version.py --github-output "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -70,6 +88,8 @@ jobs:
       - name: Compare previous v1.5 certificate when artifact is still available
         env:
           GH_TOKEN: ${{ github.token }}
+          CURRENT_VERSION: ${{ steps.version.outputs.version_name }}
+          CURRENT_CODE: ${{ steps.version.outputs.version_code }}
         shell: bash
         run: |
           if gh run download 47591338618 --repo "$GITHUB_REPOSITORY" --name timberfall-v1.5.0-android --dir /tmp/timberfall-previous; then
@@ -78,20 +98,20 @@ jobs:
             OLD=$(bash tool/apk_certificate_sha256.sh /tmp/timberfall-previous/timberfall-v1.5.0-android.apk)
             NEW=$(cat android/dev-signing/CERTIFICATE_SHA256.txt)
             if [ "$OLD" = "$NEW" ]; then
-              echo 'v1.5.0 and v2.6.0 certificates match; same applicationId and higher versionCode verified.' > artifacts/UPGRADE-COMPATIBILITY.txt
+              echo "v1.5.0 and v${CURRENT_VERSION}+${CURRENT_CODE} certificates match; same applicationId and higher versionCode verified." > artifacts/UPGRADE-COMPATIBILITY.txt
             else
               echo 'ERROR: previous v1.5 certificate differs from the pinned development identity.' > artifacts/UPGRADE-COMPATIBILITY.txt
               exit 1
             fi
           else
-            echo 'Previous v1.5 artifact unavailable; current APK matches the pinned v1.5 development certificate. Physical upgrade installation not tested.' > artifacts/UPGRADE-COMPATIBILITY.txt
+            echo "Previous v1.5 artifact unavailable; current APK (v${CURRENT_VERSION}+${CURRENT_CODE}) matches the pinned v1.5 development certificate. Physical upgrade installation not tested." > artifacts/UPGRADE-COMPATIBILITY.txt
           fi
           cat artifacts/UPGRADE-COMPATIBILITY.txt
           echo "::notice title=Android upgrade compatibility::$(cat artifacts/UPGRADE-COMPATIBILITY.txt)"
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: timberfall-v2.6.0-android
+          name: ${{ steps.version.outputs.artifact_name }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
@@ -147,3 +167,56 @@ jobs:
           name: android-gles-smoke-evidence
           path: artifacts/
           if-no-files-found: warn
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [analyze-test-android, native-gpu-smoke]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Fetch tags and block duplicate release or tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin --tags --force
+          TAG=$(python3 tool/check_version.py --print-tag)
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error title=Tag already exists::A tag $TAG já existe no repositório. Nenhuma tag ou release foi sobrescrita."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error title=Release already exists::A Release $TAG já existe no GitHub. Nenhuma tag ou release foi sobrescrita."
+            exit 1
+          fi
+          python3 tool/check_version.py --mode release --extract-release-notes /tmp/release-notes.md
+      - name: Download built Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.analyze-test-android.outputs.artifact_name }}
+          path: release-artifacts
+      - name: Create git tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.analyze-test-android.outputs.tag }}
+          RELEASE_TITLE: ${{ needs.analyze-test-android.outputs.release_title }}
+          ARTIFACT_NAME: ${{ needs.analyze-test-android.outputs.artifact_name }}
+        run: |
+          test -s release-artifacts/Timberfall.apk
+          test -s "release-artifacts/${ARTIFACT_NAME}.apk"
+          (cd release-artifacts && sha256sum -c SHA256SUMS.txt)
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" \
+            "release-artifacts/Timberfall.apk" \
+            "release-artifacts/${ARTIFACT_NAME}.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --latest \
+            --title "$RELEASE_TITLE" \
+            --notes-file /tmp/release-notes.md

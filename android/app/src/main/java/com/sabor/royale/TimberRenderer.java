@@ -702,64 +702,13 @@ final class TimberRenderer {
       glEnable(GL_CULL_FACE);
     }
 
-    styleOverride = 5;
-    for (int house = 0; house < 2; house++) {
-      float hx = house == 0 ? -33 : -20,
-        hz = house == 0 ? 12 : 15;
-      float gy = terrainHeight(hx, hz);
-      drawGroundY = gy;
-      transform(model, hx, gy, hz, 0, 1, 1, 1);
-      drawNamed(props, "HouseFrames", model, false, 1, 1, 1);
-      drawnPoiStructures++;
-    }
-    for (int hx = -12; hx <= 12; hx += 24) for (
-      int hz = -73;
-      hz <= -37;
-      hz += 18
-    ) {
-      if (!visible(hx, 6, hz, 12)) continue;
-      float dx = hx - eyeX,
-        dz = hz - eyeZ;
-      if (dx * dx + dz * dz > (quality == 2 ? 36100 : 70225)) continue;
-      float gy = terrainHeight(hx, hz);
-      drawGroundY = gy;
-      transform(model, hx, gy, hz, 0, 1, 1, 1);
-      drawNamed(props, "CityFrames", model, false, 1, 1, 1);
-      drawnPoiStructures++;
-    }
-    for (int b = 0; b < 2; b++) {
-      float bx = b == 0 ? 73f : 98f,
-        bz = 27f;
-      if (!visible(bx, 5, bz, 16)) continue;
-      float dx = bx - eyeX,
-        dz = bz - eyeZ;
-      if (dx * dx + dz * dz > (quality == 2 ? 36100 : 70225)) continue;
-      float gy = terrainHeight(bx, bz);
-      drawGroundY = gy;
-      transform(model, bx, gy, bz, 0, 1, 1, 1);
-      drawNamed(props, "BarnFrames", model, false, 1, 1, 1);
-      drawnPoiStructures++;
-    }
-    for (int hx = 53; hx <= 77; hx += 24) {
-      if (!visible(hx, 9, 100, 14)) continue;
-      float dx = hx - eyeX,
-        dz = 100 - eyeZ;
-      if (dx * dx + dz * dz > (quality == 2 ? 36100 : 70225)) continue;
-      float gy = terrainHeight(hx, 100);
-      drawGroundY = gy;
-      transform(model, hx, gy, 100, 0, 1, 1, 1);
-      drawNamed(props, "RiftBraces", model, false, 1, 1, 1);
-      drawnPoiStructures++;
-    }
     float towerGy = terrainHeight(0, 22);
-    drawGroundY = towerGy;
-    transform(model, 0, towerGy, 22, 0, 1, 1, 1);
-    drawNamed(props, "Watchtower", model, true, 1, 1, 1);
-    styleOverride = -1;
-    drawGroundY = 0;
-
     transform(model, 0, towerGy + 8.9f, 22, 0, 1, 1, 1);
     drawNamed(props, "Rift", model, true, 1, 1, 1);
+    if (state[18] > 0.5f) {
+      transform(model, state[22], state[18], state[23], 0, 1.15f, 1.15f, 1.15f);
+      drawNamed(props, "Rift", model, true, 1, 1, 1);
+    }
     for (int i = 0; i < 2; i++) {
       float x = i == 0 ? -12 : 12,
         z = i == 0 ? 4 : -6;
@@ -822,7 +771,8 @@ final class TimberRenderer {
       } else {
         styleOverride = 5;
         drawGroundY = terrainHeight(x, z);
-        transform(model, x + shake, y, z, yaw, sx, sy, sz);
+        float py = (visual == 0 && kind == 5) ? y + sy * .5f : y;
+        transform(model, x + shake, py, z, yaw, sx, sy, sz);
         float red =
           state[offset + 10] > 0
             ? .48f

@@ -316,6 +316,23 @@ class GameController extends ChangeNotifier {
       cameraRig.reset();
       _traversalCooldown = 3;
       announce('Fenda: de volta ao céu');
+      return;
+    }
+    final signalRift = world.signalRiftAnchor;
+    if (signalRift != null &&
+        horizontalDistance(p.position, signalRift) < 1.55 &&
+        (p.position.y - signalRift.y).abs() < 1.35) {
+      p.position = Vec3(
+        signalRift.x - 6,
+        signalRift.y + 42,
+        signalRift.z - 6,
+      );
+      p.verticalSpeed = 0;
+      p.gliding = true;
+      p.grounded = false;
+      cameraRig.reset();
+      _traversalCooldown = 3;
+      announce('Fenda: de volta ao céu');
     }
   }
 

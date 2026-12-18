@@ -32,10 +32,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
   final _profile = PlayerProfile();
   final _audio = AudioManager();
   final _nav = AppNavigationFsm();
-  int _category = 0;
-  CosmeticItem? _preview;
-  FieldReward? _rewardPreview;
-  String _notice = '';
+  late final Listenable _uiListenable = Listenable.merge([_profile, _nav]);
 
   static const _modes = [
     'BATTLE ROYALE SOLO',
@@ -86,7 +83,6 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
     PerfDiagnosticsService.instance.recordAppNavigation(_nav.current.index);
     if (!mounted) return;
     _syncAudioState();
-    setState(() {});
   }
 
   void _syncAudioState() {
@@ -106,37 +102,25 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
   }
 
   void _go(AppPage page) {
-    _preview = null;
-    _rewardPreview = null;
-    _notice = '';
-    if (!_nav.goTo(page)) {
-      setState(() {});
-    }
+    _nav.selectPage(page);
   }
 
   void _back() {
-    _preview = null;
-    _rewardPreview = null;
-    _notice = '';
     _nav.back();
   }
 
   void _startMatch() {
-    _preview = null;
-    _rewardPreview = null;
-    _notice = '';
     _nav.startMatch();
   }
 
   void _save() {
     unawaited(_profile.save());
     _syncAudioState();
-    setState(() {});
   }
 
   Appearance get _appearance {
     final a = _profile.appearance.copy();
-    final item = _preview;
+    final item = _nav.preview;
     if (item != null) {
       switch (item.kind) {
         case CosmeticKind.outfit:
@@ -156,13 +140,14 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: _profile,
+      listenable: _uiListenable,
       builder: (context, _) {
         _syncAudioState();
         if (_nav.current == AppPage.inMatch) {
           return GameScreen(
               profile: _profile,
               audio: _audio,
+              navigation: _nav,
               onExit: () => _nav.exitMatch());
         }
         return PopScope(
@@ -197,7 +182,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                   child: LobbyCharacter(
                     key: const ValueKey('lobby-3d'),
                     appearance: _appearance,
-                    previewKind: _preview?.kind.index ?? -1,
+                    previewKind: _nav.preview?.kind.index ?? -1,
                     paused: !_nav.rendersLobby3D,
                   ),
                 ),
@@ -257,11 +242,11 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                           children: [
                             _buildTopBar(compact),
                             SizedBox(height: compact ? 6 : 10),
-                            if (_notice.isNotEmpty)
+                            if (_nav.notice.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Text(
-                                  _notice,
+                                  _nav.notice,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.right,
@@ -550,9 +535,10 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
       BoxConstraints safe, bool compact, double studioLeftWidth) {
     final leftPaneWidth =
         (studioLeftWidth - 16).clamp(140.0, safe.maxWidth * 0.42);
-    final items =
-        cosmeticCatalog.where((i) => i.kind.index == _category).toList();
-    final activeItem = _preview;
+    final items = cosmeticCatalog
+        .where((i) => i.kind.index == _nav.lockerCategory)
+        .toList();
+    final activeItem = _nav.preview;
 
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // Left ~40% lets touch gestures pass through to the 3D turntable below.
@@ -613,16 +599,13 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                     Expanded(
                       flex: const [2, 3, 3, 4, 2][i],
                       child: Material(
-                        color: _category == i
+                        color: _nav.lockerCategory == i
                             ? GameColors.yellow
                             : const Color(0xFFE7E2D0),
                         borderRadius: BorderRadius.circular(6),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(6),
-                          onTap: () => setState(() {
-                            _category = i;
-                            _preview = null;
-                          }),
+                          onTap: () => _nav.selectLockerCategory(i),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 4),
@@ -662,7 +645,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                     final item = items[idx];
                     final equipped = _profile.isEquipped(item);
                     final owned = _profile.owns(item);
-                    final selected = _preview == item;
+                    final selected = _nav.preview == item;
                     final statusLabel = equipped
                         ? 'EQUIPADO'
                         : owned
@@ -677,7 +660,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                       borderRadius: BorderRadius.circular(6),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(6),
-                        onTap: () => setState(() => _preview = item),
+                        onTap: () => _nav.previewCosmetic(item),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
@@ -764,7 +747,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
         compact: true,
         onTap: () {
           if (_profile.equip(item)) {
-            _notice = '${item.name} equipado no lobby e na partida';
+            _nav.showNotice('${item.name} equipado no lobby e na partida');
             _save();
           }
         },
@@ -778,10 +761,10 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
         onTap: () {
           if (_profile.buyCosmetic(item)) {
             _profile.equip(item);
-            _notice = '${item.name} desbloqueado e equipado!';
+            _nav.showNotice('${item.name} desbloqueado e equipado!');
             _save();
           } else {
-            setState(() => _notice =
+            _nav.showNotice(
                 'Créditos insuficientes (${_profile.coins}/${item.creditPrice} CR).');
           }
         },
@@ -797,7 +780,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
 
   Widget _buildPassPage(BoxConstraints safe, bool compact) {
     final activeReward =
-        _rewardPreview ?? FieldReward.at(_profile.passLevel, false);
+        _nav.rewardPreview ?? FieldReward.at(_profile.passLevel, false);
     final claimed = _profile.claimed.contains(activeReward.id);
 
     return _surfaceCard(
@@ -842,7 +825,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                 onTap: _profile.elite
                     ? null
                     : () {
-                        setState(() => _notice = _profile.buyElite()
+                        _nav.showNotice(_profile.buyElite()
                             ? 'Passe Elite desbloqueado!'
                             : 'Jogue para ganhar CR. São necessários 500 CR.');
                         _save();
@@ -931,10 +914,8 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                                 key: ValueKey(
                                     'reward-${elite ? 'elite' : 'free'}-$tier'),
                                 borderRadius: BorderRadius.circular(5),
-                                onTap: () => setState(() {
-                                  _rewardPreview = FieldReward.at(tier, elite);
-                                  _preview = _rewardPreview!.item;
-                                }),
+                                onTap: () => _nav.previewPassReward(
+                                    FieldReward.at(tier, elite)),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 6, vertical: 4),
@@ -1033,7 +1014,7 @@ class _MainMenuState extends State<MainMenu> with WidgetsBindingObserver {
                       ? null
                       : () {
                           _profile.claim(activeReward);
-                          _notice = '${activeReward.label} resgatado!';
+                          _nav.showNotice('${activeReward.label} resgatado!');
                           _save();
                         },
                 ),

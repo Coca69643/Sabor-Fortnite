@@ -5,43 +5,30 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../entities/entities.dart';
+import 'building_generator.dart';
 import 'math3d.dart';
 import 'island_pois.dart';
 import 'world_regions.dart';
 
 class GameWorld {
-  GameWorld({int seed = 42, this.quick = false, this.training = false}) {
+  GameWorld({this.seed = 42, this.quick = false, this.training = false}) {
     final random = math.Random(seed);
-    // A readable central combat arena; no random obstruction at spawn.
+    // Natural cover boulders near central meadow; zero orphan walls or ramps.
     obstacles.addAll(const [
       Obstacle(
-        position: Vec3(-8, 0, 13),
-        size: Vec3(5, 2.7, 1),
-        kind: ObstacleKind.wall,
-      ),
-      Obstacle(
-        position: Vec3(9, 0, 19),
-        size: Vec3(5, 3, 7),
-        kind: ObstacleKind.ramp,
-        yaw: -0.4,
-      ),
-      Obstacle(
-        position: Vec3(-14, 0, 26),
-        size: Vec3(3, 3, 3),
-        kind: ObstacleKind.crate,
-      ),
-      Obstacle(
         position: Vec3(17, 0, -9),
-        size: Vec3(4, 2, 3),
+        size: Vec3(3.6, 2.0, 3.0),
         kind: ObstacleKind.rock,
+        stone: true,
       ),
       Obstacle(
-        position: Vec3(-5, 0, -12),
-        size: Vec3(3, 2.5, 3),
-        kind: ObstacleKind.crate,
+        position: Vec3(-6, 0, -12),
+        size: Vec3(2.8, 1.9, 2.8),
+        kind: ObstacleKind.rock,
+        stone: true,
       ),
     ]);
-    for (var i = 0; i < 48; i++) {
+    for (var i = 0; i < 24; i++) {
       final angle = random.nextDouble() * math.pi * 2;
       final radius = 23 + random.nextDouble() * 48;
       final tree = i % 3 != 0;
@@ -52,6 +39,7 @@ class GameWorld {
               ? Vec3(3.5, 6 + random.nextDouble() * 3, 3.5)
               : const Vec3(3, 2, 3),
           kind: tree ? ObstacleKind.tree : ObstacleKind.rock,
+          stone: !tree,
           yaw: random.nextDouble() * math.pi,
         ),
       );
@@ -59,15 +47,12 @@ class GameWorld {
     for (var i = 0; i < 7; i++) {
       final angle = (i / 7) * math.pi * 2;
       final radius = i == 0 ? 22.0 : 29.0 + random.nextDouble() * 18;
-      var p = Vec3(math.sin(angle) * radius, 0, math.cos(angle) * radius);
-      for (var attempt = 0; attempt < 20 && blocked(p); attempt++) {
-        p = p + const Vec3(2, 0, -2);
-      }
+      final p = Vec3(math.sin(angle) * radius, 0, math.cos(angle) * radius);
       bots.add(Bot(p, id: i, patrolTarget: p + const Vec3(5, 0, 4)));
     }
     loot.addAll([
       Loot(const Vec3(-3, 0, 5), LootKind.shield),
-      Loot(const Vec3(4, 0, 9), LootKind.ammo),
+      Loot(const Vec3(-2, 0, 9), LootKind.ammo),
       Loot(const Vec3(7, 0, 5), LootKind.wood),
       Loot(const Vec3(-7, 0, -4), LootKind.health),
       Loot(const Vec3(12, 0, 2), LootKind.stone),
@@ -82,67 +67,94 @@ class GameWorld {
         ),
       );
     }
-    // Navigable ruins: broken walls, an entry gap and a ramp to a terrace.
-    for (final center in ruinCenters) {
-      obstacles.removeWhere((o) => horizontalDistance(o.position, center) < 7);
-      for (final dx in [-4.0, 4.0]) {
-        obstacles.add(Obstacle(
-            position: center + Vec3(dx, 0, 0),
-            size: const Vec3(.7, 4, 8),
-            kind: ObstacleKind.wall,
-            stone: true));
-      }
-      obstacles.add(Obstacle(
-          position: center + const Vec3(0, 0, 4),
-          size: const Vec3(8, 3, .7),
-          kind: ObstacleKind.wall,
-          stone: true));
-      obstacles.add(Obstacle(
-          position: center + const Vec3(3, 0, -7),
-          size: const Vec3(3, 3.2, 6),
-          kind: ObstacleKind.ramp,
-          stone: true));
-      loot.add(Loot(center, LootKind.chest, rarity: WeaponRarity.epic));
-    }
     loot.addAll([
       Loot(const Vec3(2, 0, 4), LootKind.weapon, rarity: WeaponRarity.rare),
-      Loot(const Vec3(-10, 0, 17), LootKind.weapon,
-          rarity: WeaponRarity.legendary),
+      Loot(
+        const Vec3(-10, 0, 17),
+        LootKind.weapon,
+        rarity: WeaponRarity.legendary,
+      ),
       Loot(const Vec3(8, 0, -2), LootKind.chest, rarity: WeaponRarity.rare),
     ]);
-    IslandPois.populate(obstacles, loot);
+
+    // Ground natural scatter props and scatter loot to terrain first.
     for (var i = 0; i < obstacles.length; i++) {
       final o = obstacles[i];
-      // Static foundations preserve the wall's top but reach below the lowest
-      // rotated footprint corner. Physics and rendered geometry use this same box.
-      var sink = 0.0;
-      if ((o.kind == ObstacleKind.wall || o.visual == 6 || o.visual == 8) &&
-          o.position.y.abs() <= .05 &&
-          !o.built) {
-        final center = terrainHeight(o.position.x, o.position.z);
-        var low = center;
-        for (final dx in [-o.size.x / 2, 0.0, o.size.x / 2]) {
-          for (final dz in [-o.size.z / 2, 0.0, o.size.z / 2]) {
-            final corner = Vec3(dx, 0, dz).rotateY(o.yaw) + o.position;
-            low = math.min(low, terrainHeight(corner.x, corner.z));
+      obstacles[i] = Obstacle(
+        position: Vec3(
+          o.position.x,
+          terrainHeight(o.position.x, o.position.z) + o.position.y,
+          o.position.z,
+        ),
+        size: o.size,
+        kind: o.kind,
+        yaw: o.yaw,
+        built: o.built,
+        doorway: o.doorway,
+        visual: o.visual,
+        stone: o.stone,
+        metal: o.metal,
+      );
+    }
+    for (var i = 0; i < loot.length; i++) {
+      final l = loot[i];
+      loot[i] = Loot(
+        Vec3(
+          l.position.x,
+          terrainHeight(l.position.x, l.position.z) + l.position.y,
+          l.position.z,
+        ),
+        l.kind,
+        rarity: l.rarity,
+      );
+    }
+
+    // Generate modular POI clusters, ruins, leveled foundations, and building loot.
+    islandLayout = IslandPois.populate(obstacles, loot, seed: seed);
+    final poiLootStart = loot.length - islandLayout.lootSpecs.length;
+
+    // Ensure natural ground pickups never sit inside a tree, rock, or ramp base.
+    for (var i = 0; i < loot.length; i++) {
+      final l = loot[i];
+      if (i >= poiLootStart) {
+        final fy = floorAtXZ(l.position.x, l.position.z, l.position.y + 0.45);
+        loot[i] = Loot(Vec3(l.position.x, fy, l.position.z), l.kind,
+            rarity: l.rarity);
+        continue;
+      }
+      var pos = Vec3(
+        l.position.x,
+        floorAtXZ(l.position.x, l.position.z, l.position.y + 0.5),
+        l.position.z,
+      );
+      if (blocked(pos, radius: 0.75) ||
+          terrainHeight(pos.x, pos.z) < BuildingGenerator.waterRejectLevel ||
+          ((pos.x - 4.0).abs() < 2.2 && pos.z > -0.5 && pos.z < 20.5)) {
+        for (var step = 1; step <= 32; step++) {
+          final a = step * 1.15;
+          final r = 1.6 + step * 0.45;
+          final nx = l.position.x + math.cos(a) * r;
+          final nz = l.position.z + math.sin(a) * r;
+          final th = terrainHeight(nx, nz);
+          if (th < BuildingGenerator.waterRejectLevel) continue;
+          if ((nx - 4.0).abs() < 2.2 && nz > -0.5 && nz < 20.5) continue;
+          if (islandLayout.allBuildings.any((b) =>
+              horizontalDistance(Vec3(nx, 0, nz), b.center) <
+              b.boundDepth * 0.5 + 2.0)) {
+            continue;
+          }
+          final fy = floorAtXZ(nx, nz, th + 0.5);
+          if ((fy - th).abs() > 0.25) continue;
+          final candidate = Vec3(nx, fy, nz);
+          if (!blocked(candidate, radius: 0.75)) {
+            pos = candidate;
+            break;
           }
         }
-        sink = center - low + 1.2;
       }
-      obstacles[i] = Obstacle(
-          position: Vec3(
-              o.position.x,
-              terrainHeight(o.position.x, o.position.z) + o.position.y - sink,
-              o.position.z),
-          size: Vec3(o.size.x, o.size.y + sink, o.size.z),
-          kind: o.kind,
-          yaw: o.yaw,
-          built: o.built,
-          doorway: o.doorway,
-          visual: o.visual,
-          stone: o.stone,
-          metal: o.metal);
+      loot[i] = Loot(pos, l.kind, rarity: l.rarity);
     }
+
     for (var i = 3; i < bots.length; i++) {
       final region = const [
         WorldRegions.city,
@@ -154,35 +166,36 @@ class GameWorld {
       bots[i].patrolTarget = region;
     }
     for (final bot in bots) {
-      bot.position = Vec3(bot.position.x,
-          terrainHeight(bot.position.x, bot.position.z), bot.position.z);
+      final th = terrainHeight(bot.position.x, bot.position.z);
+      bot.position = Vec3(
+        bot.position.x,
+        floorAtXZ(bot.position.x, bot.position.z, th + 0.5),
+        bot.position.z,
+      );
       if (blocked(bot.position)) {
-        for (var attempt = 0;
-            attempt < 40 && blocked(bot.position);
+        for (var attempt = 1;
+            attempt <= 40 && blocked(bot.position);
             attempt++) {
-          final x = bot.position.x + 1.5, z = bot.position.z + 1;
-          bot.position = Vec3(x, terrainHeight(x, z), z);
+          final a = attempt * 0.9;
+          final r = 1.5 + attempt * 0.5;
+          final x = bot.position.x + math.cos(a) * r;
+          final z = bot.position.z + math.sin(a) * r;
+          final gy = terrainHeight(x, z);
+          if (gy < BuildingGenerator.waterRejectLevel) continue;
+          bot.position = Vec3(x, floorAtXZ(x, z, gy + 0.5), z);
         }
       }
       bot.shield = 25;
     }
-    for (var i = 0; i < loot.length; i++) {
-      final l = loot[i];
-      loot[i] = Loot(
-          Vec3(
-              l.position.x,
-              terrainHeight(l.position.x, l.position.z) + l.position.y,
-              l.position.z),
-          l.kind,
-          rarity: l.rarity);
-    }
   }
 
+  final int seed;
   final bool quick, training;
+  late final IslandLayout islandLayout;
+  Vec3? get signalRiftAnchor => islandLayout.signalRiftAnchor;
   static const ruinCenters = [
-    Vec3(-23, 0, 7),
-    Vec3(24, 0, 31),
-    Vec3(-17, 0, -29)
+    Vec3(-58, 0, -58),
+    Vec3(58, 0, 52),
   ];
   String poiAt(Vec3 p) => IslandPois.nameAt(p);
   static const terrainCell = Terrain.cell;
