@@ -101,13 +101,13 @@ Vec3 _findExteriorStart(GameWorld world, Loot target) {
     // Spawn on dry north or south bank outside the bridge approach.
     final north = Vec3(host.center.x, 0, host.center.z + 22.0);
     final gy = Terrain.height(north.x, north.z);
-    final fy = world.floorHeight(north.x, north.z, gy + 0.6);
+    final fy = world.floorAtXZ(north.x, north.z, gy + 0.6);
     return Vec3(north.x, fy, north.z);
   }
   if (host != null && host.type == BuildingType.cais) {
     final shore = Vec3(host.center.x - 8.5, 0, host.center.z);
     final gy = Terrain.height(shore.x, shore.z);
-    return Vec3(shore.x, world.floorHeight(shore.x, shore.z, gy + 0.6), shore.z);
+    return Vec3(shore.x, world.floorAtXZ(shore.x, shore.z, gy + 0.6), shore.z);
   }
 
   final anchorX = host?.center.x ?? target.position.x;
@@ -136,7 +136,7 @@ Vec3 _findExteriorStart(GameWorld world, Loot target) {
       }
       final gy = Terrain.height(sx, sz);
       if (gy < BuildingGenerator.waterRejectLevel) continue;
-      final fy = world.floorHeight(sx, sz, gy + 0.5);
+      final fy = world.floorAtXZ(sx, sz, gy + 0.5);
       if ((fy - gy).abs() > 0.30) continue;
       final p = Vec3(sx, fy, sz);
       if (!world.blocked(p, radius: 0.65) &&
@@ -383,7 +383,6 @@ void main() {
       () {
     for (final seed in const <int>[42, 7, 99, 211]) {
       final world = GameWorld(seed: seed);
-      world.spatial.rebuildStatic(world.obstacles);
       for (final b in world.islandLayout.allBuildings.where((x) => x.enclosed)) {
         var anyDoorWalkable = false;
         for (final door in b.doorways) {
@@ -392,7 +391,7 @@ void main() {
             0,
             door.worldCenter.z + door.outwardNormal.z * 3.2,
           );
-          final startY = world.floorHeight(
+          final startY = world.floorAtXZ(
             outside.x,
             outside.z,
             Terrain.height(outside.x, outside.z) + 0.6,
@@ -415,11 +414,7 @@ void main() {
               (probe.position.y - b.baseY).abs() < 0.35) {
             anyDoorWalkable = true;
             // Verify head clearance inside room (~3.0m floor-to-ceiling; actor height 1.85m).
-            final headLimit = world.ceiling(
-              probe.position.x,
-              probe.position.z,
-              probe.position.y,
-            );
+            final headLimit = world.ceilingAt(probe);
             expect(
               headLimit - b.baseY,
               greaterThanOrEqualTo(1.10),
@@ -455,7 +450,6 @@ void main() {
     var totalLootChecked = 0;
     for (var seed = 0; seed < 300; seed++) {
       final world = GameWorld(seed: seed);
-      world.spatial.rebuildStatic(world.obstacles);
       expect(world.obstacles.length, lessThan(767));
       expect(world.loot.length, lessThanOrEqualTo(96));
 
@@ -463,7 +457,11 @@ void main() {
       for (var li = 0; li < world.loot.length; li++) {
         final targetLoot = world.loot[li];
         final start = _findExteriorStart(world, targetLoot);
-        final bot = Bot(start, id: li % 8);
+        final bot = Bot(
+          start,
+          id: li % 8,
+          patrolTarget: targetLoot.position,
+        );
         bot.grounded = true;
         bot.verticalSpeed = 0;
 
@@ -495,7 +493,8 @@ void main() {
   test('software WorldRenderer draw-call telemetry across all 8 POIs', () async {
     final game = GameController(aerialDrop: false);
     addTearDown(game.dispose);
-    final renderer = WorldRenderer();
+    final renderer = WorldRenderer(game);
+    addTearDown(renderer.dispose);
     final drawsByPoi = <String, int>{};
     for (var i = 0; i < IslandPois.centers.length; i++) {
       final c = IslandPois.centers[i];
@@ -506,7 +505,7 @@ void main() {
       game.cameraRig.reset();
       final recorder = PictureRecorder();
       final canvas = Canvas(recorder);
-      renderer.paint(canvas, const Size(640, 360), game);
+      renderer.paint(canvas, const Size(640, 360));
       recorder.endRecording().dispose();
       drawsByPoi[IslandPois.names[i]] = renderer.upload.drawCalls;
       expect(renderer.upload.drawCalls, greaterThan(0));

@@ -50,12 +50,12 @@ class GameWorld {
       final p = Vec3(math.sin(angle) * radius, 0, math.cos(angle) * radius);
       bots.add(Bot(p, id: i, patrolTarget: p + const Vec3(5, 0, 4)));
     }
-    loot.addAll(const [
-      Loot(Vec3(-3, 0, 5), LootKind.shield),
-      Loot(Vec3(-2, 0, 9), LootKind.ammo),
-      Loot(Vec3(7, 0, 5), LootKind.wood),
-      Loot(Vec3(-7, 0, -4), LootKind.health),
-      Loot(Vec3(12, 0, 2), LootKind.stone),
+    loot.addAll([
+      Loot(const Vec3(-3, 0, 5), LootKind.shield),
+      Loot(const Vec3(-2, 0, 9), LootKind.ammo),
+      Loot(const Vec3(7, 0, 5), LootKind.wood),
+      Loot(const Vec3(-7, 0, -4), LootKind.health),
+      Loot(const Vec3(12, 0, 2), LootKind.stone),
     ]);
     for (var i = 0; i < 15; i++) {
       final angle = i * 2.4;
@@ -67,10 +67,14 @@ class GameWorld {
         ),
       );
     }
-    loot.addAll(const [
-      Loot(Vec3(2, 0, 4), LootKind.weapon, rarity: WeaponRarity.rare),
-      Loot(Vec3(-10, 0, 17), LootKind.weapon, rarity: WeaponRarity.legendary),
-      Loot(Vec3(8, 0, -2), LootKind.chest, rarity: WeaponRarity.rare),
+    loot.addAll([
+      Loot(const Vec3(2, 0, 4), LootKind.weapon, rarity: WeaponRarity.rare),
+      Loot(
+        const Vec3(-10, 0, 17),
+        LootKind.weapon,
+        rarity: WeaponRarity.legendary,
+      ),
+      Loot(const Vec3(8, 0, -2), LootKind.chest, rarity: WeaponRarity.rare),
     ]);
 
     // Ground natural scatter props and scatter loot to terrain first.
@@ -113,14 +117,14 @@ class GameWorld {
     for (var i = 0; i < loot.length; i++) {
       final l = loot[i];
       if (i >= poiLootStart) {
-        final fy = floorHeight(l.position.x, l.position.z, l.position.y + 0.45);
+        final fy = floorAtXZ(l.position.x, l.position.z, l.position.y + 0.45);
         loot[i] = Loot(Vec3(l.position.x, fy, l.position.z), l.kind,
             rarity: l.rarity);
         continue;
       }
       var pos = Vec3(
         l.position.x,
-        floorHeight(l.position.x, l.position.z, l.position.y + 0.5),
+        floorAtXZ(l.position.x, l.position.z, l.position.y + 0.5),
         l.position.z,
       );
       if (blocked(pos, radius: 0.75) ||
@@ -139,7 +143,7 @@ class GameWorld {
               b.boundDepth * 0.5 + 2.0)) {
             continue;
           }
-          final fy = floorHeight(nx, nz, th + 0.5);
+          final fy = floorAtXZ(nx, nz, th + 0.5);
           if ((fy - th).abs() > 0.25) continue;
           final candidate = Vec3(nx, fy, nz);
           if (!blocked(candidate, radius: 0.75)) {
@@ -165,7 +169,7 @@ class GameWorld {
       final th = terrainHeight(bot.position.x, bot.position.z);
       bot.position = Vec3(
         bot.position.x,
-        floorHeight(bot.position.x, bot.position.z, th + 0.5),
+        floorAtXZ(bot.position.x, bot.position.z, th + 0.5),
         bot.position.z,
       );
       if (blocked(bot.position)) {
@@ -178,7 +182,7 @@ class GameWorld {
           final z = bot.position.z + math.sin(a) * r;
           final gy = terrainHeight(x, z);
           if (gy < BuildingGenerator.waterRejectLevel) continue;
-          bot.position = Vec3(x, floorHeight(x, z, gy + 0.5), z);
+          bot.position = Vec3(x, floorAtXZ(x, z, gy + 0.5), z);
         }
       }
       bot.shield = 25;
